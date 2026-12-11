@@ -244,30 +244,26 @@ end
     @test all_fitted[end] == ComposedDistributions.reconstruct(tree, draws[end])
 end
 
-@testitem "distribution_to_turing rejects a centred-pooled tree, mirroring CD's own guard" setup = [ComposedFixture] begin
-    using DynamicPPL
+@testitem "distribution_to_wren rejects a centred-pooled tree, mirroring CD's own guard" setup = [ComposedFixture] begin
+    using Wren
 
     data = [[0.4, 0.7], [0.6, 0.5]]
-    @test_throws ArgumentError DistributionsInference.distribution_to_turing(centred_tree, data)
+    @test_throws ArgumentError DistributionsInference.distribution_to_wren(centred_tree, data)
 end
 
 # The three round trips below exercise the trickiest ordering/dedup cases (a
 # tied leaf sampled once but read back onto every occurrence; a K-1
 # stick-breaking simplex; a pooled member's `.z` latent) through a real
-# `sample(..., NUTS(), ...)` chain rather than a hand-built one. Ported from
-# ComposedDistributions' own `test/composers/turing_ext.jl` when CD dropped
-# its `distribution_to_turing`/`chain_to_params` surface (CD#221, CD#233).
+# `distribution_to_wren` NUTS chain rather than a hand-built one.
 
-@testitem "distribution_to_turing round-trip: shared-tag readback lands on the right leaf" setup = [
+@testitem "distribution_to_wren round-trip: shared-tag readback lands on the right leaf" setup = [
     ComposedFixture,
 ] begin
-    using DynamicPPL, Turing, Random
+    using Wren, ForwardDiff, Random
 
     data = [[0.5, 0.6], [1.0, 0.9], [0.8, 0.7]]
-    model = DistributionsInference.distribution_to_turing(shared_tree, data)
-
     Random.seed!(23)
-    chain = sample(model, NUTS(), 200; progress = false)
+    chain = DistributionsInference.distribution_to_wren(shared_tree, data, 200)
 
     # Exactly one site for the tie, at the tag's dotted name, not one per
     # occurrence.
@@ -279,16 +275,14 @@ end
     @test !ComposedDistributions.has_uncertain(fitted)
 end
 
-@testitem "distribution_to_turing round-trip: Dirichlet branch_probs stick coordinate" setup = [
+@testitem "distribution_to_wren round-trip: Dirichlet branch_probs stick coordinate" setup = [
     ComposedFixture,
 ] begin
-    using DynamicPPL, Turing, Random, Distributions
+    using Wren, ForwardDiff, Random, Distributions
 
     data = [0.8, 1.5, 2.2, 0.6]
-    model = DistributionsInference.distribution_to_turing(resolve_tree, data)
-
     Random.seed!(7)
-    chain = sample(model, NUTS(), 200; progress = false)
+    chain = DistributionsInference.distribution_to_wren(resolve_tree, data, 200)
 
     fitted = DistributionsInference.inference_to_distribution(
         resolve_tree, chain, mean
@@ -298,14 +292,18 @@ end
     @test sum(p) ≈ 1.0
 end
 
-@testitem "distribution_to_turing round-trip: non-centred pooled tree" setup = [ComposedFixture] begin
-    using DynamicPPL, Turing, Random
+@testitem "distribution_to_wren round-trip: non-centred pooled tree" setup = [ComposedFixture] begin
+    using Wren, ForwardDiff, Random
 
     data = [[0.5, 2.0, 1.2], [1.0, 3.0, 0.8], [0.9, 1.8, 1.1]]
-    model = DistributionsInference.distribution_to_turing(noncentred_tree, data)
-
     Random.seed!(13)
-    chain = sample(model, NUTS(), 200; progress = false)
+    # Keep initial stepsize small so DynamicHMC leapfrog does not overshoot
+    # `exp(μ + exp(log_σ) * z)` to 0.0 on the unconstrained hierarchical funnel.
+    chain = DistributionsInference.distribution_to_wren(
+        noncentred_tree, data, 200;
+        init = Wren.FromUnconstrainedInterval(-0.1, 0.1),
+        initial_stepsize = 0.01
+    )
 
     fitted = DistributionsInference.inference_to_distribution(
         noncentred_tree, chain, mean

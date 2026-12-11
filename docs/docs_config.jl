@@ -12,6 +12,7 @@
 # checked. They need no `TUTORIAL_STUBS` entry for the same reason.
 const LIGHT_TUTORIALS = String[
     "custom-distribution.jl",
+    "wren.jl",
     "turing.jl",
     "composed-distributions.jl",
 ]
@@ -84,6 +85,7 @@ const HISTORY_REGRESSION_THRESHOLD = 1.1
 # --- docs/pages.jl extension points ----------------------------------------
 const TUTORIALS = Pair{String, Any}[
     "Fitting a custom distribution" => "custom-distribution.md",
+    "Sampling with Wren" => "wren.md",
     "Sampling with Turing" => "turing.md",
     "Fitting a composed distribution" => "composed-distributions.md",
 ]

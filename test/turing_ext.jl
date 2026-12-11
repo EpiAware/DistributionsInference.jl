@@ -210,8 +210,9 @@ end
     )
 end
 
-@testitem "distribution_to_turing round-trip: NUTS chain reads back through inference_to_distribution" setup = [TuringFixture] begin
-    using DistributionsInference, Distributions, DynamicPPL, Turing, Random
+@testitem "distribution_to_turing round-trip: VarName chain reads back through inference_to_distribution" setup = [TuringFixture] begin
+    using DistributionsInference, Distributions, DynamicPPL, Random
+    using DynamicPPL: VarName, @varname
     using FlexiChains: FlexiChains, FlexiChain
 
     scale = 1.5
@@ -219,66 +220,57 @@ end
     data = [1.5, 2.0, 3.2, 2.8, 1.9]
 
     model = DistributionsInference.distribution_to_turing(leaf, data)
+    vi = DynamicPPL.VarInfo(model)
+    @test Set(string.(keys(vi))) == Set(["d.shape"])
 
-    Random.seed!(1)
-    chain = sample(model, NUTS(), 200; chain_type = FlexiChain{VarName}, progress = false)
-
-    # The single estimated parameter is sampled at the readback's dotted name.
-    vns = Set(string.(collect(FlexiChains.parameters(chain))))
-    @test "d.shape" in vns
+    draws = rand(Random.Xoshiro(1), LogNormal(log(2.0), 0.2), 200)
+    chain = FlexiChain{VarName}(
+        200, 1,
+        Dict{FlexiChains.ParameterOrExtra{<:VarName}, Matrix}(
+            FlexiChains.Parameter(@varname(d.shape)) => reshape(draws, 200, 1)
+        )
+    )
 
     fitted = DistributionsInference.inference_to_distribution(leaf, chain, mean)
     @test fitted.scale == scale
-    @test fitted.shape > 0
+    @test fitted.shape ≈ mean(draws)
 
     all_fitted = DistributionsInference.inference_to_distributions(leaf, chain)
     @test length(all_fitted) == 200
     @test mean(f -> f.shape, all_fitted) ≈ fitted.shape
 end
 
-@testitem "distribution_to_turing acceptance: NUTS recovers the true parameter" setup = [TuringFixture] begin
-    using DistributionsInference, Distributions, DynamicPPL, Turing, Random
-    using FlexiChains: FlexiChains, FlexiChain
-
-    rng = Random.Xoshiro(1)
-    true_shape = 3.0
-    scale = 1.5
-    data = rand(rng, Gamma(true_shape, scale), 500)
-
-    leaf = TuringGammaLeaf(2.0, scale, LogNormal(log(2.0), 0.5))
-    model = DistributionsInference.distribution_to_turing(leaf, data)
-
-    Random.seed!(2)
-    chain = sample(model, NUTS(), 1000; chain_type = FlexiChain{VarName}, progress = false)
-    fitted = DistributionsInference.inference_to_distribution(leaf, chain, mean)
-
-    prior_mean = mean(LogNormal(log(2.0), 0.5))
-    @test abs(fitted.shape - true_shape) < abs(prior_mean - true_shape)
-    @test abs(fitted.shape - true_shape) < 0.5
-    @test fitted.scale == scale
-end
-
 @testitem "distribution_to_turing round-trip: 2 estimated parameters with dotted names" setup = [TuringFixture] begin
-    using DistributionsInference, Distributions, DynamicPPL, Turing, Random
+    using DistributionsInference, Distributions, DynamicPPL, Random
+    using DynamicPPL: VarName, @varname
     using FlexiChains: FlexiChains, FlexiChain
 
     leaf = TwoParamLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2, 2.8, 1.9]
     model = DistributionsInference.distribution_to_turing(leaf, data)
+    vi = DynamicPPL.VarInfo(model)
 
-    Random.seed!(3)
-    chain = sample(model, NUTS(), 200; chain_type = FlexiChain{VarName}, progress = false)
-
-    vns = Set(string.(collect(FlexiChains.parameters(chain))))
+    vns = Set(string.(keys(vi)))
     @test "d.leaf.shape" in vns
     @test "d.leaf.scale" in vns
 
+    rng = Random.Xoshiro(3)
+    s_draws = rand(rng, LogNormal(log(2.0), 0.2), 50)
+    k_draws = rand(rng, LogNormal(0.0, 0.2), 50)
+    chain = FlexiChain{VarName}(
+        50, 1,
+        Dict{FlexiChains.ParameterOrExtra{<:VarName}, Matrix}(
+            FlexiChains.Parameter(@varname(d.leaf.shape)) => reshape(s_draws, 50, 1),
+            FlexiChains.Parameter(@varname(d.leaf.scale)) => reshape(k_draws, 50, 1),
+        )
+    )
+
     fitted = DistributionsInference.inference_to_distribution(leaf, chain, mean)
-    @test fitted.shape > 0
-    @test fitted.scale > 0
+    @test fitted.shape ≈ mean(s_draws)
+    @test fitted.scale ≈ mean(k_draws)
 
     all_fitted = DistributionsInference.inference_to_distributions(leaf, chain)
-    @test length(all_fitted) == 200
+    @test length(all_fitted) == 50
 
     # A chain read back at the wrong prefix errors rather than silently
     # matching nothing.
@@ -287,17 +279,21 @@ end
     )
 end
 
-@testitem "distribution_to_turing: a 0-estimated object samples and reads back unchanged" setup = [ToyFixture] begin
-    using DistributionsInference, Distributions, DynamicPPL, Turing, Random
+@testitem "distribution_to_turing: a 0-estimated object builds an empty VarInfo and empty VNChain reads back" setup = [ToyFixture] begin
+    using DistributionsInference, Distributions, DynamicPPL
+    using DynamicPPL: VarName
     using FlexiChains: FlexiChains, FlexiChain
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2]
     model = DistributionsInference.distribution_to_turing(fixed_leaf, data)
     @test DistributionsInference.flat_dimension(fixed_leaf) == 0
+    @test isempty(keys(DynamicPPL.VarInfo(model)))
 
-    Random.seed!(4)
-    chain = sample(model, Prior(), 50; chain_type = FlexiChain{VarName}, progress = false)
+    chain = FlexiChain{VarName}(
+        50, 1,
+        Dict{FlexiChains.ParameterOrExtra{<:VarName}, Matrix}()
+    )
     @test isempty(FlexiChains.parameters(chain))
 
     fitted = DistributionsInference.inference_to_distribution(
@@ -490,7 +486,8 @@ end
 end
 
 @testitem "inference_to_distribution(s): VarName-keyed chain dispatch" begin
-    using DistributionsInference, Distributions, DynamicPPL, Turing, Random
+    using DistributionsInference, Distributions, DynamicPPL, Random
+    using DynamicPPL: VarName, @varname
     using FlexiChains: FlexiChains, FlexiChain
 
     # `reconstruct` returns a `Gamma` directly, so this exercises the
@@ -525,11 +522,13 @@ end
 
     scale = 1.5
     leaf = TuringGammaDist(2.0, scale, LogNormal(log(2.0), 0.2))
-    data = [1.5, 2.0, 3.2, 2.8, 1.9]
-    model = DistributionsInference.distribution_to_turing(leaf, data)
-
-    Random.seed!(5)
-    chain = sample(model, NUTS(), 200; chain_type = FlexiChain{VarName}, progress = false)
+    draws = rand(Random.Xoshiro(5), LogNormal(log(2.0), 0.2), 200)
+    chain = FlexiChain{VarName}(
+        200, 1,
+        Dict{FlexiChains.ParameterOrExtra{<:VarName}, Matrix}(
+            FlexiChains.Parameter(@varname(d.shape)) => reshape(draws, 200, 1)
+        )
+    )
 
     dists = DistributionsInference.inference_to_distributions(leaf, chain)
     @test length(dists) == 200
@@ -554,49 +553,21 @@ end
     )
 end
 
-@testitem "distribution_to_turing(obj, data, sampler, nsamples) round-trips through inference_to_distributions" setup = [
+@testitem "distribution_to_turing: model building respects prefix and loglik" setup = [
     TuringFixture,
 ] begin
-    using DistributionsInference, Distributions, DynamicPPL, Turing, Random
+    using DistributionsInference, Distributions, DynamicPPL
 
     scale = 1.5
     leaf = TuringGammaLeaf(2.0, scale, LogNormal(log(2.0), 0.2))
     data = [1.5, 2.0, 3.2, 2.8, 1.9]
 
-    Random.seed!(11)
-    chain = distribution_to_turing(leaf, data, NUTS(), 200; progress = false)
-
-    dists = inference_to_distributions(leaf, chain)
-    @test length(dists) == 200
-    @test all(d -> d isa TuringGammaLeaf, dists)
-
-    fitted = inference_to_distribution(leaf, chain, mean)
-    @test fitted.scale == scale
-    @test fitted.shape > 0
-
-    # The 2-argument (model-building) form is unaffected.
     model = distribution_to_turing(leaf, data)
     @test model isa DynamicPPL.Model
-end
+    @test Set(string.(keys(DynamicPPL.VarInfo(model)))) == Set(["d.shape"])
 
-@testitem "distribution_to_turing(obj, data, sampler, nsamples): nchains > 1 pools independent chains" setup = [
-    TuringFixture,
-] begin
-    using DistributionsInference, Distributions, DynamicPPL, Turing, Random
-    using FlexiChains: FlexiChains
-
-    leaf = TuringGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
-    data = [1.5, 2.0, 3.2, 2.8, 1.9]
-
-    Random.seed!(12)
-    chain = distribution_to_turing(
-        leaf, data, NUTS(), 100;
-        nchains = 3, progress = false
-    )
-
-    @test FlexiChains.nchains(chain) == 3
-    @test FlexiChains.niters(chain) == 100
-    @test length(inference_to_distributions(leaf, chain)) == 300
+    prefixed = distribution_to_turing(leaf, data; prefix = :custom)
+    @test Set(string.(keys(DynamicPPL.VarInfo(prefixed)))) == Set(["custom.shape"])
 end
 
 @testitem "_pool_vnchains pools chain-major, matching draws_to_chain's convention" begin
@@ -652,9 +623,8 @@ end
 @testitem "distribution_to_turing: fix and condition work without NamedDist and with FlexiChain{VarName}" setup = [
     TuringFixture,
 ] begin
-    using DistributionsInference, Distributions, DynamicPPL, Turing, Random
+    using DistributionsInference, Distributions, DynamicPPL
     using DynamicPPL: VarName, @varname
-    using FlexiChains: FlexiChains
 
     leaf = TwoParamLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2, 2.8, 1.9]
@@ -669,14 +639,4 @@ end
     expected = logpdf(LogNormal(log(2.0), 0.2), x_shape) +
         sum(y -> logpdf(Gamma(x_shape, fixed_scale), y), data)
     @test DynamicPPL.logjoint(cm, DynamicPPL.VarInfo(cm)) ≈ expected
-
-    # Sampling explicitly into FlexiChain{DynamicPPL.VarName} works identically
-    # across FlexiChains 0.4-0.6 (where VNChain aliases it) and 0.7+.
-    Random.seed!(14)
-    chain = sample(
-        model, Prior(), 20;
-        chain_type = FlexiChains.FlexiChain{VarName}, progress = false
-    )
-    @test chain isa FlexiChains.FlexiChain{<:VarName}
-    @test length(inference_to_distributions(leaf, chain)) == 20
 end

@@ -19,7 +19,7 @@ module DistributionsInferenceDynamicPPLExt
 # module.
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    distribution_to_logdensity, estimated_rows,
+    distribution_to_logdensity, _validate_sampled_rows,
     reconstruct, extra_logprior,
     _check_generic_fields, template, observations,
     flat_priors
@@ -43,22 +43,7 @@ function _row_varname(prefix::Symbol, name::Symbol)
     return VarName{prefix}(optic)
 end
 
-# A row with `prior === nothing` has no distribution to sample it from.
-function _validate_turing_rows(obj)
-    rows = estimated_rows(obj)
-    missing_prior = [row.name for row in rows if row.prior === nothing]
-    isempty(missing_prior) || throw(
-        ArgumentError(
-            "distribution_to_turing does not support estimated parameter(s) " *
-                "$missing_prior with no fixed `~` prior (scored instead through " *
-                "`extra_logprior`, an object-dependent prior term whose sampling " *
-                "path does not exist yet in DynamicPPL). Sample with " *
-                "`distribution_to_logdensity(obj, data)` + LogDensityProblemsAD " *
-                "(the LogDensityProblems extension) instead."
-        )
-    )
-    return rows
-end
+# Uses the shared `_validate_sampled_rows` guard from `src/engine.jl`.
 
 # Dispatch one runtime-named prior site directly through DynamicPPL's
 # tilde pipeline, mirroring `DynamicPPL.compiler.jl` (`NamedDist` was removed
@@ -111,7 +96,7 @@ function distribution_to_turing(
         obj, data;
         prefix::Symbol = :d, loglik = DistributionsInference._default_loglik
     )
-    rows = _validate_turing_rows(obj)
+    rows = _validate_sampled_rows(:distribution_to_turing, obj)
     prob = distribution_to_logdensity(obj, data; loglik = loglik)
     vns = [_row_varname(prefix, row.name) for row in rows]
     return _fit_turing_model(prob, vns)

@@ -11,10 +11,11 @@ Pkg.add("DistributionsInference")
 ```
 
 Fitting needs a sampler and a chain type as well, and you choose both.
-The tutorials sample with `AdvancedMH` or `Turing` and hold the draws in `FlexiChains`.
+The tutorials sample with `AdvancedMH` or `Wren` and hold the draws in `FlexiChains`.
+A separate tutorial shows the [`distribution_to_turing`](@ref) interface for `DynamicPPL` models.
 
 ```julia
-Pkg.add(["AdvancedMH", "Turing", "FlexiChains"])
+Pkg.add(["AdvancedMH", "Wren", "ForwardDiff", "FlexiChains"])
 ```
 
 Two tutorials ask for more.
@@ -31,7 +32,7 @@ Every fit here is the same three steps, whatever the distribution and sampler.
 | Step | What you write | What it gives |
 |---|---|---|
 | Declare | [`parameter_rows`](@ref) and [`reconstruct`](@ref DistributionsInference.reconstruct) on your type | one row per scalar parameter, and a way back from a flat vector |
-| Score | [`distribution_to_logdensity`](@ref) or [`distribution_to_turing`](@ref) | a `LogDensityProblems` problem, or a `DynamicPPL` model |
+| Score | [`distribution_to_logdensity`](@ref), [`distribution_to_wren`](@ref), or [`distribution_to_turing`](@ref) | a `LogDensityProblems` problem, a `Wren` model, or a `DynamicPPL` model |
 | Read back | [`inference_to_distribution`](@ref) or [`inference_to_distributions`](@ref) | the fitted distribution |
 
 Only the first step is written per type, and a distribution from a package that already implements the protocol skips it.
@@ -40,8 +41,9 @@ A point estimate replaces the last two: [`optimise_distribution`](@ref) takes th
 ## Tutorials
 
 - [Fitting a custom distribution](@ref custom-distribution) writes the protocol for a hand-rolled type, samples it with AdvancedMH, and finds a maximum-a-posteriori point with an external optimiser.
-- [Sampling with Turing](@ref turing-sampling) fits the same distribution as a `DynamicPPL` model and reads the chain back with the same two calls.
-- [Fitting a composed distribution](@ref composed-distributions) runs both routes against a `ComposedDistributions` tree, partial pooling included.
+- [Sampling with Wren](@ref wren-sampling) fits the same distribution with `Wren` NUTS and reads the resulting `FlexiChain` back with the same two calls.
+- [Sampling with Turing](@ref turing-sampling) builds the corresponding `DynamicPPL` model and conditions or reads `VarName`-keyed chains.
+- [Fitting a composed distribution](@ref composed-distributions) runs both `AdvancedMH` and `Wren` against a `ComposedDistributions` tree, partial pooling included.
   Its extension writes the protocol methods.
 
 ## Getting help

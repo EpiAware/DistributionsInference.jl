@@ -145,8 +145,8 @@ survival_chain = distribution_to_advancedmh(
 inference_to_distribution(delay, survival_chain, mean).shape
 
 # `logccdf` for a `Weibull` differentiates, so
-# [Sampling with Turing](@ref turing-sampling) hands this same reducer to
-# `NUTS`.
+# [Sampling with Wren](@ref wren-sampling) hands this same reducer to
+# `Wren.nuts`.
 # A reducer that draws random replicates internally to marginalise a latent
 # variable is noisy as well as usually non-differentiable, so keep it on a
 # gradient-free sampler and raise its replicate count until the posterior
@@ -225,8 +225,10 @@ optimise_distribution(ml_delay, data, LBFGS()).shape
 
 # ## Next
 #
-# - [Sampling with Turing](@ref turing-sampling) fits this same distribution
-#   through `DynamicPPL` and reads the chain back with the same calls.
+# - [Sampling with Wren](@ref wren-sampling) fits this same distribution
+#   with `Wren.nuts` and reads the chain back with the same calls.
+# - [Sampling with Turing](@ref turing-sampling) shows the corresponding
+#   `DynamicPPL` model interface (`distribution_to_turing`).
 # - [Fitting a composed distribution](@ref composed-distributions) runs both
 #   routes against a tree built by `ComposedDistributions`. Its extension
 #   writes the protocol methods.

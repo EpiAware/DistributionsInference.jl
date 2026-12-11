@@ -13,8 +13,10 @@ The protocol (`parameter_rows`, `reconstruct`), default-prior assembly over it
 `inference_to_dist`/`inference_to_dists` aliases, and
 `inference_to_parameters` for the exact draws themselves) are implemented
 here; `FlexiChains` is a hard dependency. Everything else arrives through an
-extension: `DynamicPPL` (`distribution_to_turing`, both the model-building
-form and the `FlexiChain`-returning sampling form), `DynamicPPL` x
+extension: `Wren` (`distribution_to_wren`, both the model-building form and the
+`FlexiChain`-returning NUTS sampling form, plus `VarName`-keyed chain readback),
+`DynamicPPL` (`distribution_to_turing`, both the model-building form and the
+`FlexiChain`-returning sampling form), `DynamicPPL` x
 `FlexiChains` (the `VarName`-keyed dispatch of the readback functions above),
 `Bijectors` (`to_constrained`, `to_unconstrained`, the
 `logdensity_to_objective` / `objective_to_distribution` pair built on them,
@@ -52,6 +54,7 @@ include("priors.jl")
 include("readback.jl")
 include("inference.jl")
 include("turing.jl")
+include("wren.jl")
 include("bijectors.jl")
 include("optimise.jl")
 include("advancedmh.jl")
