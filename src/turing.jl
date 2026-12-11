@@ -24,7 +24,7 @@ The `~` sites are named to match the
 estimated row's dotted `name` (e.g. `Symbol(\"onset.shape\")`) becomes the
 `VarName` `<prefix>.onset.shape`, so a chain from
 `sample(distribution_to_turing(obj, data), ...; chain_type =
-FlexiChains.VNChain)` reads back through
+FlexiChains.FlexiChain{VarName})` reads back through
 [`inference_to_distribution`](@ref)/[`inference_to_distributions`](@ref)
 unchanged (that `VarName`-keyed dispatch lives in the
 `DistributionsInferenceDynamicPPLFlexiChainsExt` extension, so it needs
@@ -58,7 +58,7 @@ This method is available only when `DynamicPPL` is loaded.
 # Examples
 ```julia
 using DistributionsInference, Distributions, DynamicPPL, Turing, Random
-using FlexiChains: FlexiChains, VNChain
+using FlexiChains: FlexiChains, FlexiChain
 
 struct TuringGammaLeaf{S <: Real}
     shape::S
@@ -83,7 +83,7 @@ data = [1.5, 2.0, 3.2]
 
 Random.seed!(1)
 chain = sample(distribution_to_turing(leaf, data), NUTS(), 200;
-    chain_type = VNChain, progress = false)
+    chain_type = FlexiChain{VarName}, progress = false)
 fitted = inference_to_distribution(leaf, chain, mean)
 fitted.scale  # the fixed parameter, untouched
 ```
