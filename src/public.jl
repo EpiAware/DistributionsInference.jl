@@ -9,7 +9,7 @@
 # they stay `public`.
 export parameter_rows
 public estimated_rows, flat_dimension, reconstruct,
-       extra_logprior, extra_prior_state
+    extra_logprior, extra_prior_state
 
 # Default-prior assembly over the protocol. `default_prior` is the per-row
 # hook `with_priors` calls, and `ComposedDistributions` exports a function of
@@ -49,7 +49,7 @@ public draws_to_chain
 # `inference_to_dist`/`inference_to_dists` are aliases for the two,
 # documented as such with the full names canonical.
 export inference_to_distribution, inference_to_distributions,
-       inference_to_dist, inference_to_dists
+    inference_to_dist, inference_to_dists
 
 # The raw-draws access verb (#90): `inference_to_parameters` is exported,
 # same tier as `inference_to_distributions` above, since it is an everyday
@@ -81,7 +81,7 @@ export distribution_to_turing
 # the same logic; it is written in core, calling the other two, rather than
 # having a method of its own in the extension.
 export logdensity_to_objective, objective_to_distribution,
-       distribution_to_objective
+    distribution_to_objective
 public to_constrained, to_unconstrained
 
 # The one-call optimiser fit, and the single optimiser-package-specific step it

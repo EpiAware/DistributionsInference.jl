@@ -13,12 +13,12 @@ pages = [
         "Tutorials" => [
             "Fitting a custom distribution" => "$_TUTORIALS/custom-distribution.md",
             "Sampling with Turing" => "$_TUTORIALS/turing.md",
-            "Fitting a composed distribution" => "$_TUTORIALS/composed-distributions.md"
-        ]
+            "Fitting a composed distribution" => "$_TUTORIALS/composed-distributions.md",
+        ],
     ],
     "API reference" => [
         "Public API" => "lib/public.md",
-        "Internal API" => "lib/internals.md"
+        "Internal API" => "lib/internals.md",
     ],
-    "Release notes" => "release-notes.md"
+    "Release notes" => "release-notes.md",
 ]

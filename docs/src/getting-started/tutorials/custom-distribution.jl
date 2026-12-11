@@ -32,10 +32,15 @@ end
 
 function DistributionsInference.parameter_rows(d::ToyDelay)
     return [
-        (name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
-        (name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf))]
+        (
+            name = :shape, value = d.shape,
+            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
+        ),
+        (
+            name = :scale, value = d.scale, prior = nothing,
+            support = (0.0, Inf),
+        ),
+    ]
 end
 
 function DistributionsInference.reconstruct(d::ToyDelay, x::AbstractVector)
@@ -122,8 +127,10 @@ function survival_loglik(obj, records)
     return sum(y -> logccdf(Weibull(obj.shape, obj.scale), y), records)
 end
 bounds = [1.0, 1.5, 2.0]
-survival_prob = distribution_to_logdensity(delay, bounds;
-    loglik = survival_loglik)
+survival_prob = distribution_to_logdensity(
+    delay, bounds;
+    loglik = survival_loglik
+)
 DistributionsInference.logdensity(survival_prob, [2.0])
 
 # The parameter inventory, the priors and the readback never see the reducer,
@@ -131,8 +138,10 @@ DistributionsInference.logdensity(survival_prob, [2.0])
 # same `loglik` keyword `distribution_to_logdensity` does.
 
 Random.seed!(1)
-survival_chain = distribution_to_advancedmh(delay, bounds, sampler, 2000;
-    burnin = 1000, loglik = survival_loglik)
+survival_chain = distribution_to_advancedmh(
+    delay, bounds, sampler, 2000;
+    burnin = 1000, loglik = survival_loglik
+)
 inference_to_distribution(delay, survival_chain, mean).shape
 
 # `logccdf` for a `Weibull` differentiates, so
@@ -175,8 +184,11 @@ optimise_distribution(delay, data, LBFGS(); init = [1.5]).shape
 
 f = logdensity_to_objective(prob)
 z0 = DistributionsInference.to_unconstrained(prob, [1.5])
-objective_to_distribution(prob, DistributionsInference.minimise(
-    f, z0, LBFGS())).shape
+objective_to_distribution(
+    prob, DistributionsInference.minimise(
+        f, z0, LBFGS()
+    )
+).shape
 
 # That is the maximum-a-posteriori point, because `logdensity` always adds an
 # estimated row's own prior.
@@ -193,9 +205,12 @@ end
 
 function DistributionsInference.parameter_rows(d::ToyDelayML)
     return [
-        (name = :shape, value = d.shape,
-            prior = LogNormal(0.0, 100.0), support = (0.0, Inf)),
-        (name = :scale, value = d.scale, prior = nothing, support = (0.0, Inf))]
+        (
+            name = :shape, value = d.shape,
+            prior = LogNormal(0.0, 100.0), support = (0.0, Inf),
+        ),
+        (name = :scale, value = d.scale, prior = nothing, support = (0.0, Inf)),
+    ]
 end
 
 function DistributionsInference.reconstruct(d::ToyDelayML, x::AbstractVector)

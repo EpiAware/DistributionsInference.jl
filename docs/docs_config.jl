@@ -13,7 +13,7 @@
 const LIGHT_TUTORIALS = String[
     "custom-distribution.jl",
     "turing.jl",
-    "composed-distributions.jl"
+    "composed-distributions.jl",
 ]
 
 # `ad-backends.jl` is kit-managed and re-applied on every sync, but it is not
@@ -49,7 +49,7 @@ const ORG_BRANDING = true
 # discussions are not enabled on the repo.
 const LINKCHECK_IGNORE = [
     r"^https://distributionsinference\.epiaware\.org",
-    r"github\.com/EpiAware/DistributionsInference\.jl/discussions"
+    r"github\.com/EpiAware/DistributionsInference\.jl/discussions",
 ]
 
 # README -> index.md link rewrites, `from => to`, applied line by line.

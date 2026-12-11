@@ -13,9 +13,12 @@ end
     # load-bearing on the `public` side: `ComposedDistributions` exports
     # `default_prior` and `LogDensityProblems` exports `logdensity`, so
     # exporting either here makes it ambiguous in a session holding both.
-    exported = sort(filter(
-        s -> Base.isexported(DistributionsInference, s),
-        names(DistributionsInference)))
+    exported = sort(
+        filter(
+            s -> Base.isexported(DistributionsInference, s),
+            names(DistributionsInference)
+        )
+    )
     public_only = sort(setdiff(names(DistributionsInference), exported))
 
     @test exported == [
@@ -34,7 +37,8 @@ end
         :objective_to_distribution,
         :optimise_distribution,
         :parameter_rows,
-        :with_priors]
+        :with_priors,
+    ]
     @test public_only == [
         :FitLogDensity,
         :default_prior,
@@ -50,7 +54,8 @@ end
         :reconstruct,
         :template,
         :to_constrained,
-        :to_unconstrained]
+        :to_unconstrained,
+    ]
 end
 
 @testitem "an extension-backed stub names the package to load" begin

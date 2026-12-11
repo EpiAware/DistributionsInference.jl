@@ -19,17 +19,24 @@
 
     function DistributionsInference.parameter_rows(d::ToyGammaLeaf)
         return [
-            (name = :shape, value = d.shape, prior = d.shape_prior,
-                support = (0.0, Inf)),
-            (name = :scale, value = d.scale, prior = nothing,
-                support = (0.0, Inf))
+            (
+                name = :shape, value = d.shape, prior = d.shape_prior,
+                support = (0.0, Inf),
+            ),
+            (
+                name = :scale, value = d.scale, prior = nothing,
+                support = (0.0, Inf),
+            ),
         ]
     end
 
     function DistributionsInference.reconstruct(d::ToyGammaLeaf, x::AbstractVector)
         n = DistributionsInference.flat_dimension(d)
-        length(x) == n || throw(DimensionMismatch(
-            "ToyGammaLeaf has $n estimated parameter(s), got $(length(x))"))
+        length(x) == n || throw(
+            DimensionMismatch(
+                "ToyGammaLeaf has $n estimated parameter(s), got $(length(x))"
+            )
+        )
         n == 0 && return d
         return ToyGammaLeaf(x[1], d.scale, d.shape_prior)
     end
@@ -68,29 +75,39 @@ end
     @test_throws ArgumentError DistributionsInference.flat_dimension(1)
 end
 
-@testitem "parameter_rows: bare row vector is its own identity" setup=[ToyFixture] begin
+@testitem "parameter_rows: bare row vector is its own identity" setup = [ToyFixture] begin
     rows = [
-        (name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-            support = (0.0, Inf)),
-        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
+        (
+            name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
+            support = (0.0, Inf),
+        ),
+        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf)),
+    ]
     @test DistributionsInference.parameter_rows(rows) === rows
 end
 
-@testitem "estimated_rows: filters to the prior-carrying rows" setup=[ToyFixture] begin
+@testitem "estimated_rows: filters to the prior-carrying rows" setup = [ToyFixture] begin
     rows = [
-        (name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-            support = (0.0, Inf)),
-        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
+        (
+            name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
+            support = (0.0, Inf),
+        ),
+        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf)),
+    ]
     est = DistributionsInference.estimated_rows(rows)
     @test length(est) == 1
     @test only(est).name == :shape
 
-    fixed_rows = [(name = :scale, value = 1.0, prior = nothing,
-        support = (0.0, Inf))]
+    fixed_rows = [
+        (
+            name = :scale, value = 1.0, prior = nothing,
+            support = (0.0, Inf),
+        ),
+    ]
     @test isempty(DistributionsInference.estimated_rows(fixed_rows))
 end
 
-@testitem "flat_dimension: counts the estimated rows" setup=[ToyFixture] begin
+@testitem "flat_dimension: counts the estimated rows" setup = [ToyFixture] begin
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     @test DistributionsInference.flat_dimension(leaf) == 1
 
@@ -98,7 +115,7 @@ end
     @test DistributionsInference.flat_dimension(fixed_leaf) == 0
 end
 
-@testitem "reconstruct: rebuilds the estimated parameter, holds the fixed one" setup=[ToyFixture] begin
+@testitem "reconstruct: rebuilds the estimated parameter, holds the fixed one" setup = [ToyFixture] begin
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     rebuilt = DistributionsInference.reconstruct(leaf, [3.5])
     @test rebuilt.shape == 3.5
@@ -112,11 +129,14 @@ end
     @test_throws DimensionMismatch DistributionsInference.reconstruct(leaf, [1.0, 2.0])
 end
 
-@testitem "reconstruct: a bare row vector is a minimal fittable object" setup=[ToyFixture] begin
+@testitem "reconstruct: a bare row vector is a minimal fittable object" setup = [ToyFixture] begin
     rows = [
-        (name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-            support = (0.0, Inf)),
-        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
+        (
+            name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
+            support = (0.0, Inf),
+        ),
+        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf)),
+    ]
 
     rebuilt = DistributionsInference.reconstruct(rows, [3.5])
     @test rebuilt[1].value == 3.5
@@ -127,17 +147,21 @@ end
     @test_throws DimensionMismatch DistributionsInference.reconstruct(rows, Float64[])
     @test_throws DimensionMismatch DistributionsInference.reconstruct(rows, [1.0, 2.0])
 
-    fixed_rows = [(name = :scale, value = 1.0, prior = nothing,
-        support = (0.0, Inf))]
+    fixed_rows = [
+        (
+            name = :scale, value = 1.0, prior = nothing,
+            support = (0.0, Inf),
+        ),
+    ]
     @test DistributionsInference.reconstruct(fixed_rows, Float64[]) == fixed_rows
 end
 
-@testitem "extra_logprior: neutral by default, wired for an overriding type" setup=[ToyFixture] begin
+@testitem "extra_logprior: neutral by default, wired for an overriding type" setup = [ToyFixture] begin
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     rebuilt = DistributionsInference.reconstruct(leaf, [3.5])
     @test DistributionsInference.extra_prior_state(leaf) === nothing
     @test DistributionsInference.extra_logprior(leaf, rebuilt, [3.5], nothing) ==
-          0.0
+        0.0
 
     # A type overriding it: an object-dependent penalty scored against the
     # reconstructed object rather than a per-row prior.
@@ -147,21 +171,29 @@ end
     end
 
     function DistributionsInference.parameter_rows(d::PenalisedLeaf)
-        return [(name = :shape, value = d.shape, prior = nothing,
-                support = (0.0, Inf)),
-            (name = :scale, value = d.scale, prior = nothing,
-                support = (0.0, Inf))]
+        return [
+            (
+                name = :shape, value = d.shape, prior = nothing,
+                support = (0.0, Inf),
+            ),
+            (
+                name = :scale, value = d.scale, prior = nothing,
+                support = (0.0, Inf),
+            ),
+        ]
     end
 
     # Estimate `shape` only, overriding the generic prior-based default.
     DistributionsInference.estimated_rows(d::PenalisedLeaf) = [
-        DistributionsInference.parameter_rows(d)[1]]
+        DistributionsInference.parameter_rows(d)[1],
+    ]
     DistributionsInference.flat_dimension(::PenalisedLeaf) = 1
     function DistributionsInference.reconstruct(d::PenalisedLeaf, x::AbstractVector)
         return PenalisedLeaf(x[1], d.scale)
     end
     function DistributionsInference.extra_logprior(
-            ::PenalisedLeaf, rebuilt::PenalisedLeaf, x::AbstractVector, ::Any)
+            ::PenalisedLeaf, rebuilt::PenalisedLeaf, x::AbstractVector, ::Any
+        )
         return -0.5 * rebuilt.shape^2
     end
     Distributions.logpdf(d::PenalisedLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
@@ -189,10 +221,15 @@ end
 
     function DistributionsInference.parameter_rows(d::ConcreteFitLeaf)
         return [
-            (name = :shape, value = d.shape,
-                prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
-            (name = :scale, value = d.scale, prior = nothing,
-                support = (0.0, Inf))]
+            (
+                name = :shape, value = d.shape,
+                prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
+            ),
+            (
+                name = :scale, value = d.scale, prior = nothing,
+                support = (0.0, Inf),
+            ),
+        ]
     end
 
     function DistributionsInference.reconstruct(d::ConcreteFitLeaf, x::AbstractVector)
@@ -204,8 +241,8 @@ end
     prob = DistributionsInference.distribution_to_logdensity(leaf, data)
 
     @test DistributionsInference.logdensity(prob, [2.5]) ≈
-          logpdf(LogNormal(log(2.0), 0.2), 2.5) +
-          sum(y -> logpdf(Gamma(2.5, 1.0), y), data)
+        logpdf(LogNormal(log(2.0), 0.2), 2.5) +
+        sum(y -> logpdf(Gamma(2.5, 1.0), y), data)
 
     # A `Dual`-valued flat vector: the guard raises a named `ArgumentError`
     # instead of the opaque `MethodError`.
@@ -232,10 +269,15 @@ end
 
     function DistributionsInference.parameter_rows(d::GenericFitLeaf)
         return [
-            (name = :shape, value = d.shape,
-                prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
-            (name = :scale, value = d.scale, prior = nothing,
-                support = (0.0, Inf))]
+            (
+                name = :shape, value = d.shape,
+                prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
+            ),
+            (
+                name = :scale, value = d.scale, prior = nothing,
+                support = (0.0, Inf),
+            ),
+        ]
     end
 
     function DistributionsInference.reconstruct(d::GenericFitLeaf, x::AbstractVector)
@@ -245,5 +287,5 @@ end
     generic_leaf = GenericFitLeaf(2.0, 1.0)
     generic_prob = DistributionsInference.distribution_to_logdensity(generic_leaf, data)
     @test DistributionsInference.logdensity(generic_prob, dual_x) isa
-          ForwardDiff.Dual
+        ForwardDiff.Dual
 end

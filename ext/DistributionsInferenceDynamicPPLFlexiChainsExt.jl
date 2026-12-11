@@ -9,9 +9,9 @@ module DistributionsInferenceDynamicPPLFlexiChainsExt
 # Docstrings live on the stubs in `src/inference.jl`.
 
 using DistributionsInference: DistributionsInference, estimated_rows,
-                              _row_varname
+    _row_varname
 import DistributionsInference: inference_to_distribution,
-                               inference_to_distributions
+    inference_to_distributions
 using DynamicPPL: VarName
 using FlexiChains: FlexiChains
 
@@ -19,10 +19,14 @@ using FlexiChains: FlexiChains
 # `Symbol` names, the keying the `Symbol`-chain readback expects.
 # `_row_varname` is the DynamicPPL extension's method, reached by dispatch on
 # the core stub, so the two extensions cannot drift apart on the naming.
-function _to_symbol_chain(obj, chain::FlexiChains.FlexiChain{<:VarName},
-        prefix::Symbol)
-    lookup = Dict(_row_varname(prefix, row.name) => row.name
-    for row in estimated_rows(obj))
+function _to_symbol_chain(
+        obj, chain::FlexiChains.FlexiChain{<:VarName},
+        prefix::Symbol
+    )
+    lookup = Dict(
+        _row_varname(prefix, row.name) => row.name
+            for row in estimated_rows(obj)
+    )
     if isempty(FlexiChains.parameters(chain))
         # `FlexiChains.map_parameters` infers `Union{}` as the key type on a
         # chain with zero parameters, and a `FlexiChain{Union{}}` stack
@@ -32,12 +36,16 @@ function _to_symbol_chain(obj, chain::FlexiChains.FlexiChain{<:VarName},
         # reach the readback's `has_parameter` check.
         return FlexiChains.FlexiChain{Symbol}(
             FlexiChains.niters(chain), FlexiChains.nchains(chain),
-            Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}())
+            Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
+        )
     end
     return FlexiChains.map_parameters(chain) do vn
-        haskey(lookup, vn) || throw(ArgumentError(
-            "chain parameter $vn is not one of $(typeof(obj))'s estimated " *
-            "rows at prefix $(repr(prefix))"))
+        haskey(lookup, vn) || throw(
+            ArgumentError(
+                "chain parameter $vn is not one of $(typeof(obj))'s estimated " *
+                    "rows at prefix $(repr(prefix))"
+            )
+        )
         lookup[vn]
     end
 end
@@ -46,21 +54,24 @@ end
 # other keyword forwards to the `Symbol`-keyed method.
 function inference_to_distributions(
         obj, chain::FlexiChains.FlexiChain{<:VarName};
-        prefix::Symbol = :d, kwargs...)
+        prefix::Symbol = :d, kwargs...
+    )
     symbol_chain = _to_symbol_chain(obj, chain, prefix)
     return inference_to_distributions(obj, symbol_chain; kwargs...)
 end
 
 function inference_to_distribution(
         obj, chain::FlexiChains.FlexiChain{<:VarName};
-        prefix::Symbol = :d, kwargs...)
+        prefix::Symbol = :d, kwargs...
+    )
     symbol_chain = _to_symbol_chain(obj, chain, prefix)
     return inference_to_distribution(obj, symbol_chain; kwargs...)
 end
 
 function inference_to_distribution(
         obj, chain::FlexiChains.FlexiChain{<:VarName}, summary;
-        prefix::Symbol = :d, kwargs...)
+        prefix::Symbol = :d, kwargs...
+    )
     symbol_chain = _to_symbol_chain(obj, chain, prefix)
     return inference_to_distribution(obj, symbol_chain, summary; kwargs...)
 end

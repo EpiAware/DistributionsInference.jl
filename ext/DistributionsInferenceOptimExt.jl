@@ -13,11 +13,13 @@ using Optim: Optim
 # setting: `Optim` defaults it to central finite differences, so a
 # gradient-based method spends `2n` objective evaluations per gradient unless
 # the caller names an `ADTypes` backend.
-function DistributionsInference.minimise(objective, init::AbstractVector,
-        optimiser::Optim.AbstractOptimizer; options = nothing, kwargs...)
+function DistributionsInference.minimise(
+        objective, init::AbstractVector,
+        optimiser::Optim.AbstractOptimizer; options = nothing, kwargs...
+    )
     result = options === nothing ?
-             Optim.optimize(objective, init, optimiser; kwargs...) :
-             Optim.optimize(objective, init, optimiser, options; kwargs...)
+        Optim.optimize(objective, init, optimiser; kwargs...) :
+        Optim.optimize(objective, init, optimiser, options; kwargs...)
     return Optim.minimizer(result)
 end
 

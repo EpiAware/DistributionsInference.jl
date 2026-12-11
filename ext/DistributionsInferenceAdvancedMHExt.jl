@@ -17,7 +17,7 @@
 module DistributionsInferenceAdvancedMHExt
 
 using DistributionsInference: DistributionsInference, distribution_to_logdensity,
-                              to_constrained, draws_to_chain
+    to_constrained, draws_to_chain
 using AdvancedMH: AdvancedMH, DensityModel
 using Random: Random
 
@@ -25,10 +25,14 @@ function DistributionsInference.distribution_to_advancedmh(
         obj, data, sampler, nsamples::Integer;
         nchains::Integer = 1, burnin::Integer = 0,
         loglik = DistributionsInference._default_loglik,
-        rng = Random.default_rng(), kwargs...)
-    0 <= burnin < nsamples || throw(ArgumentError(
-        "distribution_to_advancedmh: burnin must satisfy " *
-        "0 <= burnin < nsamples (got burnin=$burnin, nsamples=$nsamples)"))
+        rng = Random.default_rng(), kwargs...
+    )
+    0 <= burnin < nsamples || throw(
+        ArgumentError(
+            "distribution_to_advancedmh: burnin must satisfy " *
+                "0 <= burnin < nsamples (got burnin=$burnin, nsamples=$nsamples)"
+        )
+    )
     prob = distribution_to_logdensity(obj, data; loglik = loglik)
 
     model = DensityModel() do z
@@ -44,7 +48,8 @@ function DistributionsInference.distribution_to_advancedmh(
     all_draws = Vector{Vector{Float64}}()
     for _ in 1:nchains
         transitions = AdvancedMH.sample(
-            rng, model, sampler, nsamples; run_kwargs...)
+            rng, model, sampler, nsamples; run_kwargs...
+        )
         for t in transitions[(burnin + 1):end]
             x, _ = to_constrained(prob, t.params)
             push!(all_draws, x)

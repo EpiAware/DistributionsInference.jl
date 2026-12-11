@@ -19,10 +19,10 @@ module DistributionsInferenceDynamicPPLExt
 # module.
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-                              distribution_to_logdensity, estimated_rows,
-                              reconstruct, extra_logprior,
-                              _check_generic_fields, template, observations,
-                              flat_priors
+    distribution_to_logdensity, estimated_rows,
+    reconstruct, extra_logprior,
+    _check_generic_fields, template, observations,
+    flat_priors
 import DistributionsInference: distribution_to_turing, _row_varname
 using DynamicPPL: DynamicPPL, @model, NamedDist, VarName, sample
 using FlexiChains: FlexiChains, VNChain
@@ -47,13 +47,16 @@ end
 function _validate_turing_rows(obj)
     rows = estimated_rows(obj)
     missing_prior = [row.name for row in rows if row.prior === nothing]
-    isempty(missing_prior) || throw(ArgumentError(
-        "distribution_to_turing does not support estimated parameter(s) " *
-        "$missing_prior with no fixed `~` prior (scored instead through " *
-        "`extra_logprior`, an object-dependent prior term whose sampling " *
-        "path does not exist yet in DynamicPPL). Sample with " *
-        "`distribution_to_logdensity(obj, data)` + LogDensityProblemsAD " *
-        "(the LogDensityProblems extension) instead."))
+    isempty(missing_prior) || throw(
+        ArgumentError(
+            "distribution_to_turing does not support estimated parameter(s) " *
+                "$missing_prior with no fixed `~` prior (scored instead through " *
+                "`extra_logprior`, an object-dependent prior term whose sampling " *
+                "path does not exist yet in DynamicPPL). Sample with " *
+                "`distribution_to_logdensity(obj, data)` + LogDensityProblemsAD " *
+                "(the LogDensityProblems extension) instead."
+        )
+    )
     return rows
 end
 
@@ -77,8 +80,10 @@ end
     return obj
 end
 
-function distribution_to_turing(obj, data;
-        prefix::Symbol = :d, loglik = DistributionsInference._default_loglik)
+function distribution_to_turing(
+        obj, data;
+        prefix::Symbol = :d, loglik = DistributionsInference._default_loglik
+    )
     rows = _validate_turing_rows(obj)
     prob = distribution_to_logdensity(obj, data; loglik = loglik)
     vns = [_row_varname(prefix, row.name) for row in rows]
@@ -161,12 +166,16 @@ fitted.scale  # the fixed parameter, untouched
 - [`inference_to_distribution`](@ref) / [`inference_to_distributions`](@ref):
   read the returned chain back onto `obj`.
 "
-function distribution_to_turing(obj, data, sampler, nsamples::Integer;
+function distribution_to_turing(
+        obj, data, sampler, nsamples::Integer;
         nchains::Integer = 1, prefix::Symbol = :d,
-        loglik = DistributionsInference._default_loglik, kwargs...)
+        loglik = DistributionsInference._default_loglik, kwargs...
+    )
     model = distribution_to_turing(obj, data; prefix = prefix, loglik = loglik)
-    chains = [sample(model, sampler, nsamples; chain_type = VNChain, kwargs...)
-              for _ in 1:nchains]
+    chains = [
+        sample(model, sampler, nsamples; chain_type = VNChain, kwargs...)
+            for _ in 1:nchains
+    ]
     return nchains == 1 ? only(chains) : _pool_vnchains(chains)
 end
 

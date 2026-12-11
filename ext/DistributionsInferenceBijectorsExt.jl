@@ -4,7 +4,7 @@
 module DistributionsInferenceBijectorsExt
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-                              logdensity, template, flat_priors
+    logdensity, template, flat_priors
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 using Distributions: MvNormal
 using FlexiChains: FlexiChains
@@ -13,12 +13,15 @@ using Random: Random
 using Statistics: mean, cov
 
 function _row_bijector(prior, i)
-    prior === nothing && throw(ArgumentError(
-        "no bijector for estimated row $i: its prior is " *
-        "`nothing` (an object-dependent prior scored through " *
-        "`extra_logprior`, e.g. a hierarchical population term); a type " *
-        "with such a row needs its own `to_constrained`/`to_unconstrained` " *
-        "methods"))
+    prior === nothing && throw(
+        ArgumentError(
+            "no bijector for estimated row $i: its prior is " *
+                "`nothing` (an object-dependent prior scored through " *
+                "`extra_logprior`, e.g. a hierarchical population term); a type " *
+                "with such a row needs its own `to_constrained`/`to_unconstrained` " *
+                "methods"
+        )
+    )
     return bijector(prior)
 end
 
@@ -34,11 +37,15 @@ end
 # Every transform is univariate (one scalar prior per row), so the map is
 # element-wise and the log-Jacobian is the sum of the per-row terms.
 function DistributionsInference.to_constrained(
-        prob::FitLogDensity, z::AbstractVector)
+        prob::FitLogDensity, z::AbstractVector
+    )
     priors = flat_priors(prob)
-    length(z) == length(priors) || throw(DimensionMismatch(
-        "unconstrained vector has length $(length(z)) but $(template(prob)) " *
-        "has $(length(priors)) estimated parameter(s)"))
+    length(z) == length(priors) || throw(
+        DimensionMismatch(
+            "unconstrained vector has length $(length(z)) but $(template(prob)) " *
+                "has $(length(priors)) estimated parameter(s)"
+        )
+    )
     xs_and_logj = map(i -> _row_transform(priors[i], i, z[i]), eachindex(z))
     x = [xi for (xi, _) in xs_and_logj]
     logjac = isempty(xs_and_logj) ? zero(eltype(z)) : sum(last, xs_and_logj)
@@ -48,11 +55,15 @@ end
 # The forward direction: no log-Jacobian, since a caller mapping known
 # parameter values onto the sampling scale wants the point, not its density.
 function DistributionsInference.to_unconstrained(
-        prob::FitLogDensity, x::AbstractVector)
+        prob::FitLogDensity, x::AbstractVector
+    )
     priors = flat_priors(prob)
-    length(x) == length(priors) || throw(DimensionMismatch(
-        "constrained vector has length $(length(x)) but $(template(prob)) " *
-        "has $(length(priors)) estimated parameter(s)"))
+    length(x) == length(priors) || throw(
+        DimensionMismatch(
+            "constrained vector has length $(length(x)) but $(template(prob)) " *
+                "has $(length(priors)) estimated parameter(s)"
+        )
+    )
     return [_row_bijector(priors[i], i)(x[i]) for i in eachindex(x)]
 end
 
@@ -66,7 +77,8 @@ end
 
 # The last step of a point fit: an optimiser's minimiser back to an object.
 function DistributionsInference.objective_to_distribution(
-        prob::FitLogDensity, z::AbstractVector)
+        prob::FitLogDensity, z::AbstractVector
+    )
     x, _ = DistributionsInference.to_constrained(prob, z)
     return DistributionsInference.reconstruct(template(prob), x)
 end
@@ -92,26 +104,37 @@ end
 # non-matching shape) breaks this call.
 function DistributionsInference.inference_to_parameter_distribution(
         obj, chain::FlexiChains.FlexiChain;
-        draws = nothing, rng = Random.default_rng())
+        draws = nothing, rng = Random.default_rng()
+    )
     nt = DistributionsInference.inference_to_parameters(
-        obj, chain; draws = draws, rng = rng)
-    isempty(nt) && throw(ArgumentError(
-        "`inference_to_parameter_distribution` needs at least one " *
-        "estimated parameter; `obj` estimates nothing"))
+        obj, chain; draws = draws, rng = rng
+    )
+    isempty(nt) && throw(
+        ArgumentError(
+            "`inference_to_parameter_distribution` needs at least one " *
+                "estimated parameter; `obj` estimates nothing"
+        )
+    )
     cols = values(nt)
     n = length(first(cols))
-    n == 0 && throw(ArgumentError(
-        "`inference_to_parameter_distribution` needs at least one " *
-        "selected draw; the resolved `draws` selection is empty"))
+    n == 0 && throw(
+        ArgumentError(
+            "`inference_to_parameter_distribution` needs at least one " *
+                "selected draw; the resolved `draws` selection is empty"
+        )
+    )
     dim = length(cols)
     # A Gaussian fitted to `n <= dim` draws gives a singular (at best
     # rank-deficient) sample covariance, which `MvNormal` would otherwise
     # reject with a bare `PosDefException` from inside PDMats, naming
     # neither this function nor the cause.
-    n > dim || throw(ArgumentError(
-        "`inference_to_parameter_distribution` needs more selected draws " *
-        "than estimated parameters to fit a non-singular covariance: got " *
-        "$n draw(s) for $dim parameter(s)"))
+    n > dim || throw(
+        ArgumentError(
+            "`inference_to_parameter_distribution` needs more selected draws " *
+                "than estimated parameters to fit a non-singular covariance: got " *
+                "$n draw(s) for $dim parameter(s)"
+        )
+    )
     T = promote_type(map(eltype, cols)...)
 
     prob = DistributionsInference.distribution_to_logdensity(obj, nothing)
@@ -130,24 +153,29 @@ function DistributionsInference.inference_to_parameter_distribution(
     # unconstrained scale) give a rank-deficient covariance at any draw
     # count, and `MvNormal` then fails inside PDMats' Cholesky with a
     # `PosDefException` naming neither this function nor the cause.
-    isposdef(Sigma) || throw(ArgumentError(
-        "`inference_to_parameter_distribution` could not fit a Gaussian: " *
-        "the covariance of the unconstrained draws is not positive " *
-        "definite. That happens when two estimated parameters are " *
-        "collinear on the unconstrained scale (one a deterministic " *
-        "function of another), or when a parameter does not vary across " *
-        "the selected draws. Estimated parameters: " *
-        "$(collect(keys(nt))); selected draws: $n."))
+    isposdef(Sigma) || throw(
+        ArgumentError(
+            "`inference_to_parameter_distribution` could not fit a Gaussian: " *
+                "the covariance of the unconstrained draws is not positive " *
+                "definite. That happens when two estimated parameters are " *
+                "collinear on the unconstrained scale (one a deterministic " *
+                "function of another), or when a parameter does not vary across " *
+                "the selected draws. Estimated parameters: " *
+                "$(collect(keys(nt))); selected draws: $n."
+        )
+    )
     return MvNormal(mu, Sigma)
 end
 
 function DistributionsInference.inference_to_parameter_distribution(
         obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}};
-        draws = nothing, nchains::Int = 1, rng = Random.default_rng())
+        draws = nothing, nchains::Int = 1, rng = Random.default_rng()
+    )
     return DistributionsInference.inference_to_parameter_distribution(
         obj,
         DistributionsInference.draws_to_chain(obj, raw; nchains = nchains);
-        draws = draws, rng = rng)
+        draws = draws, rng = rng
+    )
 end
 
 end # module

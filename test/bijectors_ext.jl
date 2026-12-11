@@ -5,11 +5,13 @@
 @testitem "Bijectors extension loads" begin
     using Bijectors
 
-    @test Base.get_extension(DistributionsInference,
-        :DistributionsInferenceBijectorsExt) !== nothing
+    @test Base.get_extension(
+        DistributionsInference,
+        :DistributionsInferenceBijectorsExt
+    ) !== nothing
 end
 
-@testitem "to_constrained: closed-form identity for a LogNormal-Gamma row" setup=[ToyFixture] begin
+@testitem "to_constrained: closed-form identity for a LogNormal-Gamma row" setup = [ToyFixture] begin
     using Bijectors
 
     # A LogNormal is exp of a Normal, so `logpdf(LogNormal(mu, sigma), exp(z))
@@ -25,11 +27,11 @@ end
         x, logjac = DistributionsInference.to_constrained(prob, [z0])
         @test x[1] ≈ exp(z0)
         @test DistributionsInference.logdensity(prob, x) + logjac ≈
-              logpdf(Normal(mu, sigma), z0)
+            logpdf(Normal(mu, sigma), z0)
     end
 end
 
-@testitem "to_constrained: per-row transform across a multi-parameter object" setup=[TuringFixture] begin
+@testitem "to_constrained: per-row transform across a multi-parameter object" setup = [TuringFixture] begin
     using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 
     leaf = TwoParamLeaf(2.0, 1.0)
@@ -55,7 +57,8 @@ end
     end
 
     @test_throws DimensionMismatch DistributionsInference.to_constrained(
-        prob, z[1:(end - 1)])
+        prob, z[1:(end - 1)]
+    )
 end
 
 @testitem "to_constrained: mixed prior families give mixed links" begin
@@ -77,24 +80,33 @@ end
 
     function DistributionsInference.parameter_rows(d::MixedLinkLeaf)
         return [
-            (name = :mu, value = d.mu, prior = Normal(0.0, 2.0),
-                support = (-Inf, Inf)),
-            (name = :sigma, value = d.sigma,
+            (
+                name = :mu, value = d.mu, prior = Normal(0.0, 2.0),
+                support = (-Inf, Inf),
+            ),
+            (
+                name = :sigma, value = d.sigma,
                 prior = truncated(Normal(1.0, 1.0); lower = 0.0),
-                support = (0.0, Inf)),
-            (name = :p, value = d.p, prior = Beta(2.0, 2.0),
-                support = (0.0, 1.0))]
+                support = (0.0, Inf),
+            ),
+            (
+                name = :p, value = d.p, prior = Beta(2.0, 2.0),
+                support = (0.0, 1.0),
+            ),
+        ]
     end
 
     function DistributionsInference.reconstruct(
-            d::MixedLinkLeaf, x::AbstractVector)
+            d::MixedLinkLeaf, x::AbstractVector
+        )
         return MixedLinkLeaf(x[1], x[2], x[3])
     end
 
     leaf = MixedLinkLeaf(0.0, 1.0, 0.4)
     zero_lik(d, ds) = 0.0
     prob = DistributionsInference.distribution_to_logdensity(
-        leaf, Float64[]; loglik = zero_lik)
+        leaf, Float64[]; loglik = zero_lik
+    )
     @test DistributionsInference.flat_dimension(leaf) == 3
 
     # Chosen so the three constrained values land in disjoint places: `mu` is
@@ -131,7 +143,7 @@ end
     @test 0 < rebuilt.p < 1
 end
 
-@testitem "to_constrained: a 0-estimated object round-trips at the empty vector" setup=[ToyFixture] begin
+@testitem "to_constrained: a 0-estimated object round-trips at the empty vector" setup = [ToyFixture] begin
     using Bijectors
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
@@ -145,7 +157,7 @@ end
     @test logjac == 0.0
 end
 
-@testitem "to_constrained: logdensity(prob, x) + logjac is the unconstrained target" setup=[TuringFixture] begin
+@testitem "to_constrained: logdensity(prob, x) + logjac is the unconstrained target" setup = [TuringFixture] begin
     using Bijectors: Bijectors, transformed
 
     leaf = TwoParamLeaf(2.0, 1.0)
@@ -165,7 +177,7 @@ end
     @test DistributionsInference.logdensity(prob, x) + logjac ≈ target
 end
 
-@testitem "to_constrained: the constrained output feeds reconstruct correctly" setup=[ToyFixture] begin
+@testitem "to_constrained: the constrained output feeds reconstruct correctly" setup = [ToyFixture] begin
     using Bijectors
 
     leaf = ToyGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
@@ -181,7 +193,7 @@ end
     @test rebuilt.scale == leaf.scale
 end
 
-@testitem "to_constrained rejects an estimated row with no per-row prior" setup=[TuringFixture] begin
+@testitem "to_constrained rejects an estimated row with no per-row prior" setup = [TuringFixture] begin
     using Bijectors
 
     leaf = NoPriorLeaf(2.0, 1.0)
@@ -193,7 +205,7 @@ end
     @test_throws ArgumentError DistributionsInference.to_constrained(prob, [0.1])
 end
 
-@testitem "gradient: ForwardDiff through to_constrained ∘ logdensity" setup=[TuringFixture] begin
+@testitem "gradient: ForwardDiff through to_constrained ∘ logdensity" setup = [TuringFixture] begin
     using Bijectors
     using ForwardDiff
 
@@ -217,15 +229,15 @@ end
     @test length(g) == n
     @test all(isfinite, g)
 
-    h = 1e-6
+    h = 1.0e-6
     for i in eachindex(z0)
         e = [j == i ? h : 0.0 for j in eachindex(z0)]
         fd = (target(z0 .+ e) - target(z0 .- e)) / (2h)
-        @test g[i] ≈ fd atol = 1e-4
+        @test g[i] ≈ fd atol = 1.0e-4
     end
 end
 
-@testitem "logdensity_to_objective: the negative of to_constrained ∘ logdensity" setup=[TuringFixture] begin
+@testitem "logdensity_to_objective: the negative of to_constrained ∘ logdensity" setup = [TuringFixture] begin
     using Bijectors
 
     leaf = TwoParamLeaf(2.0, 1.0)
@@ -241,14 +253,16 @@ end
     # At the origin both log-linked rows map to 1.0 with a zero log-Jacobian,
     # so the objective has a closed form independent of the transform
     # machinery: the two priors scored at 1.0 plus a Gamma(1, 1) likelihood.
-    @test f(zeros(n)) ≈ -(logpdf(LogNormal(log(2.0), 0.2), 1.0) +
+    @test f(zeros(n)) ≈ -(
+        logpdf(LogNormal(log(2.0), 0.2), 1.0) +
             logpdf(LogNormal(log(1.0), 0.2), 1.0) +
-            sum(y -> logpdf(Gamma(1.0, 1.0), y), data))
+            sum(y -> logpdf(Gamma(1.0, 1.0), y), data)
+    )
 
     @test_throws DimensionMismatch f(z[1:(end - 1)])
 end
 
-@testitem "logdensity_to_objective: minimising it finds the MAP point (Optim.jl)" setup=[ToyFixture] begin
+@testitem "logdensity_to_objective: minimising it finds the MAP point (Optim.jl)" setup = [ToyFixture] begin
     using Bijectors, Optim
 
     mu, sigma = log(2.0), 0.2
@@ -264,14 +278,14 @@ end
 
     # The MAP optimum is a stationary point of the unconstrained target,
     # checked independently of Optim's own convergence bookkeeping.
-    h = 1e-6
+    h = 1.0e-6
     fd = (f(z_hat .+ h) - f(z_hat .- h)) / (2h)
-    @test fd ≈ 0.0 atol = 1e-3
+    @test fd ≈ 0.0 atol = 1.0e-3
     @test fitted.shape > 0
     @test fitted.scale == leaf.scale
 end
 
-@testitem "logdensity_to_objective: a diffuse prior tracks the MLE" setup=[ToyFixture] begin
+@testitem "logdensity_to_objective: a diffuse prior tracks the MLE" setup = [ToyFixture] begin
     using Bijectors, Optim, Distributions
 
     # `logdensity` always scores an estimated row's own prior, so an MLE point
@@ -289,9 +303,9 @@ end
     # Independent of the optimiser: at the MLE the data log-likelihood's own
     # derivative in `shape` is zero.
     loglik(shape) = sum(y -> logpdf(Gamma(shape, leaf.scale), y), data)
-    h = 1e-6
+    h = 1.0e-6
     fd = (loglik(x_hat[1] + h) - loglik(x_hat[1] - h)) / (2h)
-    @test fd ≈ 0.0 atol = 1e-2
+    @test fd ≈ 0.0 atol = 1.0e-2
 end
 
 @testitem "to_unconstrained: inverts to_constrained across mixed links" begin
@@ -309,24 +323,33 @@ end
 
     function DistributionsInference.parameter_rows(d::RoundTripLeaf)
         return [
-            (name = :mu, value = d.mu, prior = Normal(0.0, 2.0),
-                support = (-Inf, Inf)),
-            (name = :sigma, value = d.sigma,
+            (
+                name = :mu, value = d.mu, prior = Normal(0.0, 2.0),
+                support = (-Inf, Inf),
+            ),
+            (
+                name = :sigma, value = d.sigma,
                 prior = truncated(Normal(1.0, 1.0); lower = 0.0),
-                support = (0.0, Inf)),
-            (name = :p, value = d.p, prior = Beta(2.0, 2.0),
-                support = (0.0, 1.0))]
+                support = (0.0, Inf),
+            ),
+            (
+                name = :p, value = d.p, prior = Beta(2.0, 2.0),
+                support = (0.0, 1.0),
+            ),
+        ]
     end
 
     function DistributionsInference.reconstruct(
-            d::RoundTripLeaf, x::AbstractVector)
+            d::RoundTripLeaf, x::AbstractVector
+        )
         return RoundTripLeaf(x[1], x[2], x[3])
     end
 
     leaf = RoundTripLeaf(-1.5, 2.0, 0.4)
     zero_lik(d, ds) = 0.0
     prob = DistributionsInference.distribution_to_logdensity(
-        leaf, Float64[]; loglik = zero_lik)
+        leaf, Float64[]; loglik = zero_lik
+    )
 
     x = [-1.5, 2.0, 0.4]
     z = DistributionsInference.to_unconstrained(prob, x)
@@ -340,22 +363,25 @@ end
     @test back ≈ x
 
     @test_throws DimensionMismatch DistributionsInference.to_unconstrained(
-        prob, x[1:(end - 1)])
+        prob, x[1:(end - 1)]
+    )
 end
 
-@testitem "to_unconstrained rejects an estimated row with no per-row prior" setup=[TuringFixture] begin
+@testitem "to_unconstrained rejects an estimated row with no per-row prior" setup = [TuringFixture] begin
     using Bijectors
 
     leaf = NoPriorLeaf(2.0, 1.0)
     zero_lik(d, ds) = 0.0
     prob = DistributionsInference.distribution_to_logdensity(
-        leaf, Float64[]; loglik = zero_lik)
+        leaf, Float64[]; loglik = zero_lik
+    )
 
     @test_throws ArgumentError DistributionsInference.to_unconstrained(
-        prob, [0.1])
+        prob, [0.1]
+    )
 end
 
-@testitem "objective_to_distribution: to_constrained then reconstruct" setup=[ToyFixture] begin
+@testitem "objective_to_distribution: to_constrained then reconstruct" setup = [ToyFixture] begin
     using Bijectors
 
     leaf = ToyGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
@@ -371,18 +397,19 @@ end
     @test fitted.scale == leaf.scale
 end
 
-@testitem "objective_to_distribution: a 0-estimated object rebuilds at the empty vector" setup=[ToyFixture] begin
+@testitem "objective_to_distribution: a 0-estimated object rebuilds at the empty vector" setup = [ToyFixture] begin
     using Bijectors
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
     zero_lik(d, ds) = 0.0
     prob = DistributionsInference.distribution_to_logdensity(
-        fixed_leaf, Float64[]; loglik = zero_lik)
+        fixed_leaf, Float64[]; loglik = zero_lik
+    )
 
     @test objective_to_distribution(prob, Float64[]) == fixed_leaf
 end
 
-@testitem "distribution_to_objective: exactly the two-step composition" setup=[TuringFixture] begin
+@testitem "distribution_to_objective: exactly the two-step composition" setup = [TuringFixture] begin
     using Bijectors
 
     leaf = TwoParamLeaf(2.0, 1.0)
@@ -390,7 +417,8 @@ end
     f = distribution_to_objective(leaf, data)
 
     expected = logdensity_to_objective(
-        DistributionsInference.distribution_to_logdensity(leaf, data))
+        DistributionsInference.distribution_to_logdensity(leaf, data)
+    )
 
     n = DistributionsInference.flat_dimension(leaf)
     for z in ([0.0, 0.0], [0.2, -0.4], [-1.1, 0.9])
@@ -399,7 +427,7 @@ end
     @test_throws DimensionMismatch f(fill(0.0, n - 1))
 end
 
-@testitem "distribution_to_objective: threads a custom loglik through" setup=[TuringFixture] begin
+@testitem "distribution_to_objective: threads a custom loglik through" setup = [TuringFixture] begin
     using Bijectors
 
     leaf = TwoParamLeaf(2.0, 1.0)
@@ -409,9 +437,12 @@ end
     f = distribution_to_objective(leaf, data; loglik = doubled)
     expected = logdensity_to_objective(
         DistributionsInference.distribution_to_logdensity(
-        leaf, data; loglik = doubled))
+            leaf, data; loglik = doubled
+        )
+    )
     plain = logdensity_to_objective(
-        DistributionsInference.distribution_to_logdensity(leaf, data))
+        DistributionsInference.distribution_to_logdensity(leaf, data)
+    )
 
     n = DistributionsInference.flat_dimension(leaf)
     z = fill(0.2, n)
@@ -419,7 +450,7 @@ end
     @test f(z) != plain(z)
 end
 
-@testitem "distribution_to_objective: composes with minimise and objective_to_distribution to reproduce optimise_distribution" setup=[ToyFixture] begin
+@testitem "distribution_to_objective: composes with minimise and objective_to_distribution to reproduce optimise_distribution" setup = [ToyFixture] begin
     using Bijectors, Optim
 
     mu, sigma = log(2.0), 0.2
@@ -429,7 +460,8 @@ end
     prob = DistributionsInference.distribution_to_logdensity(leaf, data)
     z0 = DistributionsInference.to_unconstrained(prob, [leaf.shape])
     z_hat = DistributionsInference.minimise(
-        distribution_to_objective(leaf, data), z0, LBFGS())
+        distribution_to_objective(leaf, data), z0, LBFGS()
+    )
     by_hand = objective_to_distribution(prob, z_hat)
 
     fitted = optimise_distribution(leaf, data, LBFGS())

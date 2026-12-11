@@ -17,6 +17,6 @@
 # Tighten or loosen per backend rather than globally if one ever needs slack,
 # and record which backend and why.
 @testsnippet ADTolerances begin
-    const AD_RTOL = 1e-8
-    const AD_ATOL = 1e-10
+    const AD_RTOL = 1.0e-8
+    const AD_ATOL = 1.0e-10
 end

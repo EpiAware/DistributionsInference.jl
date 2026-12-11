@@ -28,10 +28,15 @@ end
 
 function DistributionsInference.parameter_rows(d::ToyDelay)
     return [
-        (name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
-        (name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf))]
+        (
+            name = :shape, value = d.shape,
+            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
+        ),
+        (
+            name = :scale, value = d.scale, prior = nothing,
+            support = (0.0, Inf),
+        ),
+    ]
 end
 
 function DistributionsInference.reconstruct(d::ToyDelay, x::AbstractVector)
@@ -89,7 +94,8 @@ counts = [(1.5, 12.0), (2.0, 30.0), (3.2, 8.0), (1.8, 21.0), (2.6, 15.0)]
 Random.seed!(1)
 weighted_chain = sample(
     distribution_to_turing(delay, counts; loglik = weighted_loglik),
-    NUTS(), 500; chain_type = VNChain, progress = false)
+    NUTS(), 500; chain_type = VNChain, progress = false
+)
 inference_to_distribution(delay, weighted_chain, mean).shape
 
 # The survival reducer from

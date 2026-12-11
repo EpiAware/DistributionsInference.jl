@@ -8,7 +8,7 @@
 # Chain-to-object readback (`inference_to_distribution`/
 # `inference_to_distributions`) is covered in `test/inference_to_distribution.jl`.
 
-@testitem "draws_to_chain: matrix and vector-of-vectors input agree" setup=[ToyFixture] begin
+@testitem "draws_to_chain: matrix and vector-of-vectors input agree" setup = [ToyFixture] begin
     using FlexiChains: FlexiChains
 
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
@@ -27,22 +27,27 @@ end
     using FlexiChains: FlexiChains
 
     rows = [
-        (name = Symbol("leaf.shape"), value = 2.0, prior = LogNormal(0.0, 0.2),
-            support = (0.0, Inf)),
-        (name = Symbol("leaf.rate"), value = 1.0, prior = Gamma(2.0, 1.0),
-            support = (0.0, Inf)),
-        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
+        (
+            name = Symbol("leaf.shape"), value = 2.0, prior = LogNormal(0.0, 0.2),
+            support = (0.0, Inf),
+        ),
+        (
+            name = Symbol("leaf.rate"), value = 1.0, prior = Gamma(2.0, 1.0),
+            support = (0.0, Inf),
+        ),
+        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf)),
+    ]
 
     draws = [1.0 2.0 3.0; 0.5 0.4 0.3]  # 2 estimated params x 3 draws
     chain = DistributionsInference.draws_to_chain(rows, draws)
 
     @test Set(FlexiChains.parameters(chain)) ==
-          Set([Symbol("leaf.shape"), Symbol("leaf.rate")])
+        Set([Symbol("leaf.shape"), Symbol("leaf.rate")])
     @test vec(chain[Symbol("leaf.shape")]) == [1.0, 2.0, 3.0]
     @test vec(chain[Symbol("leaf.rate")]) == [0.5, 0.4, 0.3]
 end
 
-@testitem "draws_to_chain: the 0-estimated edge case" setup=[ToyFixture] begin
+@testitem "draws_to_chain: the 0-estimated edge case" setup = [ToyFixture] begin
     using FlexiChains: FlexiChains
     using Statistics: mean
 
@@ -51,36 +56,43 @@ end
 
     chain_mat = DistributionsInference.draws_to_chain(fixed_leaf, zeros(0, 5))
     chain_vec = DistributionsInference.draws_to_chain(
-        fixed_leaf, [Float64[] for _ in 1:5])
+        fixed_leaf, [Float64[] for _ in 1:5]
+    )
 
     @test FlexiChains.niters(chain_mat) == FlexiChains.niters(chain_vec) == 5
     @test isempty(FlexiChains.parameters(chain_mat))
     @test isempty(FlexiChains.parameters(chain_vec))
 
     fitted = DistributionsInference.inference_to_distribution(
-        fixed_leaf, chain_mat, mean)
+        fixed_leaf, chain_mat, mean
+    )
     @test fitted == fixed_leaf
     all_fitted = DistributionsInference.inference_to_distributions(
-        fixed_leaf, chain_mat)
+        fixed_leaf, chain_mat
+    )
     @test length(all_fitted) == 5
     @test all(==(fixed_leaf), all_fitted)
 end
 
-@testitem "draws_to_chain: malformed draws raise" setup=[ToyFixture] begin
+@testitem "draws_to_chain: malformed draws raise" setup = [ToyFixture] begin
     using FlexiChains: FlexiChains
 
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
 
     @test_throws DimensionMismatch DistributionsInference.draws_to_chain(
-        leaf, [1.0 2.0; 3.0 4.0])  # 2 rows but only 1 estimated parameter
+        leaf, [1.0 2.0; 3.0 4.0]
+    )  # 2 rows but only 1 estimated parameter
     @test_throws DimensionMismatch DistributionsInference.draws_to_chain(
-        leaf, [[1.0, 2.0], [3.0, 4.0]])  # draws of length 2, dim is 1
+        leaf, [[1.0, 2.0], [3.0, 4.0]]
+    )  # draws of length 2, dim is 1
     @test_throws ArgumentError DistributionsInference.draws_to_chain(
-        leaf, "not a matrix or vector-of-vectors")
+        leaf, "not a matrix or vector-of-vectors"
+    )
 end
 
-@testitem "draws_to_chain: nchains > 1 pools chain-major, not iteration-major" setup=[
-    ToyFixture] begin
+@testitem "draws_to_chain: nchains > 1 pools chain-major, not iteration-major" setup = [
+    ToyFixture,
+] begin
     using FlexiChains: FlexiChains
 
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
@@ -95,7 +107,8 @@ end
     chain2 = fill(100.0, 3)
     flat = vcat(chain1, chain2)
     chain = DistributionsInference.draws_to_chain(
-        leaf, reshape(flat, 1, :); nchains = 2)
+        leaf, reshape(flat, 1, :); nchains = 2
+    )
 
     @test FlexiChains.niters(chain) == 3
     @test FlexiChains.nchains(chain) == 2
@@ -109,8 +122,9 @@ end
     @test [f.shape for f in all_fitted[4:6]] == chain2
 end
 
-@testitem "draws_to_chain is public and keys raw draws by dotted name" setup=[
-    ToyFixture] begin
+@testitem "draws_to_chain is public and keys raw draws by dotted name" setup = [
+    ToyFixture,
+] begin
     using DistributionsInference, Distributions
     using FlexiChains: FlexiChains
 

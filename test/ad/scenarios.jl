@@ -8,46 +8,58 @@
 # `setup.jl`, which forwards only `category`: these scenarios need a tighter
 # tolerance than the harness default (see `tolerances.jl`).
 
-@testitem "ForwardDiff gradients (marginal)" tags=[:ad, :forwarddiff] setup=[
-    ADHelpers, ADTolerances] begin
+@testitem "ForwardDiff gradients (marginal)" tags = [:ad, :forwarddiff] setup = [
+    ADHelpers, ADTolerances,
+] begin
     EpiAwarePackageTools.test_working_backend(
         REG, "ForwardDiff"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal))
+        scenario_kwargs = (; category = :marginal)
+    )
 end
 
-@testitem "ReverseDiff (tape) gradients (marginal)" tags=[:ad, :reversediff] setup=[
-    ADHelpers, ADTolerances] begin
+@testitem "ReverseDiff (tape) gradients (marginal)" tags = [:ad, :reversediff] setup = [
+    ADHelpers, ADTolerances,
+] begin
     EpiAwarePackageTools.test_working_backend(
         REG, "ReverseDiff (tape)"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal))
+        scenario_kwargs = (; category = :marginal)
+    )
 end
 
-@testitem "Enzyme forward gradients (marginal)" tags=[:ad, :enzyme, :enzyme_forward] setup=[
-    ADHelpers, ADTolerances] begin
+@testitem "Enzyme forward gradients (marginal)" tags = [:ad, :enzyme, :enzyme_forward] setup = [
+    ADHelpers, ADTolerances,
+] begin
     EpiAwarePackageTools.test_working_backend(
         REG, "Enzyme forward"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal))
+        scenario_kwargs = (; category = :marginal)
+    )
 end
 
-@testitem "Enzyme reverse gradients (marginal)" tags=[:ad, :enzyme, :enzyme_reverse] setup=[
-    ADHelpers, ADTolerances] begin
+@testitem "Enzyme reverse gradients (marginal)" tags = [:ad, :enzyme, :enzyme_reverse] setup = [
+    ADHelpers, ADTolerances,
+] begin
     EpiAwarePackageTools.test_working_backend(
         REG, "Enzyme reverse"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal))
+        scenario_kwargs = (; category = :marginal)
+    )
 end
 
-@testitem "Mooncake reverse gradients (marginal)" tags=[:ad, :mooncake, :mooncake_reverse] setup=[
-    ADHelpers, ADTolerances] begin
+@testitem "Mooncake reverse gradients (marginal)" tags = [:ad, :mooncake, :mooncake_reverse] setup = [
+    ADHelpers, ADTolerances,
+] begin
     EpiAwarePackageTools.test_working_backend(
         REG, "Mooncake reverse"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal))
+        scenario_kwargs = (; category = :marginal)
+    )
 end
 
-@testitem "Mooncake forward gradients (marginal)" tags=[:ad, :mooncake, :mooncake_forward] setup=[
-    ADHelpers, ADTolerances] begin
+@testitem "Mooncake forward gradients (marginal)" tags = [:ad, :mooncake, :mooncake_forward] setup = [
+    ADHelpers, ADTolerances,
+] begin
     EpiAwarePackageTools.test_working_backend(
         REG, "Mooncake forward"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal))
+        scenario_kwargs = (; category = :marginal)
+    )
 end
 
 # Add latent (or other) scenario groups as the package needs, e.g.:

@@ -13,10 +13,10 @@
 module DistributionsInferenceComposedDistributionsExt
 
 using ComposedDistributions: ComposedDistributions, AbstractComposedDistribution,
-                             Sequential, Parallel
+    Sequential, Parallel
 import DistributionsInference: parameter_rows, estimated_rows, flat_dimension,
-                               reconstruct, extra_logprior, extra_prior_state,
-                               _prepare_default_loglik_data
+    reconstruct, extra_logprior, extra_prior_state,
+    _prepare_default_loglik_data
 
 # A centred pooled row's prior is a `CentredPoolPrior` marker, not a fixed
 # distribution: it is scored against the reconstructed hyperparameters, so it
@@ -25,9 +25,10 @@ import DistributionsInference: parameter_rows, estimated_rows, flat_dimension,
 _di_prior(prior) = prior isa ComposedDistributions.CentredPoolPrior ? nothing : prior
 
 function _di_row(edge::Symbol, param::Symbol, value, support, prior)
-    (
+    return (
         name = Symbol(edge, ".", param), value = value,
-        prior = _di_prior(prior), support = support)
+        prior = _di_prior(prior), support = support,
+    )
 end
 
 # `params_table` does not itself run CD's pool-group and namespace (CD#177)
@@ -44,8 +45,10 @@ function parameter_rows(d::AbstractComposedDistribution)
     tbl = _validated_params_table(d)
     edges, params_col = tbl.edge, tbl.param
     values, supports, priors = tbl.value, tbl.support, tbl.prior
-    return [_di_row(edges[i], params_col[i], values[i], supports[i], priors[i])
-            for i in eachindex(edges)]
+    return [
+        _di_row(edges[i], params_col[i], values[i], supports[i], priors[i])
+            for i in eachindex(edges)
+    ]
 end
 
 # Must override the generic `prior !== nothing` default: a centred pooled row
@@ -56,8 +59,10 @@ function estimated_rows(d::AbstractComposedDistribution)
     edges, params_col = tbl.edge, tbl.param
     values, supports, priors = tbl.value, tbl.support, tbl.prior
     idx = findall(!isnothing, priors)
-    return [_di_row(edges[i], params_col[i], values[i], supports[i], priors[i])
-            for i in idx]
+    return [
+        _di_row(edges[i], params_col[i], values[i], supports[i], priors[i])
+            for i in idx
+    ]
 end
 
 # The same must-override as above, and CD's own count rather than a re-derived
@@ -72,12 +77,14 @@ end
 # once at `distribution_to_logdensity` construction rather than per
 # evaluation (DI#28).
 function extra_prior_state(d::AbstractComposedDistribution)
-    ComposedDistributions.centred_pool_rows(d)
+    return ComposedDistributions.centred_pool_rows(d)
 end
 
 # The centred-pooled population term, `0.0` when `d` has no centred pooling.
-function extra_logprior(d::AbstractComposedDistribution, ::Any,
-        x::AbstractVector, state)
+function extra_logprior(
+        d::AbstractComposedDistribution, ::Any,
+        x::AbstractVector, state
+    )
     isempty(state) && return 0.0
     nt = ComposedDistributions.unflatten(d, x)
     return ComposedDistributions.pool_centred_logprior(state, nt)
@@ -95,9 +102,12 @@ end
 # exactly, so the same censored `logpdf` specialisation
 # (`AbstractVector{>:Missing}`) is still selected (#115).
 function _prepare_default_loglik_data(
-        d::Union{Sequential, Parallel}, data::AbstractVector{<:NamedTuple})
-    return [ComposedDistributions._named_value_vector(d, record)
-            for record in data]
+        d::Union{Sequential, Parallel}, data::AbstractVector{<:NamedTuple}
+    )
+    return [
+        ComposedDistributions._named_value_vector(d, record)
+            for record in data
+    ]
 end
 
 end # module DistributionsInferenceComposedDistributionsExt
