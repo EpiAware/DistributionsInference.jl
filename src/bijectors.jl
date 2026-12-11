@@ -36,7 +36,7 @@ lives in the `DistributionsInferenceBijectorsExt` extension.
   [`flat_dimension`](@ref)`(prob.obj)`.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions, Bijectors
 
 struct ConstrainedLeaf
@@ -64,6 +64,11 @@ prob = distribution_to_logdensity(leaf, data)
 # log-Jacobian.
 x, logjac = DistributionsInference.to_constrained(prob, [0.0])
 x
+
+# output
+
+1-element Vector{Float64}:
+ 1.0
 ```
 
 # See also
@@ -72,8 +77,10 @@ x
 - [`parameter_rows`](@ref), [`reconstruct`](@ref): the fit protocol this reads.
 "
 function to_constrained(prob, z)
-    return _extension_required(:to_constrained, "Bijectors",
-        "DistributionsInferenceBijectorsExt")
+    return _extension_required(
+        :to_constrained, "Bijectors",
+        "DistributionsInferenceBijectorsExt"
+    )
 end
 
 @doc "
@@ -101,7 +108,7 @@ lives in the `DistributionsInferenceBijectorsExt` extension.
   [`flat_dimension`](@ref)`(prob.obj)`.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions, Bijectors
 
 struct UnconstrainedLeaf
@@ -119,7 +126,12 @@ end
 leaf = UnconstrainedLeaf(2.0, 1.0)
 prob = distribution_to_logdensity(leaf, [1.5, 2.0, 3.2])
 # The positive shape maps onto the whole real line.
-DistributionsInference.to_unconstrained(prob, [2.0])
+round.(DistributionsInference.to_unconstrained(prob, [2.0]); digits = 6)
+
+# output
+
+1-element Vector{Float64}:
+ 0.693147
 ```
 
 # See also
@@ -127,8 +139,10 @@ DistributionsInference.to_unconstrained(prob, [2.0])
 - [`optimise_distribution`](@ref): the fit that starts from this point.
 "
 function to_unconstrained(prob, x)
-    return _extension_required(:to_unconstrained, "Bijectors",
-        "DistributionsInferenceBijectorsExt")
+    return _extension_required(
+        :to_unconstrained, "Bijectors",
+        "DistributionsInferenceBijectorsExt"
+    )
 end
 
 @doc "
@@ -161,7 +175,7 @@ the `DistributionsInferenceBijectorsExt` extension.
 - `prob`: the assembled [`FitLogDensity`](@ref).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions, Bijectors
 
 struct OptimLeaf
@@ -187,7 +201,11 @@ data = [1.5, 2.0, 3.2, 2.8, 1.9]
 prob = distribution_to_logdensity(leaf, data)
 f = logdensity_to_objective(prob)
 # `f` is a plain callable, ready for any external optimiser.
-f([0.0])
+isfinite(f([0.0]))
+
+# output
+
+true
 ```
 
 # See also
@@ -197,8 +215,10 @@ f([0.0])
 - [`objective_to_distribution`](@ref): the minimiser back to a fitted object.
 "
 function logdensity_to_objective(prob)
-    return _extension_required(:logdensity_to_objective, "Bijectors",
-        "DistributionsInferenceBijectorsExt")
+    return _extension_required(
+        :logdensity_to_objective, "Bijectors",
+        "DistributionsInferenceBijectorsExt"
+    )
 end
 
 @doc "
@@ -227,7 +247,7 @@ object too, and is a strict superset of what this composes.
   reconstructed object (default: sum of `logpdf(obj, record)`).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions, Bijectors
 
 struct ComposedLeaf
@@ -253,7 +273,11 @@ data = [1.5, 2.0, 3.2, 2.8, 1.9]
 f = distribution_to_objective(leaf, data)
 # `f` is the same callable the two-step route gives, ready for any external
 # optimiser.
-f([0.0])
+isfinite(f([0.0]))
+
+# output
+
+true
 ```
 
 # See also
@@ -286,7 +310,7 @@ the `DistributionsInferenceBijectorsExt` extension.
   [`flat_dimension`](@ref)`(prob.obj)`, e.g. an optimiser's minimiser.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions, Bijectors
 
 struct MinimiserLeaf
@@ -311,7 +335,11 @@ end
 
 leaf = MinimiserLeaf(2.0, 1.0)
 prob = distribution_to_logdensity(leaf, [1.5, 2.0, 3.2])
-objective_to_distribution(prob, [0.5]).shape
+round(objective_to_distribution(prob, [0.5]).shape; digits = 6)
+
+# output
+
+1.648721
 ```
 
 # See also
@@ -320,8 +348,10 @@ objective_to_distribution(prob, [0.5]).shape
 - [`to_constrained`](@ref), [`reconstruct`](@ref): the two steps it composes.
 "
 function objective_to_distribution(prob, z)
-    return _extension_required(:objective_to_distribution, "Bijectors",
-        "DistributionsInferenceBijectorsExt")
+    return _extension_required(
+        :objective_to_distribution, "Bijectors",
+        "DistributionsInferenceBijectorsExt"
+    )
 end
 
 @doc "
@@ -375,7 +405,7 @@ extension.
 - `rng`: used when `draws` is an `Integer` (default `Random.default_rng()`).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions, Bijectors
 using FlexiChains: FlexiChain, Parameter
 
@@ -399,6 +429,10 @@ chain = FlexiChain{Symbol}(4, 1, Dict(
     Parameter(:scale) => reshape(scale_draws, 4, 1)))
 mvn = inference_to_parameter_distribution(leaf, chain)
 mvn isa MvNormal
+
+# output
+
+true
 ```
 
 # See also
@@ -409,6 +443,8 @@ mvn isa MvNormal
   prior.
 "
 function inference_to_parameter_distribution(obj, chain; kwargs...)
-    return _extension_required(:inference_to_parameter_distribution,
-        "Bijectors", "DistributionsInferenceBijectorsExt")
+    return _extension_required(
+        :inference_to_parameter_distribution,
+        "Bijectors", "DistributionsInferenceBijectorsExt"
+    )
 end

@@ -7,5 +7,5 @@ DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 DistributionsInference = {path = "../.."}
 
 [compat]
-EpiAwarePackageTools = "0.3, 0.4"
-JET = "0.9.19, 0.11"
+EpiAwarePackageTools = "0.5"
+JET = "0.11, 0.12, 0.13"

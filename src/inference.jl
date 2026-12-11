@@ -29,13 +29,19 @@
 function _check_pooled_bounds(n::Int, idx)
     isempty(idx) && return nothing
     lo, hi = extrema(idx)
-    lo >= 1 || throw(ArgumentError(
-        "draws index $lo is out of range: pooled draw indices run 1:$n " *
-        "(indices below 1, including 0 and negative indices, are not " *
-        "valid — there is no wraparound-from-the-end indexing here)"))
-    hi <= n || throw(ArgumentError(
-        "draws index $hi is out of range: the pooled draw count is $n, " *
-        "so valid indices run 1:$n"))
+    lo >= 1 || throw(
+        ArgumentError(
+            "draws index $lo is out of range: pooled draw indices run 1:$n " *
+                "(indices below 1, including 0 and negative indices, are not " *
+                "valid — there is no wraparound-from-the-end indexing here)"
+        )
+    )
+    hi <= n || throw(
+        ArgumentError(
+            "draws index $hi is out of range: the pooled draw count is $n, " *
+                "so valid indices run 1:$n"
+        )
+    )
     return nothing
 end
 
@@ -53,16 +59,20 @@ function _resolve_pooled_draws(n::Int, draws::AbstractRange{<:Integer}, ::Any)
 end
 
 function _resolve_pooled_draws(
-        n::Int, draws::AbstractVector{<:Integer}, ::Any)
+        n::Int, draws::AbstractVector{<:Integer}, ::Any
+    )
     _check_pooled_bounds(n, draws)
     return draws
 end
 
 function _resolve_pooled_draws(n::Int, k::Integer, rng)
-    0 <= k <= n || throw(ArgumentError(
-        "draws=$k requests more draws than the $n pooled across every " *
-        "chain; pass an Integer no greater than the pooled draw count, or " *
-        "an explicit index selection"))
+    0 <= k <= n || throw(
+        ArgumentError(
+            "draws=$k requests more draws than the $n pooled across every " *
+                "chain; pass an Integer no greater than the pooled draw count, or " *
+                "an explicit index selection"
+        )
+    )
     # `randperm` allocates a length-n permutation regardless of k, rather
     # than a partial without-replacement sample. n is the pooled draw
     # count (thousands at most in practice) and reconstruct(obj, x) below
@@ -73,11 +83,14 @@ function _resolve_pooled_draws(n::Int, k::Integer, rng)
 end
 
 function _resolve_pooled_draws(n::Int, draws, ::Any)
-    throw(ArgumentError(
-        "draws must be `nothing` (every draw), an `AbstractRange` or " *
-        "`AbstractVector{<:Integer}` of pooled draw indices, or an " *
-        "`Integer` number of draws to sample at random; got " *
-        "$(typeof(draws))"))
+    throw(
+        ArgumentError(
+            "draws must be `nothing` (every draw), an `AbstractRange` or " *
+                "`AbstractVector{<:Integer}` of pooled draw indices, or an " *
+                "`Integer` number of draws to sample at random; got " *
+                "$(typeof(draws))"
+        )
+    )
 end
 
 # `inference_to_distribution` (both the mixture and the plug-in forms) needs
@@ -90,10 +103,13 @@ end
 # deliberately has no such guard: an empty selection there is a legitimate
 # empty `Vector` result.
 function _require_nonempty_selection(f::Symbol, idx)
-    isempty(idx) && throw(ArgumentError(
-        "`$f` needs at least one selected draw; the resolved `draws` " *
-        "selection is empty. Use `inference_to_distributions` if an empty " *
-        "result is what you want."))
+    isempty(idx) && throw(
+        ArgumentError(
+            "`$f` needs at least one selected draw; the resolved `draws` " *
+                "selection is empty. Use `inference_to_distributions` if an empty " *
+                "result is what you want."
+        )
+    )
     return idx
 end
 
@@ -114,10 +130,13 @@ end
 # reached.
 function _require_distribution_eltype(f::Symbol, dists::AbstractVector)
     eltype(dists) <: Distributions.Distribution && return dists
-    throw(ArgumentError(
-        "`$f` needs `reconstruct(obj, x)` to return a `Distribution`; got " *
-        "element type $(eltype(dists)). Use `inference_to_distributions` " *
-        "instead when the reconstructed object is not a `Distribution`."))
+    throw(
+        ArgumentError(
+            "`$f` needs `reconstruct(obj, x)` to return a `Distribution`; got " *
+                "element type $(eltype(dists)). Use `inference_to_distributions` " *
+                "instead when the reconstructed object is not a `Distribution`."
+        )
+    )
 end
 
 @doc "
@@ -175,7 +194,7 @@ instead, since a `MixtureModel` over zero components and a `summary` over an
 empty collection have no sensible answer.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 using FlexiChains: FlexiChain, Parameter
 
@@ -199,6 +218,10 @@ draws = [2.1, 2.4, 2.0, 2.6]
 chain = FlexiChain{Symbol}(
     4, 1, Dict(Parameter(:shape) => reshape(draws, 4, 1)))
 length(inference_to_distributions(leaf, chain))
+
+# output
+
+4
 ```
 
 # See also
@@ -207,8 +230,10 @@ length(inference_to_distributions(leaf, chain))
 - [`inference_to_distribution`](@ref)`(obj, chain, summary)`: the plug-in
   point estimate instead of the full draw set.
 "
-function inference_to_distributions(obj, chain::FlexiChains.FlexiChain;
-        draws = nothing, rng = Random.default_rng())
+function inference_to_distributions(
+        obj, chain::FlexiChains.FlexiChain;
+        draws = nothing, rng = Random.default_rng()
+    )
     idx = _resolve_pooled_draws(_pooled_ndraws(chain), draws, rng)
     return _reconstruct_pooled(obj, chain, idx)
 end
@@ -219,10 +244,12 @@ end
 
 function inference_to_distributions(
         obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}};
-        draws = nothing, nchains::Int = 1, rng = Random.default_rng())
+        draws = nothing, nchains::Int = 1, rng = Random.default_rng()
+    )
     return inference_to_distributions(
         obj, draws_to_chain(obj, raw; nchains = nchains);
-        draws = draws, rng = rng)
+        draws = draws, rng = rng
+    )
 end
 
 @doc "
@@ -277,7 +304,7 @@ are where this adds up — thin first with `draws = 500` (or similar) to cut
 - `rng`: used when `draws` is an `Integer` (default `Random.default_rng()`).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 using FlexiChains: FlexiChain, Parameter
 
@@ -301,6 +328,10 @@ draws = [2.1, 2.4, 2.0, 2.6]
 chain = FlexiChain{Symbol}(
     4, 1, Dict(Parameter(:shape) => reshape(draws, 4, 1)))
 mean(inference_to_distribution(leaf, chain))
+
+# output
+
+2.275
 ```
 
 # See also
@@ -310,8 +341,10 @@ mean(inference_to_distribution(leaf, chain))
 - [`inference_to_distribution`](@ref)`(obj, chain, summary)`: the cheaper
   plug-in point estimate this trades accuracy against.
 "
-function inference_to_distribution(obj, chain::FlexiChains.FlexiChain;
-        draws = nothing, rng = Random.default_rng())
+function inference_to_distribution(
+        obj, chain::FlexiChains.FlexiChain;
+        draws = nothing, rng = Random.default_rng()
+    )
     dists = inference_to_distributions(obj, chain; draws = draws, rng = rng)
     _require_nonempty_selection(:inference_to_distribution, dists)
     _require_distribution_eltype(:inference_to_distribution, dists)
@@ -324,10 +357,12 @@ end
 
 function inference_to_distribution(
         obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}};
-        draws = nothing, nchains::Int = 1, rng = Random.default_rng())
+        draws = nothing, nchains::Int = 1, rng = Random.default_rng()
+    )
     return inference_to_distribution(
         obj, draws_to_chain(obj, raw; nchains = nchains);
-        draws = draws, rng = rng)
+        draws = draws, rng = rng
+    )
 end
 
 @doc "
@@ -374,7 +409,7 @@ it.
 - `rng`: used when `draws` is an `Integer` (default `Random.default_rng()`).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 using FlexiChains: FlexiChain, Parameter
 using Statistics: mean
@@ -398,13 +433,17 @@ leaf = GammaLeaf(2.0, 1.0)
 draws = [2.1, 2.4, 2.0, 2.6]
 chain = FlexiChain{Symbol}(
     4, 1, Dict(Parameter(:shape) => reshape(draws, 4, 1)))
-inference_to_distribution(leaf, chain, mean)
+inference_to_distribution(leaf, chain, mean) == Gamma(2.275, 1.0)
+
+# output
+
+true
 ```
 
 `reconstruct(obj, x)` need not return a `Distribution` here — unlike the
 2-argument form, this one never mixes:
 
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 using FlexiChains: FlexiChain, Parameter
 using Statistics: mean
@@ -429,6 +468,10 @@ draws = [2.1, 2.4, 2.0, 2.6]
 chain = FlexiChain{Symbol}(
     4, 1, Dict(Parameter(:shape) => reshape(draws, 4, 1)))
 inference_to_distribution(leaf, chain, mean).shape
+
+# output
+
+2.275
 ```
 
 # See also
@@ -437,7 +480,8 @@ inference_to_distribution(leaf, chain, mean).shape
 "
 function inference_to_distribution(
         obj, chain::FlexiChains.FlexiChain, summary;
-        draws = nothing, rng = Random.default_rng())
+        draws = nothing, rng = Random.default_rng()
+    )
     idx = _resolve_pooled_draws(_pooled_ndraws(chain), draws, rng)
     _require_nonempty_selection(:inference_to_distribution, idx)
     return _reconstruct_summary(obj, chain, summary, idx)
@@ -449,10 +493,12 @@ end
 
 function inference_to_distribution(
         obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}},
-        summary; draws = nothing, nchains::Int = 1, rng = Random.default_rng())
+        summary; draws = nothing, nchains::Int = 1, rng = Random.default_rng()
+    )
     return inference_to_distribution(
         obj, draws_to_chain(obj, raw; nchains = nchains), summary;
-        draws = draws, rng = rng)
+        draws = draws, rng = rng
+    )
 end
 
 @doc "
@@ -482,7 +528,7 @@ automatically shared between the two names).
 - `rng`: used when `draws` is an `Integer` (default `Random.default_rng()`).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 using FlexiChains: FlexiChain, Parameter
 
@@ -506,6 +552,10 @@ draws = [2.1, 2.4, 2.0, 2.6]
 chain = FlexiChain{Symbol}(
     4, 1, Dict(Parameter(:shape) => reshape(draws, 4, 1)))
 mean(inference_to_dist(leaf, chain))
+
+# output
+
+2.275
 ```
 
 # See also
@@ -536,7 +586,7 @@ automatically shared between the two names).
 - `rng`: used when `draws` is an `Integer` (default `Random.default_rng()`).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 using FlexiChains: FlexiChain, Parameter
 
@@ -561,6 +611,10 @@ draws = [2.1, 2.4, 2.0, 2.6]
 chain = FlexiChain{Symbol}(
     4, 1, Dict(Parameter(:shape) => reshape(draws, 4, 1)))
 length(inference_to_dists(leaf, chain))
+
+# output
+
+4
 ```
 
 # See also
@@ -580,9 +634,12 @@ function _require_unique_parameter_names(f::Symbol, names::Tuple)
         counts[n] = get(counts, n, 0) + 1
     end
     dupes = [n for (n, c) in counts if c > 1]
-    throw(ArgumentError(
-        "`$f` needs unique estimated parameter names; parameter_rows(obj) " *
-        "gives duplicate dotted name(s) $(dupes)"))
+    throw(
+        ArgumentError(
+            "`$f` needs unique estimated parameter names; parameter_rows(obj) " *
+                "gives duplicate dotted name(s) $(dupes)"
+        )
+    )
 end
 
 @doc "
@@ -627,7 +684,7 @@ Two estimated rows sharing a dotted `name` is refused with an `ArgumentError`
 naming the duplicate, exactly as [`distribution_params`](@ref) does.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 using FlexiChains: FlexiChain, Parameter
 
@@ -648,6 +705,10 @@ draws = [2.1, 2.4, 2.0, 2.6]
 chain = FlexiChain{Symbol}(
     4, 1, Dict(Parameter(:shape) => reshape(draws, 4, 1)))
 inference_to_parameters(leaf, chain)
+
+# output
+
+(shape = [2.1, 2.4, 2.0, 2.6],)
 ```
 
 # See also
@@ -659,8 +720,10 @@ inference_to_parameters(leaf, chain)
   collapses each row to one value by `summary` (default `mean`) before
   returning; this keeps every selected draw.
 "
-function inference_to_parameters(obj, chain::FlexiChains.FlexiChain;
-        draws = nothing, rng = Random.default_rng())
+function inference_to_parameters(
+        obj, chain::FlexiChains.FlexiChain;
+        draws = nothing, rng = Random.default_rng()
+    )
     idx = _resolve_pooled_draws(_pooled_ndraws(chain), draws, rng)
     rows = estimated_rows(obj)
     isempty(rows) && return NamedTuple()
@@ -676,8 +739,10 @@ end
 
 function inference_to_parameters(
         obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}};
-        draws = nothing, nchains::Int = 1, rng = Random.default_rng())
+        draws = nothing, nchains::Int = 1, rng = Random.default_rng()
+    )
     return inference_to_parameters(
         obj, draws_to_chain(obj, raw; nchains = nchains);
-        draws = draws, rng = rng)
+        draws = draws, rng = rng
+    )
 end

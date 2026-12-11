@@ -27,15 +27,16 @@ over a composed tree's own codec), `ModifiedDistributions` (the fit protocol
 for a standalone modifier distribution, not only as a leaf inside a composed
 tree) and `Optim` (the `minimise` step of `optimise_distribution`).
 
-```@example
-using DistributionsInference
+# Examples
+```jldoctest
+julia> using DistributionsInference
 ```
 """
 module DistributionsInference
 
 using Distributions: Distributions
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
-                           TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES
+    TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES
 using LogDensityProblems: LogDensityProblems
 using EpiAwareADTools: EpiAwareADTools
 using LogExpFunctions: LogExpFunctions

@@ -56,7 +56,7 @@ This method is available only when `DynamicPPL` is loaded.
   default [`distribution_to_logdensity`](@ref) uses.
 
 # Examples
-```@example
+```julia
 using DistributionsInference, Distributions, DynamicPPL, Turing, Random
 using FlexiChains: FlexiChains, VNChain
 
@@ -101,8 +101,10 @@ function distribution_to_turing end
 # takes exactly `(obj, data)`, so this trails a `Vararg` to stay strictly less
 # specific than it.
 function distribution_to_turing(obj, data, rest...; kwargs...)
-    return _extension_required(:distribution_to_turing, "DynamicPPL",
-        "DistributionsInferenceDynamicPPLExt")
+    return _extension_required(
+        :distribution_to_turing, "DynamicPPL",
+        "DistributionsInferenceDynamicPPLExt"
+    )
 end
 
 # The `VarName` an estimated row's `~` site carries, given the model `prefix`
