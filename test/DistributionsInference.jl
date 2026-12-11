@@ -27,6 +27,7 @@ end
         :distribution_to_logdensity,
         :distribution_to_objective,
         :distribution_to_turing,
+        :distribution_to_wren,
         :inference_to_dist,
         :inference_to_distribution,
         :inference_to_distributions,
@@ -91,7 +92,10 @@ end
         (() -> DistributionsInference.minimise(sum, [0.0], nothing),
             "Optim", "DistributionsInferenceOptimExt"),
         (() -> DistributionsInference.distribution_to_turing(rows, [1.5]),
-            "DynamicPPL", "DistributionsInferenceDynamicPPLExt")]
+            "DynamicPPL", "DistributionsInferenceDynamicPPLExt"),
+        (() -> DistributionsInference.distribution_to_wren(rows, [1.5]),
+            "Wren", "DistributionsInferenceWrenExt"),
+    ]
     for (call, pkg, ext) in cases
         thrown = try
             call()
