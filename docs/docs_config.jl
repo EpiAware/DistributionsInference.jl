@@ -16,21 +16,10 @@ const LIGHT_TUTORIALS = String[
     "composed-distributions.jl",
 ]
 
-# `ad-backends.jl` is kit-managed and re-applied on every sync, but it is not
-# registered here, so the build neither runs it nor writes a page for it. It
-# cannot run: `AlgebraOfGraphics` caps `DimensionalData` below the floor the
-# `FlexiChains` these docs load needs (kit#283, and CD#147 for the same
-# conflict), so its plotting stack is out of docs/Project.toml (#19); and the
-# `ADFixtures` registry no longer imports Mooncake (DI#73), so its two
-# `AutoMooncake` rows would fail even with the plotting stack back.
-#
-# Registering it and force-stubbing it instead would publish a page whose only
-# body is a fast-build notice aimed at maintainers (kit#382). Register it here
-# and in `pages.jl` once it can run.
 const HEAVY_TUTORIALS = String[]
 
 # Relative to `docs/src`.
-const TUTORIALS_SUBDIR = joinpath("getting-started", "tutorials")
+const TUTORIALS_SUBDIR = "tutorials"
 
 # Fast-build stubs (`--skip-notebooks`). Keep each tutorial's `@id` in the
 # heading so cross-references from other pages still resolve.
@@ -39,6 +28,14 @@ const TUTORIAL_STUBS = Pair{String, String}[]
 # Heavy tutorials that always render from their `TUTORIAL_STUBS` heading and
 # never execute.
 const FORCE_STUB_TUTORIALS = String[]
+
+# The `docs/src/benchmarks/` Literate pipeline for the managed AD comparison page.
+const HEAVY_BENCHMARKS = ["ad-comparison.jl"]
+
+# Fast-build stubs for `HEAVY_BENCHMARKS`.
+const BENCHMARK_STUBS = Pair{String, String}[
+    "ad-comparison.md" => "# [AD backend comparison](@id ad-comparison)\n\n## [Choosing a backend](@id ad-backends)",
+]
 
 # Whether the README block and docs footer carry EpiAware ecosystem branding.
 # The content this turns on is kit-managed; only this line is package-owned.
@@ -64,7 +61,7 @@ const README_EXECUTE = true
 # `<!-- badges:end -->` markers.
 #
 # "Getting help" is dropped here so the docs carry it once, on the
-# getting-started overview; the README keeps it for readers on GitHub.
+# tutorials overview; the README keeps it for readers on GitHub.
 const INDEX_STRIP_SECTIONS = String["Getting help"]
 
 # Whether the build generates the benchmark page (`src/benchmarks.md`); `false`
@@ -83,3 +80,10 @@ const HISTORY_COMMITS = 5
 # divided by its median at the oldest, exceeds this. Must be > 1.0, else an
 # unchanged or improved suite flags.
 const HISTORY_REGRESSION_THRESHOLD = 1.1
+
+# --- docs/pages.jl extension points ----------------------------------------
+const TUTORIALS = Pair{String, Any}[
+    "Fitting a custom distribution" => "custom-distribution.md",
+    "Sampling with Turing" => "turing.md",
+    "Fitting a composed distribution" => "composed-distributions.md",
+]

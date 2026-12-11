@@ -79,7 +79,7 @@ using FlexiChains
 inference_to_distribution(template, chain, mean)
 ```
 
-The [getting started guide](https://distributionsinference.epiaware.org/dev/getting-started/) goes further, with a distribution type of your own and sampling through Turing.
+The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with a distribution type of your own and sampling through Turing.
 
 ## Related packages
 
@@ -96,7 +96,7 @@ For the rest, as for a plain `Distributions.jl` distribution, the two protocol m
 
 ## Where to learn more
 
-- Want to get started running code? See the [getting started guide](https://distributionsinference.epiaware.org/dev/getting-started/).
+- Want to get started running code? See the [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/).
 - Want to understand the API? See the [API reference](https://distributionsinference.epiaware.org/dev/lib/public).
 - Want to see the code? Check out our [GitHub repository](https://github.com/EpiAware/DistributionsInference.jl).
 

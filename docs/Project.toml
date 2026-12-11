@@ -1,8 +1,12 @@
 [deps]
 ADFixtures = "51837e51-2e8d-4c65-a757-038da73554aa"
 AdvancedMH = "5b7e9947-ddc0-4b3f-9b55-0d8042f74170"
+AlgebraOfGraphics = "cbdf2221-f076-402e-a563-3d30da359d67"
 Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
+CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
+Chairmarks = "0ca39b1e-fe0b-4e98-acfc-b1656634c4de"
 ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
+DataFramesMeta = "1313f7d8-7da2-5740-9ea0-a2ca25f37964"
 DifferentiationInterfaceTest = "a82114a7-5aa3-49a8-9643-716bb13727a3"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 DynamicPPL = "366bfd00-2699-11ea-058f-f148b4cae6d8"
@@ -27,8 +31,12 @@ ADFixtures = {path = "../test/ADFixtures"}
 
 [compat]
 AdvancedMH = "0.8"
+AlgebraOfGraphics = "0.13"
 Bijectors = "0.13, 0.14, 0.15, 0.16"
+CairoMakie = "0.15"
+Chairmarks = "1"
 ComposedDistributions = "0.1, 0.2"
+DataFramesMeta = "0.15"
 DifferentiationInterfaceTest = "0.9, 0.10, 0.11"
 Distributions = "0.25.117"
 DynamicPPL = "0.40, 0.41, 0.42"
