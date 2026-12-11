@@ -15,7 +15,7 @@
 
 using DistributionsInference, Distributions, Random
 using DynamicPPL, Turing
-using FlexiChains: VNChain
+using FlexiChains: FlexiChain
 
 struct ToyDelay{T <: Real}
     shape::T
@@ -57,13 +57,14 @@ keys(VarInfo(model))
 # `ToyDelay` are typed loosely enough to carry a dual number.
 
 Random.seed!(1)
-chain = sample(model, NUTS(), 500; chain_type = VNChain, progress = false)
+chain = sample(
+    model, NUTS(), 500; chain_type = FlexiChain{VarName}, progress = false)
 
 # ## Reading the chain back
 #
 # The sites are keyed by the same dotted names the protocol declared, under the
 # model's prefix, so [`inference_to_distribution`](@ref) and
-# [`inference_to_distributions`](@ref) read a `VNChain` exactly as they read a
+# [`inference_to_distributions`](@ref) read a `VarName`-keyed chain exactly as they read a
 # hand-rolled chain.
 
 inference_to_distribution(delay, chain, mean).shape
@@ -89,7 +90,7 @@ counts = [(1.5, 12.0), (2.0, 30.0), (3.2, 8.0), (1.8, 21.0), (2.6, 15.0)]
 Random.seed!(1)
 weighted_chain = sample(
     distribution_to_turing(delay, counts; loglik = weighted_loglik),
-    NUTS(), 500; chain_type = VNChain, progress = false)
+    NUTS(), 500; chain_type = FlexiChain{VarName}, progress = false)
 inference_to_distribution(delay, weighted_chain, mean).shape
 
 # The survival reducer from
