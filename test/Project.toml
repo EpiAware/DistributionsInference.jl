@@ -27,9 +27,6 @@ TestItemRunner = "f8b46487-2199-4994-9208-9a1283c18c0a"
 TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
 Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
-[sources]
-DistributionsInference = {path = "/home/seabbs/EpiAware/di-wren/DistributionsInference.jl"}
-
 [compat]
 ADTypes = "1"
 AdvancedMH = "0.8"

@@ -28,7 +28,7 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [sources]
 ADFixtures = {path = "../test/ADFixtures"}
-DistributionsInference = {path = "/home/seabbs/EpiAware/di-wren/DistributionsInference.jl"}
+DistributionsInference = {path = ".."}
 
 [compat]
 AdvancedMH = "0.8"
