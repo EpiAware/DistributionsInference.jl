@@ -47,6 +47,7 @@ include("docstrings.jl")
 
 include("extensions.jl")
 include("protocol.jl")
+include("distributions.jl")
 include("engine.jl")
 include("priors.jl")
 include("readback.jl")
