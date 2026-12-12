@@ -32,6 +32,7 @@ pages = [
     "Tutorials" => [
         "Overview" => "tutorials/index.md",
         "Fitting a custom distribution" => "tutorials/custom-distribution.md",
+        "Sampling with Wren" => "tutorials/wren.md",
         "Sampling with Turing" => "tutorials/turing.md",
         "Fitting a composed distribution" => "tutorials/composed-distributions.md",
     ],
@@ -46,6 +47,7 @@ pages = [
             "DynamicPPL" => "extensions/dynamic-pplflexi-chains.md",
             "ModifiedDistributions" => "extensions/modified-distributions.md",
             "Optim" => "extensions/optim.md",
+            "Wren" => "extensions/wren.md",
         ],
     ],
     "Benchmarks" => [

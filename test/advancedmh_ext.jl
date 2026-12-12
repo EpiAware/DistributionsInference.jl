@@ -80,10 +80,10 @@ end
     @test occursin("burnin", thrown.msg)
 end
 
-@testitem "distribution_to_turing and distribution_to_advancedmh agree on the same problem" setup = [
+@testitem "distribution_to_wren and distribution_to_advancedmh agree on the same problem" setup = [
     TuringFixture,
 ] begin
-    using DistributionsInference, Distributions, DynamicPPL, Turing,
+    using DistributionsInference, Distributions, Wren, ForwardDiff,
         AdvancedMH, Bijectors, Random
     using LinearAlgebra: I
 
@@ -97,21 +97,18 @@ end
     dim = DistributionsInference.flat_dimension(leaf)
 
     Random.seed!(21)
-    turing_chain = distribution_to_turing(
-        leaf, data, NUTS(), 1000;
-        progress = false
-    )
+    wren_chain = distribution_to_wren(leaf, data, 1000)
     sampler = RWMH(MvNormal(zeros(dim), 0.1^2 * I))
     advancedmh_chain = distribution_to_advancedmh(
         leaf, data, sampler, 6000;
         burnin = 1000, rng = Random.Xoshiro(6)
     )
 
-    turing_fit = inference_to_distribution(leaf, turing_chain, mean)
+    wren_fit = inference_to_distribution(leaf, wren_chain, mean)
     advancedmh_fit = inference_to_distribution(leaf, advancedmh_chain, mean)
 
-    @test turing_fit.scale == advancedmh_fit.scale == scale
-    @test isapprox(turing_fit.shape, advancedmh_fit.shape; atol = 0.5)
-    @test isapprox(turing_fit.shape, true_shape; atol = 0.5)
+    @test wren_fit.scale == advancedmh_fit.scale == scale
+    @test isapprox(wren_fit.shape, advancedmh_fit.shape; atol = 0.5)
+    @test isapprox(wren_fit.shape, true_shape; atol = 0.5)
     @test isapprox(advancedmh_fit.shape, true_shape; atol = 0.5)
 end

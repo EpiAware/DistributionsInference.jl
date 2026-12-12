@@ -79,7 +79,7 @@ using FlexiChains
 inference_to_distribution(template, chain, mean)
 ```
 
-The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with a distribution type of your own and sampling through Turing.
+The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with a distribution type of your own and sampling through `Wren` or `DynamicPPL`/`Turing`.
 
 ## Related packages
 

@@ -411,6 +411,33 @@ function logdensity(prob::FitLogDensity, x::AbstractVector)
     return lp + prob.loglik(obj, prob.scored_data)
 end
 
+# Validate that every estimated row has a sampling prior (for PPL extensions
+# such as `DynamicPPL` and `Wren` that draw each row from its own `~` prior).
+function _validate_sampled_rows(fn::Symbol, obj; allow_empty::Bool = true)
+    rows = estimated_rows(obj)
+    if !allow_empty && isempty(rows)
+        throw(
+            ArgumentError(
+                "$fn requires at least one estimated parameter with a `~` " *
+                    "prior; evaluate the fixed object with " *
+                    "`distribution_to_logdensity(obj, data)` instead."
+            )
+        )
+    end
+    missing_prior = [row.name for row in rows if row.prior === nothing]
+    isempty(missing_prior) || throw(
+        ArgumentError(
+            "$fn does not support estimated parameter(s) $missing_prior with " *
+                "no fixed `~` prior (scored instead through " *
+                "`extra_logprior`, an object-dependent prior term whose " *
+                "sampling path does not exist here). Sample with " *
+                "`distribution_to_logdensity(obj, data)` + " *
+                "LogDensityProblemsAD instead."
+        )
+    )
+    return rows
+end
+
 # A `nothing` prior (a fixed row, or an estimated one scored through
 # `extra_logprior`) contributes nothing here.
 _row_logprior(prior, xi) = prior === nothing ? zero(xi) : Distributions.logpdf(prior, xi)

@@ -1,21 +1,20 @@
 # # [Sampling with Turing](@id turing-sampling)
 #
-# The log-density is PPL-neutral, so Turing is a layer on top of it.
+# The log-density is PPL-neutral, so `DynamicPPL` is a layer on top of it.
 # Loading `DynamicPPL` activates [`distribution_to_turing`](@ref), which wraps
 # the same problem as a `DynamicPPL` model: each estimated row becomes a named
 # site drawn from its own prior, and the data likelihood is added from the
 # distribution rebuilt at the draw.
 #
-# This tutorial fits the delay distribution from
-# [Fitting a custom distribution](@ref custom-distribution) with `NUTS`, reads
-# the chain back with the same two verbs, and swaps in a different likelihood.
-#
-# The distribution and its two protocol methods are repeated so this page runs
-# on its own.
+# This tutorial builds the `DynamicPPL` model for the delay distribution from
+# [Fitting a custom distribution](@ref custom-distribution), inspects its sites
+# and conditioned log-joint density, and reads a `VarName`-keyed `FlexiChain`
+# back with the same readback verbs.
 
 using DistributionsInference, Distributions, Random
-using DynamicPPL, Turing
-using FlexiChains: FlexiChain
+using DynamicPPL
+using DynamicPPL: VarName, @varname
+using FlexiChains: FlexiChains, FlexiChain
 
 struct ToyDelay{T <: Real}
     shape::T
@@ -57,21 +56,37 @@ data = [1.5, 2.0, 3.2, 1.8, 2.6]
 model = distribution_to_turing(delay, data)
 keys(VarInfo(model))
 
-# It samples like any other Turing model.
-# `NUTS` differentiates through `reconstruct`, which is why the fields of
-# `ToyDelay` are typed loosely enough to carry a dual number.
+# Conditioning at a draw evaluates the exact same log-posterior as
+# [`distribution_to_logdensity`](@ref).
 
-Random.seed!(1)
-chain = sample(
-    model, NUTS(), 500; chain_type = FlexiChain{VarName}, progress = false
-)
+conditioned = DynamicPPL.condition(model, @varname(d.shape) => 2.2)
+DynamicPPL.logjoint(conditioned, VarInfo(conditioned))
 
-# ## Reading the chain back
+# When `Turing` is installed alongside `FlexiChains` (`0.4`–`0.6`), `model`
+# samples directly via `Turing.NUTS()`:
+#
+# ```julia
+# using Turing
+# chain = distribution_to_turing(delay, data, NUTS(), 500; progress = false)
+# ```
+#
+# In environments using `FlexiChains >= 0.7`, use
+# [Sampling with Wren](@ref wren-sampling) for live NUTS sampling.
+
+# ## Reading a VarName chain back
 #
 # The sites are keyed by the same dotted names the protocol declared, under the
 # model's prefix, so [`inference_to_distribution`](@ref) and
-# [`inference_to_distributions`](@ref) read a `VarName`-keyed chain exactly as they read a
-# hand-rolled chain.
+# [`inference_to_distributions`](@ref) read a `VarName`-keyed chain exactly as
+# they read a hand-rolled chain.
+
+draws = rand(Random.Xoshiro(1), LogNormal(log(2.0), 0.2), 200)
+chain = FlexiChain{VarName}(
+    200, 1,
+    Dict{FlexiChains.ParameterOrExtra{<:VarName}, Matrix}(
+        FlexiChains.Parameter(@varname(d.shape)) => reshape(draws, 200, 1)
+    )
+)
 
 inference_to_distribution(delay, chain, mean).shape
 
@@ -80,33 +95,20 @@ inference_to_distribution(delay, chain, mean).shape
 fits = inference_to_distributions(delay, chain)
 quantile([mean(Weibull(d.shape, d.scale)) for d in fits], [0.025, 0.5, 0.975])
 
-# The readback contract is the dotted names, so switching sampler leaves this
-# code alone.
-
 # ## A different likelihood
 #
 # `distribution_to_turing` takes the same `loglik` reducer as
-# `distribution_to_logdensity`.
-# Aggregated records, a delay and the number of cases reporting it, score
-# through a weighted sum rather than one term per row, and `NUTS` samples the
-# result with no other change.
+# [`distribution_to_logdensity`](@ref).
 
 weighted_loglik(obj, records) = sum(w * logpdf(obj, y) for (y, w) in records)
 counts = [(1.5, 12.0), (2.0, 30.0), (3.2, 8.0), (1.8, 21.0), (2.6, 15.0)]
-Random.seed!(1)
-weighted_chain = sample(
-    distribution_to_turing(delay, counts; loglik = weighted_loglik),
-    NUTS(), 500; chain_type = FlexiChain{VarName}, progress = false
-)
-inference_to_distribution(delay, weighted_chain, mean).shape
-
-# The survival reducer from
-# [Fitting a custom distribution](@ref custom-distribution) goes through the
-# same keyword: `logccdf` for a `Weibull` differentiates, so `NUTS` samples
-# that one unchanged too.
+weighted_model = distribution_to_turing(delay, counts; loglik = weighted_loglik)
+keys(VarInfo(weighted_model))
 
 # ## Next
 #
-# - [Fitting a composed distribution](@ref composed-distributions) runs this
-#   same model builder over a `ComposedDistributions` tree.
+# - [Sampling with Wren](@ref wren-sampling) runs `Wren.nuts` end-to-end on the
+#   same distribution and likelihood reducer.
+# - [Fitting a composed distribution](@ref composed-distributions) runs
+#   inference over a `ComposedDistributions` tree.
 # - [Public API](@ref public-api) lists the rest of the protocol.

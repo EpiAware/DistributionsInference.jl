@@ -71,6 +71,11 @@ export inference_to_parameters, inference_to_parameter_distribution
 # `inference_to_distribution` uses.
 export distribution_to_turing
 
+# Wren forms over a fittable object's estimated parameters. Stubs here
+# (docstrings in `wren.jl`); both the model-building form and the sampling
+# form live in `DistributionsInferenceWrenExt`.
+export distribution_to_wren
+
 # The unconstrained <-> constrained transform and the objective round trip
 # built on it. Stubs here (docstrings in `bijectors.jl`); every method lives in
 # `DistributionsInferenceBijectorsExt`. Both transforms are what an engine
