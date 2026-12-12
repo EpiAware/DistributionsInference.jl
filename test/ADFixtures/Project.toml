@@ -21,7 +21,14 @@ DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 DistributionsInference = {path = "../.."}
 
 [compat]
+ADTypes = "1.25.0"
 Bijectors = "0.13, 0.14, 0.15, 0.16"
 ComposedDistributions = "0.1, 0.2"
+DifferentiationInterface = "0.7.22"
+DifferentiationInterfaceTest = "0.11.0"
+Distributions = "0.25.136"
 DynamicPPL = "0.40, 0.41, 0.42"
+Enzyme = "0.13.221"
+ForwardDiff = "1.5.0"
 LogDensityProblems = "2"
+ReverseDiff = "1.18.11"
