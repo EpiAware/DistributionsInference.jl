@@ -15,13 +15,13 @@ end
 # Location parameters live on the whole line, so they get an unconstrained
 # default even under a positive-support row.
 function _is_location_param(p::Symbol)
-    p === :mu || p === :location || p === :loc || p === :lower || p === :upper
+    return p === :mu || p === :location || p === :loc || p === :lower || p === :upper
 end
 
 # Scale/shape/rate-type parameters are positive by construction, so they get
 # a positive-truncated default regardless of the row's own `support`.
 function _is_positive_param(p::Symbol)
-    p === :sigma || p === :scale || p === :rate || p === :shape ||
+    return p === :sigma || p === :scale || p === :rate || p === :shape ||
         p === :alpha || p === :beta || p === :theta || p === :nu ||
         p === :k || p === :df || p === :mean || p === :sd
 end
@@ -51,12 +51,16 @@ scales with the parameter's magnitude.
 - `row`: a [`parameter_rows`](@ref) row `(; name, value, prior, support)`.
 
 # Examples
-```@example
-using DistributionsInference
+```jldoctest
+using DistributionsInference, Distributions
 
 row = (name = Symbol(\"onset.shape\"), value = 2.0, prior = nothing,
     support = (0.0, Inf))
-DistributionsInference.default_prior(row)
+DistributionsInference.default_prior(row) == truncated(Normal(2.0, 2.0); lower = 0)
+
+# output
+
+true
 ```
 
 # See also
@@ -104,13 +108,17 @@ the estimate-everything path for any fit-protocol object.
   already carrying a `prior` (default: [`default_prior`](@ref)).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 
 rows = [(name = :shape, value = 2.0, prior = nothing, support = (0.0, Inf)),
     (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
 priored = with_priors(rows)
-priored[1].prior
+priored[1].prior == truncated(Normal(2.0, 2.0); lower = 0)
+
+# output
+
+true
 ```
 
 # See also
@@ -118,7 +126,8 @@ priored[1].prior
 - [`parameter_rows`](@ref): the row inventory read and replaced.
 "
 function with_priors(
-        obj; priors = Dict{Symbol, Any}(), default = default_prior)
+        obj; priors = Dict{Symbol, Any}(), default = default_prior
+    )
     rows = collect(parameter_rows(obj))
     return map(rows) do row
         prior = if haskey(priors, row.name)
@@ -128,8 +137,11 @@ function with_priors(
         elseif default !== nothing
             default(row)
         else
-            throw(ArgumentError(
-                "no prior for $(row.name) and no default supplied"))
+            throw(
+                ArgumentError(
+                    "no prior for $(row.name) and no default supplied"
+                )
+            )
         end
         return merge(row, (; prior = prior))
     end

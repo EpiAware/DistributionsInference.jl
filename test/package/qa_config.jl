@@ -12,8 +12,8 @@ const QA_CONFIG = (
     jet_env = joinpath(@__DIR__, "..", "jet"),
 
     # Path to the isolated formatter environment. Runs the check in a
-    # subprocess pinned to an exact JuliaFormatter version, rather than
-    # whatever the shared test environment resolves (kit #321).
+    # subprocess pinned to the managed Runic floor, rather than
+    # whatever the shared test environment resolves.
     formatter_env = joinpath(@__DIR__, "..", "formatter"),
 
     # Per-check Aqua relaxations, e.g. (; ambiguities = false). Empty = all on.
@@ -47,24 +47,43 @@ const QA_CONFIG = (
     # Every extension whose triggers are test deps is listed; Aqua only sees
     # the core module's own methods.
     extensions = (
-        (; name = :DistributionsInferenceDynamicPPLFlexiChainsExt,
+        (;
+            name = :DistributionsInferenceDynamicPPLFlexiChainsExt,
             triggers = ("DynamicPPL",),
-            prefixes = ("DistributionsInference", "DynamicPPL",
-                "FlexiChains")),
-        (; name = :DistributionsInferenceDynamicPPLExt,
+            prefixes = (
+                "DistributionsInference", "DynamicPPL",
+                "FlexiChains",
+            ),
+        ),
+        (;
+            name = :DistributionsInferenceDynamicPPLExt,
             triggers = ("DynamicPPL",),
-            prefixes = ("DistributionsInference", "DynamicPPL")),
-        (; name = :DistributionsInferenceBijectorsExt,
+            prefixes = ("DistributionsInference", "DynamicPPL"),
+        ),
+        (;
+            name = :DistributionsInferenceBijectorsExt,
             triggers = ("Bijectors",),
-            prefixes = ("DistributionsInference", "Bijectors")),
-        (; name = :DistributionsInferenceComposedDistributionsExt,
+            prefixes = ("DistributionsInference", "Bijectors"),
+        ),
+        (;
+            name = :DistributionsInferenceComposedDistributionsExt,
             triggers = ("ComposedDistributions",),
-            prefixes = ("DistributionsInference", "ComposedDistributions")),
-        (; name = :DistributionsInferenceModifiedDistributionsExt,
+            prefixes = ("DistributionsInference", "ComposedDistributions"),
+        ),
+        (;
+            name = :DistributionsInferenceModifiedDistributionsExt,
             triggers = ("ModifiedDistributions",),
-            prefixes = ("DistributionsInference", "ModifiedDistributions")),
-        (; name = :DistributionsInferenceOptimExt,
+            prefixes = ("DistributionsInference", "ModifiedDistributions"),
+        ),
+        (;
+            name = :DistributionsInferenceOptimExt,
             triggers = ("Optim",),
-            prefixes = ("DistributionsInference", "Optim"))
-    )
+            prefixes = ("DistributionsInference", "Optim"),
+        ),
+        (;
+            name = :DistributionsInferenceWrenExt,
+            triggers = ("Wren",),
+            prefixes = ("DistributionsInference", "Wren"),
+        ),
+    ),
 )

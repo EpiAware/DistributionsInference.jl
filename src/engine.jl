@@ -15,7 +15,7 @@ _default_loglik(obj, data) = sum(record -> Distributions.logpdf(obj, record), da
 # sees the untouched `data` it was handed at construction.
 _prepare_scored_data(obj, data, loglik) = data
 function _prepare_scored_data(obj, data, ::typeof(_default_loglik))
-    _prepare_default_loglik_data(obj, data)
+    return _prepare_default_loglik_data(obj, data)
 end
 _prepare_default_loglik_data(obj, data) = data
 
@@ -76,8 +76,10 @@ function FitLogDensity(obj, data, loglik)
     extra_state = extra_prior_state(obj)
     concrete_fields = _concrete_field_candidates(typeof(obj), rows)
     scored_data = _prepare_scored_data(obj, data, loglik)
-    return FitLogDensity(obj, data, loglik, scored_data, flat_priors,
-        extra_state, concrete_fields)
+    return FitLogDensity(
+        obj, data, loglik, scored_data, flat_priors,
+        extra_state, concrete_fields
+    )
 end
 
 @doc "
@@ -93,7 +95,7 @@ future release does not break an engine implemented outside this package.
 - `prob`: the assembled [`FitLogDensity`](@ref).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 
 struct AccessorLeaf
@@ -111,6 +113,10 @@ end
 leaf = AccessorLeaf(2.0, 1.0)
 prob = distribution_to_logdensity(leaf, [1.5, 2.0, 3.2])
 DistributionsInference.template(prob) === leaf
+
+# output
+
+true
 ```
 
 # See also
@@ -132,7 +138,7 @@ directly, for the same reason as [`template`](@ref).
 - `prob`: the assembled [`FitLogDensity`](@ref).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 
 struct AccessorLeaf2
@@ -151,6 +157,10 @@ leaf = AccessorLeaf2(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
 prob = distribution_to_logdensity(leaf, data)
 DistributionsInference.observations(prob) === data
+
+# output
+
+true
 ```
 
 # See also
@@ -176,7 +186,7 @@ their per-row transform from.
 - `prob`: the assembled [`FitLogDensity`](@ref).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 
 struct AccessorLeaf3
@@ -193,7 +203,11 @@ end
 
 leaf = AccessorLeaf3(2.0, 1.0)
 prob = distribution_to_logdensity(leaf, [1.5, 2.0, 3.2])
-DistributionsInference.flat_priors(prob)
+length(DistributionsInference.flat_priors(prob))
+
+# output
+
+1
 ```
 
 # See also
@@ -233,7 +247,7 @@ named structural reason, the convention [`to_constrained`](@ref) and
   reconstructed object (default: sum of `logpdf(obj, record)`).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 
 struct ToyLeaf
@@ -258,12 +272,16 @@ leaf = ToyLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
 prob = distribution_to_logdensity(leaf, data)
 DistributionsInference.flat_dimension(leaf)
+
+# output
+
+1
 ```
 
 A conditionally exact likelihood, chosen by predicate and passed straight in
 as `loglik`:
 
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 
 struct ToyLeaf2
@@ -300,6 +318,10 @@ leaf2 = ToyLeaf2(2.0, 1.0)
 data2 = [1.5, 2.0, 3.2]
 prob2 = distribution_to_logdensity(leaf2, data2; loglik = chosen_loglik)
 DistributionsInference.flat_dimension(leaf2)
+
+# output
+
+1
 ```
 
 # See also
@@ -313,9 +335,12 @@ end
 # `@noinline` keeps the error-message construction (which `show`s `obj`) out
 # of the hot evaluation path.
 @noinline function _throw_logdensity_dimmismatch(x, flat_priors, obj)
-    throw(DimensionMismatch(
-        "flat parameter vector has length $(length(x)) but $obj has " *
-        "$(length(flat_priors)) estimated parameters"))
+    throw(
+        DimensionMismatch(
+            "flat parameter vector has length $(length(x)) but $obj has " *
+                "$(length(flat_priors)) estimated parameters"
+        )
+    )
 end
 
 @doc "
@@ -339,7 +364,7 @@ estimates nothing, where `logdensity` is just the data likelihood.
   [`flat_dimension`](@ref)`(prob.obj)`.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 
 struct FitLeaf
@@ -363,7 +388,11 @@ end
 leaf = FitLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
 prob = distribution_to_logdensity(leaf, data)
-DistributionsInference.logdensity(prob, [2.5])
+isfinite(DistributionsInference.logdensity(prob, [2.5]))
+
+# output
+
+true
 ```
 
 # See also
@@ -375,11 +404,38 @@ function logdensity(prob::FitLogDensity, x::AbstractVector)
     length(x) == length(flat_priors) ||
         _throw_logdensity_dimmismatch(x, flat_priors, prob.obj)
     lp = isempty(x) ? 0.0 :
-         sum(_row_logprior(flat_priors[i], x[i]) for i in eachindex(x))
+        sum(_row_logprior(flat_priors[i], x[i]) for i in eachindex(x))
     _check_generic_fields(typeof(prob.obj), prob.concrete_fields, x)
     obj = reconstruct(prob.obj, x)
     lp += extra_logprior(prob.obj, obj, x, prob.extra_state)
     return lp + prob.loglik(obj, prob.scored_data)
+end
+
+# Validate that every estimated row has a sampling prior (for PPL extensions
+# such as `DynamicPPL` and `Wren` that draw each row from its own `~` prior).
+function _validate_sampled_rows(fn::Symbol, obj; allow_empty::Bool = true)
+    rows = estimated_rows(obj)
+    if !allow_empty && isempty(rows)
+        throw(
+            ArgumentError(
+                "$fn requires at least one estimated parameter with a `~` " *
+                    "prior; evaluate the fixed object with " *
+                    "`distribution_to_logdensity(obj, data)` instead."
+            )
+        )
+    end
+    missing_prior = [row.name for row in rows if row.prior === nothing]
+    isempty(missing_prior) || throw(
+        ArgumentError(
+            "$fn does not support estimated parameter(s) $missing_prior with " *
+                "no fixed `~` prior (scored instead through " *
+                "`extra_logprior`, an object-dependent prior term whose " *
+                "sampling path does not exist here). Sample with " *
+                "`distribution_to_logdensity(obj, data)` + " *
+                "LogDensityProblemsAD instead."
+        )
+    )
+    return rows
 end
 
 # A `nothing` prior (a fixed row, or an estimated one scored through

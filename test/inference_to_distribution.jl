@@ -21,10 +21,15 @@
 
     function DistributionsInference.parameter_rows(d::GammaLeaf)
         return [
-            (name = :shape, value = d.shape, prior = d.shape_prior,
-                support = (0.0, Inf)),
-            (name = :scale, value = d.scale, prior = nothing,
-                support = (0.0, Inf))]
+            (
+                name = :shape, value = d.shape, prior = d.shape_prior,
+                support = (0.0, Inf),
+            ),
+            (
+                name = :scale, value = d.scale, prior = nothing,
+                support = (0.0, Inf),
+            ),
+        ]
     end
 
     function DistributionsInference.reconstruct(d::GammaLeaf, x::AbstractVector)
@@ -34,14 +39,16 @@
     end
 end
 
-@testitem "inference_to_distributions: reconstructs every selected draw" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_distributions: reconstructs every selected draw" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
 
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
     chain = FlexiChains.FlexiChain{Symbol}(
-        6, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 6, 1)))
+        6, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 6, 1))
+    )
 
     dists = DistributionsInference.inference_to_distributions(leaf, chain)
 
@@ -50,23 +57,27 @@ end
     @test [d.α for d in dists] == values
 end
 
-@testitem "inference_to_distribution(obj, chain, summary): the plug-in reduction" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_distribution(obj, chain, summary): the plug-in reduction" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
     using Statistics: mean, median
 
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values = [1.0, 2.0, 3.0, 4.0]
     chain = FlexiChains.FlexiChain{Symbol}(
-        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 4, 1)))
+        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 4, 1))
+    )
 
     plugin_mean = DistributionsInference.inference_to_distribution(
-        leaf, chain, mean)
+        leaf, chain, mean
+    )
     @test plugin_mean isa Gamma
     @test plugin_mean.α ≈ mean(values)
 
     plugin_median = DistributionsInference.inference_to_distribution(
-        leaf, chain, median)
+        leaf, chain, median
+    )
     @test plugin_median.α ≈ median(values)
 
     # Not the same distribution as the Monte Carlo mixture: the plug-in
@@ -81,15 +92,17 @@ end
     @test pdf(mm, 1.0) != pdf(plugin_mean, 1.0)
 end
 
-@testitem "inference_to_distribution: the equal-weight MixtureModel over selected draws" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_distribution: the equal-weight MixtureModel over selected draws" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
     using Statistics: mean
 
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values = [1.0, 2.0, 3.0, 4.0]
     chain = FlexiChains.FlexiChain{Symbol}(
-        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 4, 1)))
+        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 4, 1))
+    )
 
     mm = DistributionsInference.inference_to_distribution(leaf, chain)
     @test mm isa MixtureModel
@@ -98,7 +111,8 @@ end
 
     # `draws` restricts the selection before mixing.
     mm_subset = DistributionsInference.inference_to_distribution(
-        leaf, chain; draws = 2:3)
+        leaf, chain; draws = 2:3
+    )
     @test Distributions.ncomponents(mm_subset) == 2
     @test mean(mm_subset) ≈ mean([mean(Gamma(2.0, 1.0)), mean(Gamma(3.0, 1.0))])
 end
@@ -107,9 +121,9 @@ end
     using DistributionsInference
 
     @test DistributionsInference.inference_to_dist ===
-          DistributionsInference.inference_to_distribution
+        DistributionsInference.inference_to_distribution
     @test DistributionsInference.inference_to_dists ===
-          DistributionsInference.inference_to_distributions
+        DistributionsInference.inference_to_distributions
 end
 
 @testitem "the readback names the chain type for a non-chain argument" begin
@@ -119,10 +133,16 @@ end
     # must name the type. `inference_to_distribution(s)` also accept raw
     # draws (a matrix or a vector-of-vectors), so a matrix is not itself the
     # wrong type for them; use a genuinely unsupported second argument.
-    rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-        support = (0.0, Inf))]
-    for f in (DistributionsInference.inference_to_distributions,
-        DistributionsInference.inference_to_distribution)
+    rows = [
+        (
+            name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
+            support = (0.0, Inf),
+        ),
+    ]
+    for f in (
+            DistributionsInference.inference_to_distributions,
+            DistributionsInference.inference_to_distribution,
+        )
         thrown = try
             f(rows, nothing)
             nothing
@@ -134,74 +154,89 @@ end
     end
 end
 
-@testitem "a chain missing an estimated parameter errors" setup=[GammaLeafFixture] begin
+@testitem "a chain missing an estimated parameter errors" setup = [GammaLeafFixture] begin
     using FlexiChains: FlexiChains
     using Statistics: mean
 
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    mismatched_chain = FlexiChains.FlexiChain{Symbol}(1, 1,
-        Dict(FlexiChains.Parameter(:not_shape) => reshape([2.0], 1, 1)))
+    mismatched_chain = FlexiChains.FlexiChain{Symbol}(
+        1, 1,
+        Dict(FlexiChains.Parameter(:not_shape) => reshape([2.0], 1, 1))
+    )
 
     @test_throws ArgumentError DistributionsInference.inference_to_distributions(
-        leaf, mismatched_chain)
+        leaf, mismatched_chain
+    )
     @test_throws ArgumentError DistributionsInference.inference_to_distribution(
-        leaf, mismatched_chain)
+        leaf, mismatched_chain
+    )
     @test_throws ArgumentError DistributionsInference.inference_to_distribution(
-        leaf, mismatched_chain, mean)
+        leaf, mismatched_chain, mean
+    )
 end
 
-@testitem "the draws keyword: nothing, range, index vector, Integer" setup=[
-    GammaLeafFixture] begin
+@testitem "the draws keyword: nothing, range, index vector, Integer" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
     using Random
 
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values = [10.0, 20.0, 30.0, 40.0, 50.0]
     chain = FlexiChains.FlexiChain{Symbol}(
-        5, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 5, 1)))
+        5, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 5, 1))
+    )
 
     # `nothing`: every draw.
     @test [d.α for d in DistributionsInference.inference_to_distributions(leaf, chain)] ==
-          values
+        values
 
     # An `AbstractRange` of pooled indices.
     ranged = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 2:4)
+        leaf, chain; draws = 2:4
+    )
     @test [d.α for d in ranged] == values[2:4]
 
     # An index vector.
     idx = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = [1, 3, 5])
+        leaf, chain; draws = [1, 3, 5]
+    )
     @test [d.α for d in idx] == values[[1, 3, 5]]
 
     # An `Integer`: a random subsample of that size, reproducible via `rng`.
     sub1 = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 3, rng = Random.Xoshiro(7))
+        leaf, chain; draws = 3, rng = Random.Xoshiro(7)
+    )
     sub2 = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 3, rng = Random.Xoshiro(7))
+        leaf, chain; draws = 3, rng = Random.Xoshiro(7)
+    )
     @test length(sub1) == 3
     @test [d.α for d in sub1] == [d.α for d in sub2]
     @test all(d -> d.α in values, sub1)
 
     # Sampling more draws than exist errors.
     @test_throws ArgumentError DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 6)
+        leaf, chain; draws = 6
+    )
 
     # An unsupported `draws` type errors clearly rather than falling through
     # to a bare `MethodError`.
     @test_throws ArgumentError DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = "nope")
+        leaf, chain; draws = "nope"
+    )
 end
 
-@testitem "the draws keyword: out-of-range indices error clearly, across all three methods" setup=[
-    GammaLeafFixture] begin
+@testitem "the draws keyword: out-of-range indices error clearly, across all three methods" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
     using Statistics: mean
 
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values = [10.0, 20.0, 30.0, 40.0]  # 4 pooled draws, valid indices 1:4
     chain = FlexiChains.FlexiChain{Symbol}(
-        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 4, 1)))
+        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 4, 1))
+    )
 
     # Each case: (draws selector, description). Checked against all three
     # entry points so a directed `ArgumentError` (never a bare
@@ -212,13 +247,15 @@ end
         (1:10, "out-of-range range"),
         ([1, 99], "out-of-range vector"),
         ([-1, 2], "negative index"),
-        ([0, 2], "zero index")]
+        ([0, 2], "zero index"),
+    ]
 
     for (draws, description) in cases
         @testset "$description" begin
             err1 = try
                 DistributionsInference.inference_to_distributions(
-                    leaf, chain; draws = draws)
+                    leaf, chain; draws = draws
+                )
                 nothing
             catch e
                 e
@@ -228,7 +265,8 @@ end
 
             err2 = try
                 DistributionsInference.inference_to_distribution(
-                    leaf, chain; draws = draws)
+                    leaf, chain; draws = draws
+                )
                 nothing
             catch e
                 e
@@ -237,7 +275,8 @@ end
 
             err3 = try
                 DistributionsInference.inference_to_distribution(
-                    leaf, chain, mean; draws = draws)
+                    leaf, chain, mean; draws = draws
+                )
                 nothing
             catch e
                 e
@@ -247,15 +286,17 @@ end
     end
 end
 
-@testitem "the draws keyword: an empty selection is allowed for the plural form, refused for both singular forms" setup=[
-    GammaLeafFixture] begin
+@testitem "the draws keyword: an empty selection is allowed for the plural form, refused for both singular forms" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
     using Statistics: mean
 
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values = [10.0, 20.0, 30.0, 40.0]
     chain = FlexiChains.FlexiChain{Symbol}(
-        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 4, 1)))
+        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 4, 1))
+    )
 
     # `draws = 0` (Integer) and `draws = Int[]` (explicit empty vector) both
     # resolve to an empty pooled selection.
@@ -263,7 +304,8 @@ end
         # The plural form: an empty `Vector` back is a legitimate result,
         # not an error.
         result = DistributionsInference.inference_to_distributions(
-            leaf, chain; draws = empty_draws)
+            leaf, chain; draws = empty_draws
+        )
         @test result == Gamma[]
 
         # Both singular forms refuse: a `MixtureModel` over zero components
@@ -272,7 +314,8 @@ end
         # rather than erroring).
         err_mixture = try
             DistributionsInference.inference_to_distribution(
-                leaf, chain; draws = empty_draws)
+                leaf, chain; draws = empty_draws
+            )
             nothing
         catch e
             e
@@ -282,7 +325,8 @@ end
 
         err_plugin = try
             DistributionsInference.inference_to_distribution(
-                leaf, chain, mean; draws = empty_draws)
+                leaf, chain, mean; draws = empty_draws
+            )
             nothing
         catch e
             e
@@ -292,8 +336,9 @@ end
     end
 end
 
-@testitem "the Integer draws form spans every chain, not just the first" setup=[
-    GammaLeafFixture] begin
+@testitem "the Integer draws form spans every chain, not just the first" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
     using Random
 
@@ -305,14 +350,16 @@ end
     chain3 = [10000.0, 20000.0, 30000.0, 40000.0]
     mat = reshape(vcat(chain1, chain2, chain3), 4, 3)
     chain = FlexiChains.FlexiChain{Symbol}(
-        4, 3, Dict(FlexiChains.Parameter(:shape) => mat))
+        4, 3, Dict(FlexiChains.Parameter(:shape) => mat)
+    )
 
     # A large-enough random sample must, with overwhelming probability,
     # include a draw from more than one chain. Use a fixed seed and a
     # generous sample size (9 of 12 pooled draws) to make this deterministic
     # in practice rather than flaky.
     sampled = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 9, rng = Random.Xoshiro(3))
+        leaf, chain; draws = 9, rng = Random.Xoshiro(3)
+    )
     shapes = [d.α for d in sampled]
     spans_chain1 = any(v -> v in chain1, shapes)
     spans_chain2 = any(v -> v in chain2, shapes)
@@ -320,8 +367,9 @@ end
     @test count([spans_chain1, spans_chain2, spans_chain3]) >= 2
 end
 
-@testitem "the chain-major pooling trap: draws=1:n on a multi-chain run is chain 1 only" setup=[
-    GammaLeafFixture] begin
+@testitem "the chain-major pooling trap: draws=1:n on a multi-chain run is chain 1 only" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
 
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
@@ -329,24 +377,28 @@ end
     chain2 = [10.0, 20.0, 30.0]
     mat = reshape(vcat(chain1, chain2), 3, 2)
     chain = FlexiChains.FlexiChain{Symbol}(
-        3, 2, Dict(FlexiChains.Parameter(:shape) => mat))
+        3, 2, Dict(FlexiChains.Parameter(:shape) => mat)
+    )
 
     # This is the documented trap: an explicit range selector operates on
     # the pooled (chain-major) index range, so `1:3` on a 2-chain run is
     # chain 1's own 3 draws, not "the first 3 of a subsample spanning both".
     looks_like_a_subsample = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 1:3)
+        leaf, chain; draws = 1:3
+    )
     @test [d.α for d in looks_like_a_subsample] == chain1
 
     # The `Integer` form is the honest "give me some draws" request: it
     # samples from the whole pooled range, not just chain 1.
     explicit_full_pool = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 4:6)
+        leaf, chain; draws = 4:6
+    )
     @test [d.α for d in explicit_full_pool] == chain2
 end
 
-@testitem "inference_to_distribution: only the 2-argument MixtureModel form requires a Distribution" setup=[
-    ToyFixture] begin
+@testitem "inference_to_distribution: only the 2-argument MixtureModel form requires a Distribution" setup = [
+    ToyFixture,
+] begin
     using FlexiChains: FlexiChains
     using Statistics: mean
 
@@ -355,7 +407,8 @@ end
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values = [2.1, 2.4, 2.0, 2.6]
     chain = FlexiChains.FlexiChain{Symbol}(
-        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 4, 1)))
+        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 4, 1))
+    )
 
     # The vectorised plural form is unaffected: it does not require a
     # `Distribution` element type.
@@ -383,8 +436,9 @@ end
     @test plugin isa ToyGammaLeaf
 end
 
-@testitem "inference_to_distribution(obj, chain, summary): works for a non-Distribution fittable object" setup=[
-    ToyFixture] begin
+@testitem "inference_to_distribution(obj, chain, summary): works for a non-Distribution fittable object" setup = [
+    ToyFixture,
+] begin
     using FlexiChains: FlexiChains
     using Statistics: mean, median
 
@@ -397,25 +451,29 @@ end
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values = [1.0, 2.0, 3.0, 4.0]
     chain = FlexiChains.FlexiChain{Symbol}(
-        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 4, 1)))
+        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 4, 1))
+    )
 
     fitted_mean = DistributionsInference.inference_to_distribution(
-        leaf, chain, mean)
+        leaf, chain, mean
+    )
     @test fitted_mean isa ToyGammaLeaf
     @test fitted_mean.shape ≈ mean(values)
     @test fitted_mean.scale == leaf.scale  # the fixed row, untouched
 
     fitted_median = DistributionsInference.inference_to_distribution(
-        leaf, chain, median)
+        leaf, chain, median
+    )
     @test fitted_median.shape ≈ median(values)
 
     # A subset selection reduces over the selected draws only.
     fitted_subset = DistributionsInference.inference_to_distribution(
-        leaf, chain, mean; draws = 2:3)
+        leaf, chain, mean; draws = 2:3
+    )
     @test fitted_subset.shape ≈ mean(values[2:3])
 end
 
-@testitem "dim == 0 with ndraws > 0" setup=[GammaLeafFixture] begin
+@testitem "dim == 0 with ndraws > 0" setup = [GammaLeafFixture] begin
     using FlexiChains: FlexiChains
     using Statistics: mean
 
@@ -423,10 +481,12 @@ end
     @test DistributionsInference.flat_dimension(fixed_leaf) == 0
 
     chain = FlexiChains.FlexiChain{Symbol}(
-        5, 1, Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}())
+        5, 1, Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
+    )
 
     dists = DistributionsInference.inference_to_distributions(
-        fixed_leaf, chain)
+        fixed_leaf, chain
+    )
     @test length(dists) == 5
     @test all(==(Gamma(2.0, 1.0)), dists)
 
@@ -435,24 +495,28 @@ end
     @test mean(mm) ≈ mean(Gamma(2.0, 1.0))
 
     plugin = DistributionsInference.inference_to_distribution(
-        fixed_leaf, chain, mean)
+        fixed_leaf, chain, mean
+    )
     @test plugin == Gamma(2.0, 1.0)
 end
 
-@testitem "raw draws with no chain: a dim x ndraws matrix and nchains" setup=[
-    GammaLeafFixture] begin
+@testitem "raw draws with no chain: a dim x ndraws matrix and nchains" setup = [
+    GammaLeafFixture,
+] begin
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
 
     # 6 pooled draws, split into 2 chains of 3, chain-major.
     raw = reshape([1.0, 2.0, 3.0, 10.0, 20.0, 30.0], 1, 6)
 
     dists = DistributionsInference.inference_to_distributions(
-        leaf, raw; nchains = 2)
+        leaf, raw; nchains = 2
+    )
     @test [d.α for d in dists] == [1.0, 2.0, 3.0, 10.0, 20.0, 30.0]
 
     # `draws` still resolves over the pooled (chain-major) range.
     chain2_only = DistributionsInference.inference_to_distributions(
-        leaf, raw; nchains = 2, draws = 4:6)
+        leaf, raw; nchains = 2, draws = 4:6
+    )
     @test [d.α for d in chain2_only] == [10.0, 20.0, 30.0]
 
     mm = DistributionsInference.inference_to_distribution(leaf, raw; nchains = 2)
@@ -460,13 +524,15 @@ end
     @test Distributions.ncomponents(mm) == 6
 
     plugin = DistributionsInference.inference_to_distribution(
-        leaf, raw, sum; nchains = 2)
+        leaf, raw, sum; nchains = 2
+    )
     @test plugin.α ≈ sum([1.0, 2.0, 3.0, 10.0, 20.0, 30.0])
 
     # A vector-of-vectors raw form is accepted too (dim = 1 here).
     raw_vov = [[v] for v in [1.0, 2.0, 3.0, 10.0, 20.0, 30.0]]
     dists_vov = DistributionsInference.inference_to_distributions(
-        leaf, raw_vov; nchains = 2)
+        leaf, raw_vov; nchains = 2
+    )
     @test [d.α for d in dists_vov] == [d.α for d in dists]
 
     # A draw count not divisible by nchains errors, naming both numbers.
@@ -481,8 +547,9 @@ end
     @test occursin("4", err.msg)
 end
 
-@testitem "readback acceptance: an AdvancedMH sampler round-trips through inference_to_distribution" setup=[
-    GammaLeafFixture] begin
+@testitem "readback acceptance: an AdvancedMH sampler round-trips through inference_to_distribution" setup = [
+    GammaLeafFixture,
+] begin
     using AdvancedMH
     using FlexiChains: FlexiChains
     using LogDensityProblems
@@ -503,7 +570,8 @@ end
     end
     spl = RWMH(MvNormal(zeros(1), 0.05^2 * I))
     transitions = sample(
-        rng, model, spl, 5000; param_names = ["shape"], progress = false)
+        rng, model, spl, 5000; param_names = ["shape"], progress = false
+    )
     draws = [t.params for t in transitions][2001:end]
 
     mm = DistributionsInference.inference_to_distribution(leaf, draws)

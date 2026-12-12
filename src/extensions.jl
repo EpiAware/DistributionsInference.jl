@@ -8,10 +8,14 @@
 # to load", which the chain-free stubs here have no need for.
 
 function _extension_required(
-        f::Symbol, pkg::AbstractString, ext::AbstractString)
-    throw(ArgumentError(
-        "`$f` needs `$pkg`: its implementation lives in the `$ext` package " *
-        "extension, which loads only once `$pkg` is in the session. Run " *
-        "`using $pkg` first (and `Pkg.add(\"$pkg\")` if it is not installed " *
-        "yet)."))
+        f::Symbol, pkg::AbstractString, ext::AbstractString
+    )
+    throw(
+        ArgumentError(
+            "`$f` needs `$pkg`: its implementation lives in the `$ext` package " *
+                "extension, which loads only once `$pkg` is in the session. Run " *
+                "`using $pkg` first (and `Pkg.add(\"$pkg\")` if it is not installed " *
+                "yet)."
+        )
+    )
 end

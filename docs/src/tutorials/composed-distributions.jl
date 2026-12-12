@@ -14,9 +14,12 @@ using DistributionsInference, Distributions, Random
 using ComposedDistributions
 using ComposedDistributions: compose, uncertain, pool, event
 
-tree = compose((
-    onset_admit = uncertain(Gamma(2.0, 1.0); shape = LogNormal(log(2.0), 0.2)),
-    admit_death = LogNormal(0.5, 0.4)))
+tree = compose(
+    (
+        onset_admit = uncertain(Gamma(2.0, 1.0); shape = LogNormal(log(2.0), 0.2)),
+        admit_death = LogNormal(0.5, 0.4),
+    )
+)
 
 # ## What the tree declares
 #
@@ -61,15 +64,16 @@ fitted = inference_to_distribution(tree, chain, mean)
 
 event(fitted, :onset_admit)
 
-# [`distribution_to_turing`](@ref) samples the same model over a tree, one
-# site per estimated row.
+# [`distribution_to_wren`](@ref) samples the same model over a tree, one
+# stochastic parameter block across every estimated row.
 
-using DynamicPPL, Turing
+using Wren, ForwardDiff
 
-Random.seed!(1)
-turing_chain = distribution_to_turing(tree, tree_data, NUTS(), 500;
-    progress = false)
-event(inference_to_distribution(tree, turing_chain, mean), :onset_admit)
+wren_chain = distribution_to_wren(
+    tree, tree_data, 300;
+    rng = Random.Xoshiro(1)
+)
+event(inference_to_distribution(tree, wren_chain, mean), :onset_admit)
 
 # ## Partial pooling
 #
@@ -77,13 +81,18 @@ event(inference_to_distribution(tree, turing_chain, mean), :onset_admit)
 # distribution, so three districts share what they know about their delay
 # without being forced to agree.
 
-population = uncertain(LogNormal(log(2.0), 0.3);
+population = uncertain(
+    LogNormal(log(2.0), 0.3);
     mu = Normal(log(2.0), 0.2),
-    sigma = truncated(Normal(0.0, 0.3); lower = 0.0))
-pooled = compose((
-    north = uncertain(Gamma(2.0, 1.0); shape = pool(:district, population)),
-    east = uncertain(Gamma(2.0, 1.0); shape = pool(:district, population)),
-    south = uncertain(Gamma(2.0, 1.0); shape = pool(:district, population))))
+    sigma = truncated(Normal(0.0, 0.3); lower = 0.0)
+)
+pooled = compose(
+    (
+        north = uncertain(Gamma(2.0, 1.0); shape = pool(:district, population)),
+        east = uncertain(Gamma(2.0, 1.0); shape = pool(:district, population)),
+        south = uncertain(Gamma(2.0, 1.0); shape = pool(:district, population)),
+    )
+)
 
 [row.name for row in DistributionsInference.estimated_rows(pooled)]
 
@@ -93,36 +102,38 @@ pooled = compose((
 # The estimation boundary moved and the fitting code is unchanged.
 
 pooled_data = [rand(rng, pooled) for _ in 1:200]
-Random.seed!(1)
-pooled_chain = distribution_to_turing(pooled, pooled_data, NUTS(0.9), 500;
-    progress = false, initial_params = InitFromPrior())
+pooled_chain = distribution_to_wren(
+    pooled, pooled_data, 300;
+    rng = Random.Xoshiro(1),
+    init = Wren.FromUnconstrainedInterval(-0.1, 0.1),
+    initial_stepsize = 0.01
+)
 
 # The readback puts the offsets back through the population, so a district's
 # shape comes out rather than its offset.
 
 event(inference_to_distribution(pooled, pooled_chain, mean), :north)
 
-# `InitFromPrior` above is Turing's own.
-# The default initialisation draws uniformly on the unconstrained scale, which
-# for a hierarchical shape can start the chain at `exp(16)` and underflow the
-# likelihood.
-
-# ## The one tree Turing refuses
+# ## The one tree PPL samplers refuse
 #
 # A centred pool scores its members against the reconstructed population rather
-# than against a fixed prior of their own, and `DynamicPPL` has no sampling
-# path for that yet.
-# `distribution_to_turing` says so instead of mis-scoring the model.
+# than against a fixed prior of their own, and neither `Wren` nor `DynamicPPL`
+# has a sampling path for that yet.
+# `distribution_to_wren` (like `distribution_to_turing`) says so instead of
+# mis-scoring the model.
 
 centred_pool() = pool(:region, LogNormal(log(2.0), 0.3); noncentred = false)
-centred = compose((
-    north = uncertain(Gamma(2.0, 1.0); shape = centred_pool()),
-    south = uncertain(Gamma(2.0, 1.0); shape = centred_pool())))
+centred = compose(
+    (
+        north = uncertain(Gamma(2.0, 1.0); shape = centred_pool()),
+        south = uncertain(Gamma(2.0, 1.0); shape = centred_pool()),
+    )
+)
 
 centred_data = [rand(rng, centred) for _ in 1:200]
 
 try
-    distribution_to_turing(centred, centred_data)
+    distribution_to_wren(centred, centred_data)
 catch err
     println(sprint(showerror, err))
 end
@@ -142,8 +153,10 @@ centred_model = AdvancedMH.DensityModel() do x
     any(<=(0), x) ? -Inf : DistributionsInference.logdensity(centred_prob, x)
 end
 centred_sampler = RWMH(MvNormal(zeros(2), 0.05^2 * I))
-centred_transitions = sample(Xoshiro(1), centred_model, centred_sampler, 2000;
-    param_names = ["north.shape", "south.shape"], progress = false)
+centred_transitions = sample(
+    Xoshiro(1), centred_model, centred_sampler, 2000;
+    param_names = ["north.shape", "south.shape"], progress = false
+)
 centred_draws = [t.params for t in centred_transitions][1001:end]
 centred_chain = DistributionsInference.draws_to_chain(centred, centred_draws)
 event(inference_to_distribution(centred, centred_chain, mean), :north)

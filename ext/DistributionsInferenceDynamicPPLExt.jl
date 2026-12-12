@@ -6,7 +6,7 @@ module DistributionsInferenceDynamicPPLExt
 # row's dotted `name` becomes the `VarName` `<prefix>.<name>`, sampled from
 # its own prior. `distribution_to_turing(obj, data, sampler, nsamples)` is
 # the second form (#94, docstring alongside its definition below): the same
-# model, sampled with `sample(...; chain_type = VNChain)`, returned as-is — a
+# model, sampled with `sample(...; chain_type = FlexiChain{VarName})`, returned as-is — a
 # `VarName`-keyed `FlexiChain`, which `inference_to_distribution`/
 # `inference_to_distributions` already read
 # (`DistributionsInferenceDynamicPPLFlexiChainsExt`), so no rekeying onto
@@ -19,13 +19,13 @@ module DistributionsInferenceDynamicPPLExt
 # module.
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-                              distribution_to_logdensity, estimated_rows,
-                              reconstruct, extra_logprior,
-                              _check_generic_fields, template, observations,
-                              flat_priors
+    distribution_to_logdensity, _validate_sampled_rows,
+    reconstruct, extra_logprior,
+    _check_generic_fields, template, observations,
+    flat_priors
 import DistributionsInference: distribution_to_turing, _row_varname
-using DynamicPPL: DynamicPPL, @model, NamedDist, VarName, sample
-using FlexiChains: FlexiChains, VNChain
+using DynamicPPL: DynamicPPL, @model, VarName, sample
+using FlexiChains: FlexiChains
 
 # There is no public constructor for a runtime dotted optic, so the two
 # primitives `@varname` lowers to are reached through `AbstractPPL` itself:
@@ -43,30 +43,45 @@ function _row_varname(prefix::Symbol, name::Symbol)
     return VarName{prefix}(optic)
 end
 
-# A row with `prior === nothing` has no distribution to sample it from.
-function _validate_turing_rows(obj)
-    rows = estimated_rows(obj)
-    missing_prior = [row.name for row in rows if row.prior === nothing]
-    isempty(missing_prior) || throw(ArgumentError(
-        "distribution_to_turing does not support estimated parameter(s) " *
-        "$missing_prior with no fixed `~` prior (scored instead through " *
-        "`extra_logprior`, an object-dependent prior term whose sampling " *
-        "path does not exist yet in DynamicPPL). Sample with " *
-        "`distribution_to_logdensity(obj, data)` + LogDensityProblemsAD " *
-        "(the LogDensityProblems extension) instead."))
-    return rows
+# Uses the shared `_validate_sampled_rows` guard from `src/engine.jl`.
+
+# Dispatch one runtime-named prior site directly through DynamicPPL's
+# tilde pipeline, mirroring `DynamicPPL.compiler.jl` (`NamedDist` was removed
+# in DynamicPPL 0.42.13). Handling `contextual_isfixed` and
+# `contextual_isassumption` preserves `DynamicPPL.fix` and
+# `DynamicPPL.condition` semantics alongside ordinary sampling.
+function _assume_or_observe!!(context, dist, vn, vi)
+    if DynamicPPL.contextual_isfixed(context, vn)
+        val = DynamicPPL.getfixed_nested(context, DynamicPPL.prefix(context, vn))
+        return val, vi
+    elseif DynamicPPL.contextual_isassumption(context, vn)
+        return DynamicPPL.tilde_assume!!(
+            context, DynamicPPL.check_tilde_rhs(dist), vn,
+            DynamicPPL.NoTemplate(), vi
+        )
+    else
+        supplied = DynamicPPL.getconditioned_nested(
+            context, DynamicPPL.prefix(context, vn)
+        )
+        return DynamicPPL.tilde_observe!!(
+            context, DynamicPPL.check_tilde_rhs(dist), supplied, vn,
+            DynamicPPL.NoTemplate(), vi
+        )
+    end
 end
 
-# `NamedDist` sets the site name to the readback name regardless of the LHS.
-# Priors go through `~` and everything else through `@addlogprob!`, so there
-# is no double counting and the total equals `logdensity(prob, θ)`. `θ` has an
-# abstract element type so AD values flow through `reconstruct` unchanged.
+# Priors go through DynamicPPL's tilde pipeline at the readback `VarName` and
+# everything else through `@addlogprob!`, so there is no double counting and
+# the total equals `logdensity(prob, θ)`. `θ` has an abstract element type so
+# AD values flow through `reconstruct` unchanged.
 @model function _fit_turing_model(prob::FitLogDensity, vns)
     fp = flat_priors(prob)
     n = length(fp)
     θ = Vector{Real}(undef, n)
     for i in 1:n
-        param ~ NamedDist(fp[i], vns[i])
+        param, __varinfo__ = _assume_or_observe!!(
+            __model__.context, fp[i], vns[i], __varinfo__
+        )
         θ[i] = param
     end
     obj_template = template(prob)
@@ -77,9 +92,11 @@ end
     return obj
 end
 
-function distribution_to_turing(obj, data;
-        prefix::Symbol = :d, loglik = DistributionsInference._default_loglik)
-    rows = _validate_turing_rows(obj)
+function distribution_to_turing(
+        obj, data;
+        prefix::Symbol = :d, loglik = DistributionsInference._default_loglik
+    )
+    rows = _validate_sampled_rows(:distribution_to_turing, obj)
     prob = distribution_to_logdensity(obj, data; loglik = loglik)
     vns = [_row_varname(prefix, row.name) for row in rows]
     return _fit_turing_model(prob, vns)
@@ -92,7 +109,7 @@ Sample a fittable object's posterior with `Turing`, and return a `FlexiChain`.
 `distribution_to_turing(obj, data, sampler, nsamples; nchains = 1, prefix,
 loglik, kwargs...)` drives
 [`distribution_to_turing`](@ref)`(obj, data; prefix, loglik)`'s model with
-`sample(model, sampler, nsamples; chain_type = FlexiChains.VNChain,
+`sample(model, sampler, nsamples; chain_type = FlexiChains.FlexiChain{VarName},
 kwargs...)`, so
 [`inference_to_distribution`](@ref)/[`inference_to_distributions`](@ref)
 read the result exactly as they do a chain built by hand from
@@ -161,16 +178,22 @@ fitted.scale  # the fixed parameter, untouched
 - [`inference_to_distribution`](@ref) / [`inference_to_distributions`](@ref):
   read the returned chain back onto `obj`.
 "
-function distribution_to_turing(obj, data, sampler, nsamples::Integer;
+function distribution_to_turing(
+        obj, data, sampler, nsamples::Integer;
         nchains::Integer = 1, prefix::Symbol = :d,
-        loglik = DistributionsInference._default_loglik, kwargs...)
+        loglik = DistributionsInference._default_loglik, kwargs...
+    )
     model = distribution_to_turing(obj, data; prefix = prefix, loglik = loglik)
-    chains = [sample(model, sampler, nsamples; chain_type = VNChain, kwargs...)
-              for _ in 1:nchains]
+    chain_type = FlexiChains.FlexiChain{VarName}
+    chains = [
+        sample(model, sampler, nsamples; chain_type = chain_type, kwargs...)
+            for _ in 1:nchains
+    ]
     return nchains == 1 ? only(chains) : _pool_vnchains(chains)
 end
 
-# Pool `n` independent single-chain `VNChain`s into one `n`-chain `VNChain`,
+# Pool `n` independent single-chain `FlexiChain{VarName}`s into one `n`-chain
+# `FlexiChain{VarName}`,
 # chain-major — the same pooling convention `draws_to_chain` uses for raw
 # draws. Every chain samples the same model, so they share `niters` and the
 # same `VarName` parameter set; `only(unique(...))` turns a mismatch (a

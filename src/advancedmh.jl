@@ -64,7 +64,7 @@ loaded.
 - other keywords are forwarded to `AdvancedMH.sample`.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions, AdvancedMH, Bijectors, Random
 using LinearAlgebra: I
 
@@ -92,9 +92,13 @@ dim = DistributionsInference.flat_dimension(leaf)
 
 Random.seed!(1)
 chain = distribution_to_advancedmh(
-    leaf, data, RWMH(MvNormal(zeros(dim), 0.1^2 * I)), 2000; burnin = 1000)
+    leaf, data, RWMH(MvNormal(zeros(dim), 0.1^2 * I)), 200; burnin = 100)
 fitted = inference_to_distribution(leaf, chain, mean)
 fitted.scale  # the fixed parameter, untouched
+
+# output
+
+1.0
 ```
 
 # See also
@@ -111,10 +115,13 @@ function distribution_to_advancedmh end
 # exactly `(obj, data, sampler, nsamples)`, so this trails a `Vararg` to stay
 # strictly less specific than it.
 function distribution_to_advancedmh(obj, data, rest...; kwargs...)
-    throw(ArgumentError(
-        "`distribution_to_advancedmh` has no method for these arguments: " *
-        "its implementation lives in the `DistributionsInferenceAdvancedMHExt` " *
-        "package extension, which loads only once both `AdvancedMH` and " *
-        "`Bijectors` are in the session. Run `using AdvancedMH, Bijectors` " *
-        "first (and `Pkg.add` either one that is not installed yet)."))
+    throw(
+        ArgumentError(
+            "`distribution_to_advancedmh` has no method for these arguments: " *
+                "its implementation lives in the `DistributionsInferenceAdvancedMHExt` " *
+                "package extension, which loads only once both `AdvancedMH` and " *
+                "`Bijectors` are in the session. Run `using AdvancedMH, Bijectors` " *
+                "first (and `Pkg.add` either one that is not installed yet)."
+        )
+    )
 end

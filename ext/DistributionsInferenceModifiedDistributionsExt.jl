@@ -31,7 +31,7 @@ module DistributionsInferenceModifiedDistributionsExt
 
 using Distributions: Distributions
 using ModifiedDistributions: ModifiedDistributions, AbstractModifiedDistribution,
-                             Transformed, ThinOp, get_dist, get_op, get_factor
+    Transformed, ThinOp, get_dist, get_op, get_factor
 import DistributionsInference: parameter_rows, reconstruct
 
 # The native parameter names of a peeled (non-modifier) leaf, matched
@@ -62,9 +62,13 @@ function _peel_and_collect_extras(d)
         if node isa Transformed
             op = get_op(node)
             if op isa ThinOp
-                push!(extras,
-                    (name = :thin, value = get_factor(op), prior = nothing,
-                        support = (0.0, 1.0)))
+                push!(
+                    extras,
+                    (
+                        name = :thin, value = get_factor(op), prior = nothing,
+                        support = (0.0, 1.0),
+                    )
+                )
             end
         end
         node = get_dist(node)
@@ -84,8 +88,10 @@ function parameter_rows(d::AbstractModifiedDistribution)
         i <= length(base) ? base[i] : Symbol(:param_, i)
     end
     sup = (Distributions.minimum(native), Distributions.maximum(native))
-    native_rows = [(name = names[i], value = vals[i], prior = nothing, support = sup)
-                   for i in eachindex(vals)]
+    native_rows = [
+        (name = names[i], value = vals[i], prior = nothing, support = sup)
+            for i in eachindex(vals)
+    ]
     return vcat(native_rows, extras)
 end
 
@@ -94,9 +100,12 @@ end
 # round-trip at the empty vector, mirroring the fixed-object case of every
 # other fit-protocol implementation in this repository (e.g. `ToyGammaLeaf`).
 function reconstruct(d::AbstractModifiedDistribution, x::AbstractVector)
-    isempty(x) || throw(DimensionMismatch(
-        "$(typeof(d)) has 0 estimated parameters (parameter_rows reports " *
-        "every row fixed); got a flat vector of length $(length(x))"))
+    isempty(x) || throw(
+        DimensionMismatch(
+            "$(typeof(d)) has 0 estimated parameters (parameter_rows reports " *
+                "every row fixed); got a flat vector of length $(length(x))"
+        )
+    )
     return d
 end
 

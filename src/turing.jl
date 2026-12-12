@@ -24,7 +24,7 @@ The `~` sites are named to match the
 estimated row's dotted `name` (e.g. `Symbol(\"onset.shape\")`) becomes the
 `VarName` `<prefix>.onset.shape`, so a chain from
 `sample(distribution_to_turing(obj, data), ...; chain_type =
-FlexiChains.VNChain)` reads back through
+FlexiChains.FlexiChain{VarName})` reads back through
 [`inference_to_distribution`](@ref)/[`inference_to_distributions`](@ref)
 unchanged (that `VarName`-keyed dispatch lives in the
 `DistributionsInferenceDynamicPPLFlexiChainsExt` extension, so it needs
@@ -56,9 +56,9 @@ This method is available only when `DynamicPPL` is loaded.
   default [`distribution_to_logdensity`](@ref) uses.
 
 # Examples
-```@example
+```julia
 using DistributionsInference, Distributions, DynamicPPL, Turing, Random
-using FlexiChains: FlexiChains, VNChain
+using FlexiChains: FlexiChains, FlexiChain
 
 struct TuringGammaLeaf{S <: Real}
     shape::S
@@ -83,7 +83,7 @@ data = [1.5, 2.0, 3.2]
 
 Random.seed!(1)
 chain = sample(distribution_to_turing(leaf, data), NUTS(), 200;
-    chain_type = VNChain, progress = false)
+    chain_type = FlexiChain{VarName}, progress = false)
 fitted = inference_to_distribution(leaf, chain, mean)
 fitted.scale  # the fixed parameter, untouched
 ```
@@ -101,8 +101,10 @@ function distribution_to_turing end
 # takes exactly `(obj, data)`, so this trails a `Vararg` to stay strictly less
 # specific than it.
 function distribution_to_turing(obj, data, rest...; kwargs...)
-    return _extension_required(:distribution_to_turing, "DynamicPPL",
-        "DistributionsInferenceDynamicPPLExt")
+    return _extension_required(
+        :distribution_to_turing, "DynamicPPL",
+        "DistributionsInferenceDynamicPPLExt"
+    )
 end
 
 # The `VarName` an estimated row's `~` site carries, given the model `prefix`

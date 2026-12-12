@@ -21,6 +21,7 @@ ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
 DynamicPPL = "366bfd00-2699-11ea-058f-f148b4cae6d8"
 ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 Optim = "429524aa-4258-5aef-a3af-852621145aeb"
+Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [extensions]
 DistributionsInferenceAdvancedMHExt = ["AdvancedMH", "Bijectors"]
@@ -30,16 +31,17 @@ DistributionsInferenceDynamicPPLExt = "DynamicPPL"
 DistributionsInferenceDynamicPPLFlexiChainsExt = "DynamicPPL"
 DistributionsInferenceModifiedDistributionsExt = "ModifiedDistributions"
 DistributionsInferenceOptimExt = "Optim"
+DistributionsInferenceWrenExt = "Wren"
 
 [compat]
 AdvancedMH = "0.8"
 Bijectors = "0.13, 0.14, 0.15, 0.16"
 ComposedDistributions = "0.1, 0.2"
 Distributions = "0.25.117"
-DocStringExtensions = "0.9"
+DocStringExtensions = "0.9, 0.10"
 DynamicPPL = "0.40, 0.41, 0.42"
-EpiAwareADTools = "0.1.2, 0.2"
-FlexiChains = "0.4, 0.5, 0.6"
+EpiAwareADTools = "0.1.2, 0.2.4"
+FlexiChains = "0.4, 0.5, 0.6, 0.7"
 LogDensityProblems = "2"
 LogExpFunctions = "0.3, 1"
 ModifiedDistributions = "0.1"
@@ -47,6 +49,7 @@ Optim = "2.2"
 Random = "1"
 LinearAlgebra = "1"
 Statistics = "1"
+Wren = "0.2"
 julia = "1.11"
 
 [workspace]

@@ -17,9 +17,12 @@
 # object's estimated dimension. Samplers hand draws back either as a
 # `dim x niter` matrix or as a `niter`-length vector of `dim`-length vectors.
 function _draws_matrix(draws::AbstractMatrix, dim::Int)
-    size(draws, 1) == dim || throw(DimensionMismatch(
-        "draws matrix has $(size(draws, 1)) row(s) but $dim parameter(s) " *
-        "are estimated"))
+    size(draws, 1) == dim || throw(
+        DimensionMismatch(
+            "draws matrix has $(size(draws, 1)) row(s) but $dim parameter(s) " *
+                "are estimated"
+        )
+    )
     return draws
 end
 
@@ -28,9 +31,12 @@ function _draws_matrix(draws::AbstractVector{<:AbstractVector}, dim::Int)
     T = n == 0 ? Float64 : eltype(first(draws))
     mat = Matrix{T}(undef, dim, n)
     for (j, d) in enumerate(draws)
-        length(d) == dim || throw(DimensionMismatch(
-            "draw $j has length $(length(d)) but $dim parameter(s) are " *
-            "estimated"))
+        length(d) == dim || throw(
+            DimensionMismatch(
+                "draw $j has length $(length(d)) but $dim parameter(s) are " *
+                    "estimated"
+            )
+        )
         mat[:, j] = d
     end
     return mat
@@ -39,20 +45,26 @@ end
 _draws_matrix(draws, dim::Int) = _malformed_draws(draws)
 
 function _malformed_draws(draws)
-    throw(ArgumentError(
-        "draws must be an AbstractMatrix (dim x niter) or an " *
-        "AbstractVector of AbstractVectors (niter draws of dim-length " *
-        "vectors); got $(typeof(draws))"))
+    throw(
+        ArgumentError(
+            "draws must be an AbstractMatrix (dim x niter) or an " *
+                "AbstractVector of AbstractVectors (niter draws of dim-length " *
+                "vectors); got $(typeof(draws))"
+        )
+    )
 end
 
 # The fallback for a chain argument no typed method matched: with
 # `FlexiChains` always in the session, that can only be the wrong chain type.
 function _wrong_chain_type(f::Symbol, chain)
-    throw(ArgumentError(
-        "`$f` has no method for a chain of type $(typeof(chain)): it reads " *
-        "a `FlexiChains.FlexiChain` keyed by the estimated rows' dotted " *
-        "names, or a `VarName`-keyed chain once `DynamicPPL` is loaded " *
-        "alongside it."))
+    throw(
+        ArgumentError(
+            "`$f` has no method for a chain of type $(typeof(chain)): it reads " *
+                "a `FlexiChains.FlexiChain` keyed by the estimated rows' dotted " *
+                "names, or a `VarName`-keyed chain once `DynamicPPL` is loaded " *
+                "alongside it."
+        )
+    )
 end
 
 @doc "
@@ -93,7 +105,7 @@ of its own (e.g. a `LogDensityProblems`-driven sampler) and needs to satisfy
   (default `1`).
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 using FlexiChains: FlexiChains
 
@@ -113,6 +125,10 @@ leaf = ChainLeaf(2.0, 1.0)
 draws = reshape([2.1, 2.4, 2.0, 2.6], 1, 4)
 chain = DistributionsInference.draws_to_chain(leaf, draws)
 FlexiChains.has_parameter(chain, :shape)
+
+# output
+
+true
 ```
 
 # See also
@@ -122,21 +138,28 @@ FlexiChains.has_parameter(chain, :shape)
 - [`distribution_to_chain`](@ref): the engine contract this satisfies.
 "
 function draws_to_chain(obj, draws; nchains::Int = 1)
-    nchains >= 1 || throw(ArgumentError(
-        "draws_to_chain: nchains must be >= 1, got $nchains"))
+    nchains >= 1 || throw(
+        ArgumentError(
+            "draws_to_chain: nchains must be >= 1, got $nchains"
+        )
+    )
     rows = estimated_rows(obj)
     dim = length(rows)
     mat = _draws_matrix(draws, dim)
     total = size(mat, 2)
     niters, remainder = divrem(total, nchains)
-    remainder == 0 || throw(ArgumentError(
-        "draws_to_chain: $total pooled draw(s) is not an exact multiple " *
-        "of nchains=$nchains; pass a draws count divisible by nchains, or " *
-        "omit nchains to treat every column as one chain"))
+    remainder == 0 || throw(
+        ArgumentError(
+            "draws_to_chain: $total pooled draw(s) is not an exact multiple " *
+                "of nchains=$nchains; pass a draws count divisible by nchains, or " *
+                "omit nchains to treat every column as one chain"
+        )
+    )
     data = Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
     for i in eachindex(rows)
         data[FlexiChains.Parameter(rows[i].name)] = reshape(
-            mat[i, :], niters, nchains)
+            mat[i, :], niters, nchains
+        )
     end
     return FlexiChains.FlexiChain{Symbol}(niters, nchains, data)
 end
@@ -152,7 +175,7 @@ end
 # pooled range a draw selector or an index into it must span is
 # niters * nchains, not niters alone (one chain's worth).
 function _pooled_ndraws(chain::FlexiChains.FlexiChain)
-    FlexiChains.niters(chain) * FlexiChains.nchains(chain)
+    return FlexiChains.niters(chain) * FlexiChains.nchains(chain)
 end
 
 # Rebuild one object per pooled draw index in `idx`, shared by

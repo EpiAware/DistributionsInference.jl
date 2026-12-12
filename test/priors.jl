@@ -7,8 +7,10 @@
 
     # A positive-by-name parameter gets a positive-truncated default even
     # under an unbounded reported `support`.
-    shape_row = (name = :shape, value = 2.0, prior = nothing,
-        support = (-Inf, Inf))
+    shape_row = (
+        name = :shape, value = 2.0, prior = nothing,
+        support = (-Inf, Inf),
+    )
     p = DistributionsInference.default_prior(shape_row)
     @test p isa Truncated
     @test p.lower == 0.0
@@ -19,22 +21,30 @@
     @test DistributionsInference.default_prior(mu_row) isa Normal
 
     # A [0, 1]-support row (a simplex/probability parameter) -> Uniform(0, 1).
-    prob_row = (name = :branch_probs, value = 0.5, prior = nothing,
-        support = (0.0, 1.0))
+    prob_row = (
+        name = :branch_probs, value = 0.5, prior = nothing,
+        support = (0.0, 1.0),
+    )
     @test DistributionsInference.default_prior(prob_row) == Uniform(0, 1)
 
     # An unmapped name falls back to the support: non-negative -> truncated.
-    unmapped_pos = (name = :thin, value = 2.0, prior = nothing,
-        support = (0.0, Inf))
+    unmapped_pos = (
+        name = :thin, value = 2.0, prior = nothing,
+        support = (0.0, Inf),
+    )
     @test DistributionsInference.default_prior(unmapped_pos) isa Truncated
-    unmapped_free = (name = :offset, value = 2.0, prior = nothing,
-        support = (-Inf, Inf))
+    unmapped_free = (
+        name = :offset, value = 2.0, prior = nothing,
+        support = (-Inf, Inf),
+    )
     @test DistributionsInference.default_prior(unmapped_free) isa Normal
 
     # A dotted name is classified by its own (last-segment) name, not the
     # dotted path.
-    dotted_row = (name = Symbol("onset.shape"), value = 2.0, prior = nothing,
-        support = (-Inf, Inf))
+    dotted_row = (
+        name = Symbol("onset.shape"), value = 2.0, prior = nothing,
+        support = (-Inf, Inf),
+    )
     @test DistributionsInference.default_prior(dotted_row) isa Truncated
 end
 
@@ -43,9 +53,12 @@ end
 
     rows = [
         (name = :shape, value = 2.0, prior = nothing, support = (0.0, Inf)),
-        (name = :scale, value = 1.0, prior = LogNormal(0.0, 0.1),
-            support = (0.0, Inf)),
-        (name = :mu, value = 0.5, prior = nothing, support = (-Inf, Inf))]
+        (
+            name = :scale, value = 1.0, prior = LogNormal(0.0, 0.1),
+            support = (0.0, Inf),
+        ),
+        (name = :mu, value = 0.5, prior = nothing, support = (-Inf, Inf)),
+    ]
 
     # No overrides: the attached prior wins for `scale`, the default fires
     # for `shape`/`mu`.
@@ -57,11 +70,13 @@ end
     # A `priors` override for `shape` wins over the default.
     custom = LogNormal(log(2.0), 0.05)
     overridden = DistributionsInference.with_priors(
-        rows; priors = Dict(:shape => custom))
+        rows; priors = Dict(:shape => custom)
+    )
     @test overridden[1].prior == custom
     # An override also wins over an already-attached prior.
     overridden2 = DistributionsInference.with_priors(
-        rows; priors = Dict(:scale => custom))
+        rows; priors = Dict(:scale => custom)
+    )
     @test overridden2[2].prior == custom
 
     # The rest of each row is untouched (only `prior` changes).
@@ -76,8 +91,12 @@ end
 @testitem "with_priors: a custom default function is honoured" begin
     using DistributionsInference, Distributions
 
-    rows = [(name = :shape, value = 2.0, prior = nothing,
-        support = (0.0, Inf))]
+    rows = [
+        (
+            name = :shape, value = 2.0, prior = nothing,
+            support = (0.0, Inf),
+        ),
+    ]
     always_flat(row) = Uniform(0, 10)
     priored = DistributionsInference.with_priors(rows; default = always_flat)
     @test priored[1].prior == Uniform(0, 10)
@@ -89,8 +108,12 @@ end
     # `default = nothing` turns off the brms-style heuristic entirely: a row
     # with neither an override nor an attached prior then has no prior to
     # take, and is refused by name rather than filled in silently.
-    bare = [(name = :shape, value = 2.0, prior = nothing,
-        support = (0.0, Inf))]
+    bare = [
+        (
+            name = :shape, value = 2.0, prior = nothing,
+            support = (0.0, Inf),
+        ),
+    ]
     err = try
         DistributionsInference.with_priors(bare; default = nothing)
         nothing
@@ -105,20 +128,27 @@ end
     # `default = nothing` on its own.
     override = LogNormal(log(2.0), 0.1)
     from_override = DistributionsInference.with_priors(
-        bare; priors = Dict(:shape => override), default = nothing)
+        bare; priors = Dict(:shape => override), default = nothing
+    )
     @test only(from_override).prior == override
 
-    attached = [(name = :shape, value = 2.0, prior = override,
-        support = (0.0, Inf))]
+    attached = [
+        (
+            name = :shape, value = 2.0, prior = override,
+            support = (0.0, Inf),
+        ),
+    ]
     from_attached = DistributionsInference.with_priors(
-        attached; default = nothing)
+        attached; default = nothing
+    )
     @test only(from_attached).prior == override
 
     # A row set where only some rows lack a prior still fails, naming the one
     # that does — the mixed case a whole-object check would miss.
     mixed = [
         (name = :shape, value = 2.0, prior = override, support = (0.0, Inf)),
-        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
+        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf)),
+    ]
     mixed_err = try
         DistributionsInference.with_priors(mixed; default = nothing)
         nothing

@@ -8,47 +8,64 @@
 @testsnippet ComposedFixture begin
     using DistributionsInference, Distributions, ComposedDistributions
     using ComposedDistributions: compose, uncertain, pool, resolve, shared,
-                                 update, params_table
+        update, params_table
 
     # A plain two-leaf tree, one leaf uncertain (shape), one fully fixed.
-    plain_tree = compose((
-        onset_admit = uncertain(Gamma(2.0, 1.0); shape = LogNormal(log(2.0), 0.2)),
-        admit_death = LogNormal(0.5, 0.4)))
+    plain_tree = compose(
+        (
+            onset_admit = uncertain(Gamma(2.0, 1.0); shape = LogNormal(log(2.0), 0.2)),
+            admit_death = LogNormal(0.5, 0.4),
+        )
+    )
 
     # Non-centred pooling: three districts sharing a default LogNormal
     # population, so 2 hyperparameters + 3 latents = 5 estimated.
-    noncentred_tree = compose((
-        north = uncertain(Gamma(2.0, 1.0); shape = pool(:district)),
-        east = uncertain(Gamma(2.0, 1.0); shape = pool(:district)),
-        south = uncertain(Gamma(2.0, 1.0); shape = pool(:district))))
+    noncentred_tree = compose(
+        (
+            north = uncertain(Gamma(2.0, 1.0); shape = pool(:district)),
+            east = uncertain(Gamma(2.0, 1.0); shape = pool(:district)),
+            south = uncertain(Gamma(2.0, 1.0); shape = pool(:district)),
+        )
+    )
 
     # Centred pooling: a fixed Beta population, so no hyperparameter rows,
     # only the two members' own centred latents.
     centred_pop = Beta(2.0, 3.0)
-    centred_tree = compose((
-        north = uncertain(Gamma(2.0, 1.0); shape = pool(:region, centred_pop)),
-        south = uncertain(Gamma(2.0, 1.0); shape = pool(:region, centred_pop))))
+    centred_tree = compose(
+        (
+            north = uncertain(Gamma(2.0, 1.0); shape = pool(:region, centred_pop)),
+            south = uncertain(Gamma(2.0, 1.0); shape = pool(:region, centred_pop)),
+        )
+    )
 
     # A Resolve node with an uncertain (Dirichlet) simplex: the codec
     # estimates the K-1 stick-breaking coordinates, not the probabilities
     # directly.
-    fixed_resolve = resolve(:death => (Gamma(1.5, 1.0), 0.3),
-        :disch => Gamma(2.0, 1.5))
+    fixed_resolve = resolve(
+        :death => (Gamma(1.5, 1.0), 0.3),
+        :disch => Gamma(2.0, 1.5)
+    )
     resolve_tree = update(fixed_resolve, (branch_probs = Dirichlet(ones(2)),))
 
     # A shared tag tied across two branches: one uncertain parameter,
     # inventoried and estimated once under the tag edge.
-    shared_leaf = shared(:rate, uncertain(Gamma(2.0, 1.0);
-        shape = LogNormal(log(2.0), 0.2)))
+    shared_leaf = shared(
+        :rate, uncertain(
+            Gamma(2.0, 1.0);
+            shape = LogNormal(log(2.0), 0.2)
+        )
+    )
     shared_tree = compose((a = shared_leaf, b = shared_leaf))
 end
 
-@testitem "ComposedDistributions extension loads" setup=[ComposedFixture] begin
-    @test Base.get_extension(DistributionsInference,
-        :DistributionsInferenceComposedDistributionsExt) !== nothing
+@testitem "ComposedDistributions extension loads" setup = [ComposedFixture] begin
+    @test Base.get_extension(
+        DistributionsInference,
+        :DistributionsInferenceComposedDistributionsExt
+    ) !== nothing
 end
 
-@testitem "parameter_rows: dotted edge.param names, prior passed through" setup=[ComposedFixture] begin
+@testitem "parameter_rows: dotted edge.param names, prior passed through" setup = [ComposedFixture] begin
     rows = DistributionsInference.parameter_rows(plain_tree)
     tbl = params_table(plain_tree)
     @test length(rows) == length(tbl.edge)
@@ -63,7 +80,7 @@ end
     @test only(est).name == Symbol("onset_admit.shape")
 end
 
-@testitem "flat_dimension/estimated_rows agree with CD across tree shapes" setup=[ComposedFixture] begin
+@testitem "flat_dimension/estimated_rows agree with CD across tree shapes" setup = [ComposedFixture] begin
     for tree in (plain_tree, noncentred_tree, centred_tree, resolve_tree, shared_tree)
         n = ComposedDistributions.flat_dimension(tree)
         @test DistributionsInference.flat_dimension(tree) == n
@@ -77,31 +94,36 @@ end
     @test DistributionsInference.flat_dimension(shared_tree) == 1
 end
 
-@testitem "estimated_rows: a centred-pooled row's DI prior is nothing" setup=[ComposedFixture] begin
+@testitem "estimated_rows: a centred-pooled row's DI prior is nothing" setup = [ComposedFixture] begin
     est = DistributionsInference.estimated_rows(centred_tree)
     @test length(est) == 2
     @test all(row -> row.prior === nothing, est)
     @test Set(row.name for row in est) ==
-          Set(Symbol.(["north.shape", "south.shape"]))
+        Set(Symbol.(["north.shape", "south.shape"]))
 end
 
-@testitem "reconstruct matches ComposedDistributions.reconstruct exactly" setup=[ComposedFixture] begin
-    for (tree, x) in ((plain_tree, [3.0]), (noncentred_tree, fill(0.1, 5)),
-        (centred_tree, [0.3, 0.6]), (resolve_tree, [0.2]), (shared_tree, [2.5]))
+@testitem "reconstruct matches ComposedDistributions.reconstruct exactly" setup = [ComposedFixture] begin
+    for (tree, x) in (
+            (plain_tree, [3.0]), (noncentred_tree, fill(0.1, 5)),
+            (centred_tree, [0.3, 0.6]), (resolve_tree, [0.2]), (shared_tree, [2.5]),
+        )
         @test DistributionsInference.reconstruct(tree, x) ==
-              ComposedDistributions.reconstruct(tree, x)
+            ComposedDistributions.reconstruct(tree, x)
     end
 end
 
-@testitem "NamedTuple-record batch: cached scoring matches uncached, missing preserved (#115)" setup=[
-    ComposedFixture] begin
+@testitem "NamedTuple-record batch: cached scoring matches uncached, missing preserved (#115)" setup = [
+    ComposedFixture,
+] begin
     using ComposedDistributions: _named_value_vector
 
     # A record with a `missing` field: the censored `AbstractVector{>:Missing}`
     # `logpdf` specialisation must still be selected after the batch is
     # converted once at construction, not the plain `AbstractVector` one.
-    data = [(onset_admit = 1.5, admit_death = missing),
-        (onset_admit = 2.0, admit_death = 3.0)]
+    data = [
+        (onset_admit = 1.5, admit_death = missing),
+        (onset_admit = 2.0, admit_death = 3.0),
+    ]
     prob = DistributionsInference.distribution_to_logdensity(plain_tree, data)
 
     # `observations` still returns exactly what was passed in — the
@@ -128,27 +150,30 @@ end
     rows = DistributionsInference.estimated_rows(plain_tree)
     lp_prior = sum(logpdf(rows[i].prior, x[i]) for i in eachindex(x))
     lp_uncached = lp_prior +
-                  sum(r -> Distributions.logpdf(reconstructed, r), data)
-    @test DistributionsInference.logdensity(prob, x) ≈ lp_uncached rtol=1e-12
+        sum(r -> Distributions.logpdf(reconstructed, r), data)
+    @test DistributionsInference.logdensity(prob, x) ≈ lp_uncached rtol = 1.0e-12
 end
 
-@testitem "logdensity matches the CD reference for a plain tree" setup=[ComposedFixture] begin
+@testitem "logdensity matches the CD reference for a plain tree" setup = [ComposedFixture] begin
     data = [[0.5, 2.0], [1.0, 3.0]]
     prob = DistributionsInference.distribution_to_logdensity(plain_tree, data)
 
     # Computed with ComposedDistributions 0.1.1 distribution_to_logdensity, removed in
     # CD 0.2 (CD#324).
-    expected = Dict([1.5] => -5.387924930600233,
+    expected = Dict(
+        [1.5] => -5.387924930600233,
         [2.0] => -5.22923288347558,
-        [3.2] => -11.063115427505103)
+        [3.2] => -11.063115427505103
+    )
 
     for x in ([1.5], [2.0], [3.2])
-        @test DistributionsInference.logdensity(prob, x) ≈ expected[x] rtol=1e-10
+        @test DistributionsInference.logdensity(prob, x) ≈ expected[x] rtol = 1.0e-10
     end
 end
 
-@testitem "logdensity matches the CD reference for a non-centred pooled tree" setup=[
-    ComposedFixture] begin
+@testitem "logdensity matches the CD reference for a non-centred pooled tree" setup = [
+    ComposedFixture,
+] begin
     data = [[0.5, 2.0, 1.2], [1.0, 3.0, 0.8], [0.9, 1.8, 1.1]]
     prob = DistributionsInference.distribution_to_logdensity(noncentred_tree, data)
 
@@ -156,28 +181,32 @@ end
     # Computed with ComposedDistributions 0.1.1 distribution_to_logdensity, removed in
     # CD 0.2 (CD#324).
     @test DistributionsInference.logdensity(prob, x) ≈
-          -15.433629679593508 rtol=1e-10
+        -15.433629679593508 rtol = 1.0e-10
 end
 
-@testitem "extra_logprior: centred-pool term matches a hand computation" setup=[ComposedFixture] begin
+@testitem "extra_logprior: centred-pool term matches a hand computation" setup = [ComposedFixture] begin
     x = [0.3, 0.6]
     reconstructed = DistributionsInference.reconstruct(centred_tree, x)
     state = DistributionsInference.extra_prior_state(centred_tree)
     expected = logpdf(centred_pop, x[1]) + logpdf(centred_pop, x[2])
     @test DistributionsInference.extra_logprior(
-        centred_tree, reconstructed, x, state) ≈ expected
+        centred_tree, reconstructed, x, state
+    ) ≈ expected
 
     # A tree with no centred pooling contributes nothing extra, and its cached
     # state (DI#28) is empty rather than merely unused.
     plain_state = DistributionsInference.extra_prior_state(plain_tree)
     @test isempty(plain_state)
-    @test DistributionsInference.extra_logprior(plain_tree,
+    @test DistributionsInference.extra_logprior(
+        plain_tree,
         DistributionsInference.reconstruct(plain_tree, [2.0]), [2.0],
-        plain_state) == 0.0
+        plain_state
+    ) == 0.0
 end
 
-@testitem "logdensity matches the CD reference for a centred pooled tree (incl. extra_logprior)" setup=[
-    ComposedFixture] begin
+@testitem "logdensity matches the CD reference for a centred pooled tree (incl. extra_logprior)" setup = [
+    ComposedFixture,
+] begin
     data = [[0.4, 0.7], [0.6, 0.5]]
     prob = DistributionsInference.distribution_to_logdensity(centred_tree, data)
 
@@ -185,10 +214,10 @@ end
     # Computed with ComposedDistributions 0.1.1 distribution_to_logdensity, removed in
     # CD 0.2 (CD#324).
     @test DistributionsInference.logdensity(prob, x) ≈
-          -3.0600698871687486 rtol=1e-10
+        -3.0600698871687486 rtol = 1.0e-10
 end
 
-@testitem "inference_to_distribution: the generic FlexiChains machinery round-trips a pooled, shared tree" setup=[ComposedFixture] begin
+@testitem "inference_to_distribution: the generic FlexiChains machinery round-trips a pooled, shared tree" setup = [ComposedFixture] begin
     using FlexiChains
 
     tree = noncentred_tree
@@ -215,67 +244,70 @@ end
     @test all_fitted[end] == ComposedDistributions.reconstruct(tree, draws[end])
 end
 
-@testitem "distribution_to_turing rejects a centred-pooled tree, mirroring CD's own guard" setup=[ComposedFixture] begin
-    using DynamicPPL
+@testitem "distribution_to_wren rejects a centred-pooled tree, mirroring CD's own guard" setup = [ComposedFixture] begin
+    using Wren
 
     data = [[0.4, 0.7], [0.6, 0.5]]
-    @test_throws ArgumentError DistributionsInference.distribution_to_turing(centred_tree, data)
+    @test_throws ArgumentError DistributionsInference.distribution_to_wren(centred_tree, data)
 end
 
 # The three round trips below exercise the trickiest ordering/dedup cases (a
 # tied leaf sampled once but read back onto every occurrence; a K-1
 # stick-breaking simplex; a pooled member's `.z` latent) through a real
-# `sample(..., NUTS(), ...)` chain rather than a hand-built one. Ported from
-# ComposedDistributions' own `test/composers/turing_ext.jl` when CD dropped
-# its `distribution_to_turing`/`chain_to_params` surface (CD#221, CD#233).
+# `distribution_to_wren` NUTS chain rather than a hand-built one.
 
-@testitem "distribution_to_turing round-trip: shared-tag readback lands on the right leaf" setup=[
-    ComposedFixture] begin
-    using DynamicPPL, Turing, Random
+@testitem "distribution_to_wren round-trip: shared-tag readback lands on the right leaf" setup = [
+    ComposedFixture,
+] begin
+    using Wren, ForwardDiff, Random
 
     data = [[0.5, 0.6], [1.0, 0.9], [0.8, 0.7]]
-    model = DistributionsInference.distribution_to_turing(shared_tree, data)
-
     Random.seed!(23)
-    chain = sample(model, NUTS(), 200; progress = false)
+    chain = DistributionsInference.distribution_to_wren(shared_tree, data, 200)
 
     # Exactly one site for the tie, at the tag's dotted name, not one per
     # occurrence.
     fitted = DistributionsInference.inference_to_distribution(
-        shared_tree, chain, mean)
+        shared_tree, chain, mean
+    )
     @test ComposedDistributions.event(fitted, :a) ==
-          ComposedDistributions.event(fitted, :b)
+        ComposedDistributions.event(fitted, :b)
     @test !ComposedDistributions.has_uncertain(fitted)
 end
 
-@testitem "distribution_to_turing round-trip: Dirichlet branch_probs stick coordinate" setup=[
-    ComposedFixture] begin
-    using DynamicPPL, Turing, Random, Distributions
+@testitem "distribution_to_wren round-trip: Dirichlet branch_probs stick coordinate" setup = [
+    ComposedFixture,
+] begin
+    using Wren, ForwardDiff, Random, Distributions
 
     data = [0.8, 1.5, 2.2, 0.6]
-    model = DistributionsInference.distribution_to_turing(resolve_tree, data)
-
     Random.seed!(7)
-    chain = sample(model, NUTS(), 200; progress = false)
+    chain = DistributionsInference.distribution_to_wren(resolve_tree, data, 200)
 
     fitted = DistributionsInference.inference_to_distribution(
-        resolve_tree, chain, mean)
+        resolve_tree, chain, mean
+    )
     @test !ComposedDistributions.has_uncertain(fitted)
     p = collect(values(Distributions.probs(fitted)))
     @test sum(p) ≈ 1.0
 end
 
-@testitem "distribution_to_turing round-trip: non-centred pooled tree" setup=[ComposedFixture] begin
-    using DynamicPPL, Turing, Random
+@testitem "distribution_to_wren round-trip: non-centred pooled tree" setup = [ComposedFixture] begin
+    using Wren, ForwardDiff, Random
 
     data = [[0.5, 2.0, 1.2], [1.0, 3.0, 0.8], [0.9, 1.8, 1.1]]
-    model = DistributionsInference.distribution_to_turing(noncentred_tree, data)
-
     Random.seed!(13)
-    chain = sample(model, NUTS(), 200; progress = false)
+    # Keep initial stepsize small so DynamicHMC leapfrog does not overshoot
+    # `exp(μ + exp(log_σ) * z)` to 0.0 on the unconstrained hierarchical funnel.
+    chain = DistributionsInference.distribution_to_wren(
+        noncentred_tree, data, 200;
+        init = Wren.FromUnconstrainedInterval(-0.1, 0.1),
+        initial_stepsize = 0.01
+    )
 
     fitted = DistributionsInference.inference_to_distribution(
-        noncentred_tree, chain, mean)
+        noncentred_tree, chain, mean
+    )
     @test !ComposedDistributions.has_uncertain(fitted)
     @test ComposedDistributions.event(fitted, :north) isa Distributions.Gamma
     @test ComposedDistributions.event(fitted, :east) isa Distributions.Gamma

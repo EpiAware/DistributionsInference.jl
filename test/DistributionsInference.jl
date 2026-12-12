@@ -13,9 +13,12 @@ end
     # load-bearing on the `public` side: `ComposedDistributions` exports
     # `default_prior` and `LogDensityProblems` exports `logdensity`, so
     # exporting either here makes it ambiguous in a session holding both.
-    exported = sort(filter(
-        s -> Base.isexported(DistributionsInference, s),
-        names(DistributionsInference)))
+    exported = sort(
+        filter(
+            s -> Base.isexported(DistributionsInference, s),
+            names(DistributionsInference)
+        )
+    )
     public_only = sort(setdiff(names(DistributionsInference), exported))
 
     @test exported == [
@@ -24,6 +27,7 @@ end
         :distribution_to_logdensity,
         :distribution_to_objective,
         :distribution_to_turing,
+        :distribution_to_wren,
         :inference_to_dist,
         :inference_to_distribution,
         :inference_to_distributions,
@@ -34,7 +38,8 @@ end
         :objective_to_distribution,
         :optimise_distribution,
         :parameter_rows,
-        :with_priors]
+        :with_priors,
+    ]
     @test public_only == [
         :FitLogDensity,
         :default_prior,
@@ -50,7 +55,8 @@ end
         :reconstruct,
         :template,
         :to_constrained,
-        :to_unconstrained]
+        :to_unconstrained,
+    ]
 end
 
 @testitem "an extension-backed stub names the package to load" begin
@@ -86,7 +92,10 @@ end
         (() -> DistributionsInference.minimise(sum, [0.0], nothing),
             "Optim", "DistributionsInferenceOptimExt"),
         (() -> DistributionsInference.distribution_to_turing(rows, [1.5]),
-            "DynamicPPL", "DistributionsInferenceDynamicPPLExt")]
+            "DynamicPPL", "DistributionsInferenceDynamicPPLExt"),
+        (() -> DistributionsInference.distribution_to_wren(rows, [1.5]),
+            "Wren", "DistributionsInferenceWrenExt"),
+    ]
     for (call, pkg, ext) in cases
         thrown = try
             call()

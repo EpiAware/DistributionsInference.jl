@@ -56,7 +56,7 @@ loaded as well.
   gradient-based fit wants the latter set.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions, Bijectors, Optim
 
 struct FitLeaf{T <: Real}
@@ -79,7 +79,11 @@ end
 
 data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
 fitted = optimise_distribution(FitLeaf(2.0, 1.0), data, LBFGS())
-fitted.shape
+fitted.shape > 0
+
+# output
+
+true
 ```
 
 # See also
@@ -89,14 +93,17 @@ fitted.shape
 - [`distribution_to_logdensity`](@ref): the sampling route to the same
   posterior.
 "
-function optimise_distribution(obj, data, optimiser; loglik = _default_loglik,
-        init = nothing, kwargs...)
+function optimise_distribution(
+        obj, data, optimiser; loglik = _default_loglik,
+        init = nothing, kwargs...
+    )
     prob = distribution_to_logdensity(obj, data; loglik = loglik)
     return optimise_distribution(prob, optimiser; init = init, kwargs...)
 end
 
 function optimise_distribution(
-        prob::FitLogDensity, optimiser; init = nothing, kwargs...)
+        prob::FitLogDensity, optimiser; init = nothing, kwargs...
+    )
     # Nothing is estimated, so the template already is the fit and no
     # transform (and no `Bijectors`) is needed to say so.
     flat_dimension(prob.obj) == 0 && return reconstruct(prob.obj, Float64[])
@@ -129,16 +136,19 @@ function _reject_nonfinite_start(prob, z0, defaulted)
     rows = estimated_rows(prob.obj)
     bad = findall(!isfinite, z0)
     named = length(rows) == length(z0) ?
-            join(("$(rows[i].name) = $(rows[i].value)" for i in bad), ", ") :
-            "flat coordinates $(bad)"
+        join(("$(rows[i].name) = $(rows[i].value)" for i in bad), ", ") :
+        "flat coordinates $(bad)"
     source = defaulted ?
-             "the template's own values map to a non-finite point at" :
-             "the `init` given maps to a non-finite point at"
-    throw(ArgumentError(
-        "`optimise_distribution` cannot start the optimiser: $source " *
-        "$named. A constrained value on the boundary of its prior's " *
-        "support has no unconstrained image; move it inside the support, " *
-        "or pass a finite constrained `init`."))
+        "the template's own values map to a non-finite point at" :
+        "the `init` given maps to a non-finite point at"
+    throw(
+        ArgumentError(
+            "`optimise_distribution` cannot start the optimiser: $source " *
+                "$named. A constrained value on the boundary of its prior's " *
+                "support has no unconstrained image; move it inside the support, " *
+                "or pass a finite constrained `init`."
+        )
+    )
 end
 
 @doc "
@@ -176,10 +186,15 @@ optimise_distribution(leaf, data, LBFGS(); autodiff = AutoForwardDiff())
 - `optimiser`: the optimiser, whose type selects the method.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Optim
 
-DistributionsInference.minimise(z -> sum(abs2, z .- 2.0), [0.0, 0.0], LBFGS())
+z_hat = DistributionsInference.minimise(z -> sum(abs2, z .- 2.0), [0.0, 0.0], LBFGS())
+isapprox(z_hat, [2.0, 2.0]; atol = 1e-6)
+
+# output
+
+true
 ```
 
 # See also
@@ -188,24 +203,31 @@ DistributionsInference.minimise(z -> sum(abs2, z .- 2.0), [0.0, 0.0], LBFGS())
 "
 function minimise(objective, init, optimiser; kwargs...)
     plugs_in = "Another optimisation package plugs in by adding a " *
-               "`minimise` method for its own optimiser type."
+        "`minimise` method for its own optimiser type."
     # With the extension already loaded, the fault is the argument rather
     # than a missing package, so telling the caller to install `Optim` would
     # send them after something they have.
-    _optim_loaded() && throw(ArgumentError(
-        "`minimise` has no method for an optimiser of type " *
-        "$(typeof(optimiser)): it is not a supported optimiser. `Optim` is " *
-        "loaded, so every `Optim.AbstractOptimizer` (e.g. `LBFGS()`) " *
-        "already has one. $plugs_in"))
-    throw(ArgumentError(
-        "`minimise` has no method for an optimiser of type " *
-        "$(typeof(optimiser)): the `Optim.jl` methods live in the " *
-        "`DistributionsInferenceOptimExt` package extension, which loads " *
-        "only once `Optim` is in the session (run `using Optim`, and " *
-        "`Pkg.add(\"Optim\")` if it is not installed yet). $plugs_in"))
+    _optim_loaded() && throw(
+        ArgumentError(
+            "`minimise` has no method for an optimiser of type " *
+                "$(typeof(optimiser)): it is not a supported optimiser. `Optim` is " *
+                "loaded, so every `Optim.AbstractOptimizer` (e.g. `LBFGS()`) " *
+                "already has one. $plugs_in"
+        )
+    )
+    throw(
+        ArgumentError(
+            "`minimise` has no method for an optimiser of type " *
+                "$(typeof(optimiser)): the `Optim.jl` methods live in the " *
+                "`DistributionsInferenceOptimExt` package extension, which loads " *
+                "only once `Optim` is in the session (run `using Optim`, and " *
+                "`Pkg.add(\"Optim\")` if it is not installed yet). $plugs_in"
+        )
+    )
 end
 
 function _optim_loaded()
-    Base.get_extension(
-        DistributionsInference, :DistributionsInferenceOptimExt) !== nothing
+    return Base.get_extension(
+        DistributionsInference, :DistributionsInferenceOptimExt
+    ) !== nothing
 end

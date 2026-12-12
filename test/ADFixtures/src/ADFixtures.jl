@@ -35,13 +35,13 @@
 module ADFixtures
 
 using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoMooncake,
-               AutoMooncakeForward, AutoEnzyme
+    AutoMooncakeForward, AutoEnzyme
 using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme
 using DistributionsInference
 using Distributions: Distributions, Beta, Gamma, LogNormal, Normal, logpdf,
-                     truncated
+    truncated
 # Loading `Bijectors`, `ComposedDistributions` and `DynamicPPL` here is what
 # puts `DistributionsInferenceBijectorsExt`,
 # `DistributionsInferenceComposedDistributionsExt` and
@@ -54,7 +54,7 @@ using DynamicPPL: DynamicPPL
 using LogDensityProblems: LogDensityProblems
 
 export scenarios, backends, broken_scenario_names,
-       backend_broken_scenarios, backend_skip_scenarios
+    backend_broken_scenarios, backend_skip_scenarios
 
 # --- Fit-protocol fixtures -------------------------------------------------
 #
@@ -73,10 +73,15 @@ Distributions.logpdf(d::GammaFit, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
 
 function DistributionsInference.parameter_rows(d::GammaFit)
     return [
-        (name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
-        (name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf))]
+        (
+            name = :shape, value = d.shape,
+            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
+        ),
+        (
+            name = :scale, value = d.scale, prior = nothing,
+            support = (0.0, Inf),
+        ),
+    ]
 end
 
 function DistributionsInference.reconstruct(d::GammaFit, x::AbstractVector)
@@ -99,14 +104,20 @@ end
 
 function DistributionsInference.parameter_rows(d::GammaShapeScaleFit)
     return [
-        (name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.3), support = (0.0, Inf)),
-        (name = :scale, value = d.scale,
-            prior = LogNormal(log(1.5), 0.3), support = (0.0, Inf))]
+        (
+            name = :shape, value = d.shape,
+            prior = LogNormal(log(2.0), 0.3), support = (0.0, Inf),
+        ),
+        (
+            name = :scale, value = d.scale,
+            prior = LogNormal(log(1.5), 0.3), support = (0.0, Inf),
+        ),
+    ]
 end
 
 function DistributionsInference.reconstruct(
-        d::GammaShapeScaleFit, x::AbstractVector)
+        d::GammaShapeScaleFit, x::AbstractVector
+    )
     return GammaShapeScaleFit(x[1], x[2])
 end
 
@@ -125,11 +136,16 @@ Distributions.logpdf(d::NormalFit, y::Real) = logpdf(Normal(d.mu, d.sigma), y)
 
 function DistributionsInference.parameter_rows(d::NormalFit)
     return [
-        (name = :mu, value = d.mu, prior = Normal(0.0, 2.0),
-            support = (-Inf, Inf)),
-        (name = :sigma, value = d.sigma,
+        (
+            name = :mu, value = d.mu, prior = Normal(0.0, 2.0),
+            support = (-Inf, Inf),
+        ),
+        (
+            name = :sigma, value = d.sigma,
             prior = truncated(Normal(1.0, 1.0); lower = 0.0),
-            support = (0.0, Inf))]
+            support = (0.0, Inf),
+        ),
+    ]
 end
 
 function DistributionsInference.reconstruct(d::NormalFit, x::AbstractVector)
@@ -152,14 +168,20 @@ end
 
 function DistributionsInference.parameter_rows(d::UnitIntervalFit)
     return [
-        (name = :p, value = d.p, prior = Beta(2.0, 2.0),
-            support = (0.0, 1.0)),
-        (name = :kappa, value = d.kappa,
-            prior = LogNormal(log(5.0), 0.3), support = (0.0, Inf))]
+        (
+            name = :p, value = d.p, prior = Beta(2.0, 2.0),
+            support = (0.0, 1.0),
+        ),
+        (
+            name = :kappa, value = d.kappa,
+            prior = LogNormal(log(5.0), 0.3), support = (0.0, Inf),
+        ),
+    ]
 end
 
 function DistributionsInference.reconstruct(
-        d::UnitIntervalFit, x::AbstractVector)
+        d::UnitIntervalFit, x::AbstractVector
+    )
     return UnitIntervalFit(x[1], x[2])
 end
 
@@ -174,7 +196,8 @@ end
 # suite — `test/bijectors_ext.jl`, `test/engine.jl`, `test/turing_ext.jl`.
 function _reference(f, θ, contexts)
     return DifferentiationInterface.gradient(
-        f, AutoForwardDiff(), θ, contexts...)
+        f, AutoForwardDiff(), θ, contexts...
+    )
 end
 
 # One `DIT.Scenario`, with the ForwardDiff reference attached only when the
@@ -184,10 +207,14 @@ function _scenario(f, θ, contexts, name::String; with_reference::Bool)
     prep_args = (; x = θ, contexts = contexts)
     res1 = with_reference ? _reference(f, θ, contexts) : nothing
     return res1 === nothing ?
-           DIT.Scenario{:gradient, :out}(f, θ, contexts...;
-        prep_args = prep_args, name = name) :
-           DIT.Scenario{:gradient, :out}(f, θ, contexts...;
-        res1 = res1, prep_args = prep_args, name = name)
+        DIT.Scenario{:gradient, :out}(
+            f, θ, contexts...;
+            prep_args = prep_args, name = name
+        ) :
+        DIT.Scenario{:gradient, :out}(
+            f, θ, contexts...;
+            res1 = res1, prep_args = prep_args, name = name
+        )
 end
 
 # The engine's own hot path: the gradient of `logdensity(prob, x)`, flowing
@@ -234,12 +261,17 @@ const _COMPOSED_DATA = [[0.5, 2.0], [1.0, 3.0], [0.8, 1.7]]
 # covers, but which the extension's own `parameter_rows`/`reconstruct`
 # translation had not reached until now (DI#78).
 function _composed_tree()
-    return compose((
-        onset_admit = uncertain(
-            Gamma(2.0, 1.0); shape = LogNormal(log(2.0), 0.2)),
-        admit_death = uncertain(
-            Gamma(3.0, 1.5);
-            shape = truncated(Normal(3.0, 0.5); lower = 0.0))))
+    return compose(
+        (
+            onset_admit = uncertain(
+                Gamma(2.0, 1.0); shape = LogNormal(log(2.0), 0.2)
+            ),
+            admit_death = uncertain(
+                Gamma(3.0, 1.5);
+                shape = truncated(Normal(3.0, 0.5); lower = 0.0)
+            ),
+        )
+    )
 end
 
 """
@@ -252,14 +284,19 @@ scenario here sits in the single `:marginal` group.
 """
 function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     out = DIT.Scenario{:gradient, :out}[]
-    scen(f, θ, contexts, name) = push!(out,
-        _scenario(f, θ, contexts, name; with_reference = with_reference))
+    scen(f, θ, contexts, name) = push!(
+        out,
+        _scenario(f, θ, contexts, name; with_reference = with_reference)
+    )
 
     # --- The engine, one estimated parameter ------------------------------
     one_param = DistributionsInference.distribution_to_logdensity(
-        GammaFit(2.0, 1.0), _GAMMA_DATA)
-    scen(_engine_target, [2.0], (Constant(one_param),),
-        "fit-protocol engine logdensity")
+        GammaFit(2.0, 1.0), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.0], (Constant(one_param),),
+        "fit-protocol engine logdensity"
+    )
 
     # The `xlogy` edge case (DI#7, CD#99): `shape == 1.0` routes a nonzero
     # cotangent into `LogExpFunctions.xlogy`'s `iszero(x)` branch inside
@@ -270,58 +307,84 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # `ComposedDistributions` (DI#73). This scenario is the regression test
     # that the rules still reach here; if they ever stop, quarantine it via
     # `broken_scenario_names`/`backend_broken_scenarios` below.
-    scen(_engine_target, [1.0], (Constant(one_param),),
-        "fit-protocol engine logdensity (shape at 1.0, xlogy edge case)")
+    scen(
+        _engine_target, [1.0], (Constant(one_param),),
+        "fit-protocol engine logdensity (shape at 1.0, xlogy edge case)"
+    )
 
     # --- The engine, several estimated parameters -------------------------
     two_gamma = DistributionsInference.distribution_to_logdensity(
-        GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA)
-    scen(_engine_target, [2.2, 1.3], (Constant(two_gamma),),
-        "engine logdensity (Gamma shape and scale estimated)")
+        GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(two_gamma),),
+        "engine logdensity (Gamma shape and scale estimated)"
+    )
 
     normal_prob = DistributionsInference.distribution_to_logdensity(
-        NormalFit(0.0, 1.0), _NORMAL_DATA)
-    scen(_engine_target, [0.35, 1.2], (Constant(normal_prob),),
-        "engine logdensity (Normal location and scale estimated)")
+        NormalFit(0.0, 1.0), _NORMAL_DATA
+    )
+    scen(
+        _engine_target, [0.35, 1.2], (Constant(normal_prob),),
+        "engine logdensity (Normal location and scale estimated)"
+    )
 
     unit_prob = DistributionsInference.distribution_to_logdensity(
-        UnitIntervalFit(0.4, 5.0), _UNIT_DATA)
-    scen(_engine_target, [0.45, 6.0], (Constant(unit_prob),),
-        "engine logdensity (unit-interval mean and concentration estimated)")
+        UnitIntervalFit(0.4, 5.0), _UNIT_DATA
+    )
+    scen(
+        _engine_target, [0.45, 6.0], (Constant(unit_prob),),
+        "engine logdensity (unit-interval mean and concentration estimated)"
+    )
 
     # --- The `Bijectors` extension's unconstrained transform --------------
     # The same `xlogy` edge case as above, reached through `to_constrained`
     # instead of directly: `z = 0.0` maps to `shape = exp(0) = 1.0`, so a
     # Mooncake-class `xlogy` regression inside the bijectors path is caught
     # here rather than only on the engine's own hot path (DI#33).
-    scen(_unconstrained_target, [0.0], (Constant(one_param),),
-        "unconstrained logdensity (shape at 1.0, xlogy edge case)")
+    scen(
+        _unconstrained_target, [0.0], (Constant(one_param),),
+        "unconstrained logdensity (shape at 1.0, xlogy edge case)"
+    )
 
     # An identity link (the unconstrained `Normal` prior on `mu`) beside a
     # log link (the positive-truncated prior on `sigma`).
-    scen(_unconstrained_target, [0.35, 0.2], (Constant(normal_prob),),
-        "unconstrained logdensity (identity and log links)")
+    scen(
+        _unconstrained_target, [0.35, 0.2], (Constant(normal_prob),),
+        "unconstrained logdensity (identity and log links)"
+    )
 
     # A logit link (the `Beta` prior on the unit-interval `p`) beside a log
     # link (the `LogNormal` prior on `kappa`).
-    scen(_unconstrained_target, [-0.2, 0.15], (Constant(unit_prob),),
-        "unconstrained logdensity (logit and log links)")
+    scen(
+        _unconstrained_target, [-0.2, 0.15], (Constant(unit_prob),),
+        "unconstrained logdensity (logit and log links)"
+    )
 
     # --- The `ComposedDistributions` extension ----------------------------
     composed_prob = DistributionsInference.distribution_to_logdensity(
-        _composed_tree(), _COMPOSED_DATA)
-    scen(_engine_target, [2.2, 3.1], (Constant(composed_prob),),
-        "engine logdensity (ComposedDistributions tree)")
+        _composed_tree(), _COMPOSED_DATA
+    )
+    scen(
+        _engine_target, [2.2, 3.1], (Constant(composed_prob),),
+        "engine logdensity (ComposedDistributions tree)"
+    )
 
-    scen(_unconstrained_target, [0.7, 1.1], (Constant(composed_prob),),
-        "unconstrained logdensity (ComposedDistributions tree)")
+    scen(
+        _unconstrained_target, [0.7, 1.1], (Constant(composed_prob),),
+        "unconstrained logdensity (ComposedDistributions tree)"
+    )
 
     # --- The `DynamicPPL` extension's turing model ------------------------
     turing_ldf = DynamicPPL.LogDensityFunction(
         DistributionsInference.distribution_to_turing(
-        GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA))
-    scen(_turing_target, [2.2, 1.3], (Constant(turing_ldf),),
-        "distribution_to_turing model logdensity (Gamma shape and scale estimated)")
+            GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA
+        )
+    )
+    scen(
+        _turing_target, [2.2, 1.3], (Constant(turing_ldf),),
+        "distribution_to_turing model logdensity (Gamma shape and scale estimated)"
+    )
 
     return out
 end
@@ -336,12 +399,16 @@ function backends()
     return [
         (name = "ForwardDiff", backend = AutoForwardDiff()),
         (name = "ReverseDiff (tape)", backend = AutoReverseDiff(compile = false)),
-        (name = "Enzyme forward",
-            backend = AutoEnzyme(mode = Enzyme.set_runtime_activity(Enzyme.Forward))),
-        (name = "Enzyme reverse",
-            backend = AutoEnzyme(mode = Enzyme.set_runtime_activity(Enzyme.Reverse))),
+        (
+            name = "Enzyme forward",
+            backend = AutoEnzyme(mode = Enzyme.set_runtime_activity(Enzyme.Forward)),
+        ),
+        (
+            name = "Enzyme reverse",
+            backend = AutoEnzyme(mode = Enzyme.set_runtime_activity(Enzyme.Reverse)),
+        ),
         (name = "Mooncake reverse", backend = AutoMooncake(config = nothing)),
-        (name = "Mooncake forward", backend = AutoMooncakeForward())
+        (name = "Mooncake forward", backend = AutoMooncakeForward()),
     ]
 end
 

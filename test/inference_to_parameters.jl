@@ -4,72 +4,87 @@
 # `MvNormal`, on the unconstrained scale, for Markov melding). Additive:
 # every other posterior-output verb is unaffected.
 
-@testitem "inference_to_parameters: names and lengths match estimated_rows and the selected draw count" setup=[
-    TuringFixture] begin
+@testitem "inference_to_parameters: names and lengths match estimated_rows and the selected draw count" setup = [
+    TuringFixture,
+] begin
     using FlexiChains: FlexiChains
 
     leaf = TwoParamLeaf(2.0, 1.0)
     n = 5
     shape_draws = [2.0, 2.1, 1.9, 2.2, 2.05]
     scale_draws = [1.0, 1.1, 0.9, 1.2, 1.05]
-    chain = FlexiChains.FlexiChain{Symbol}(n,
+    chain = FlexiChains.FlexiChain{Symbol}(
+        n,
         1,
         Dict(
             FlexiChains.Parameter(Symbol("leaf.shape")) => reshape(
-                shape_draws, n, 1),
+                shape_draws, n, 1
+            ),
             FlexiChains.Parameter(Symbol("leaf.scale")) => reshape(
-                scale_draws, n, 1)))
+                scale_draws, n, 1
+            )
+        )
+    )
 
     nt = DistributionsInference.inference_to_parameters(leaf, chain)
     @test keys(nt) == (Symbol("leaf.shape"), Symbol("leaf.scale"))
     @test length(nt[Symbol("leaf.shape")]) == length(nt[Symbol("leaf.scale")]) ==
-          n
+        n
 
     sub = DistributionsInference.inference_to_parameters(
-        leaf, chain; draws = 2:4)
+        leaf, chain; draws = 2:4
+    )
     @test length(sub[Symbol("leaf.shape")]) ==
-          length(sub[Symbol("leaf.scale")]) == 3
+        length(sub[Symbol("leaf.scale")]) == 3
 end
 
-@testitem "inference_to_parameters: exact values, not just shapes" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_parameters: exact values, not just shapes" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
 
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values_ = [1.1, 2.2, 3.3, 4.4]
     chain = FlexiChains.FlexiChain{Symbol}(
-        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values_, 4, 1)))
+        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values_, 4, 1))
+    )
 
     nt = DistributionsInference.inference_to_parameters(leaf, chain)
     @test keys(nt) == (:shape,)
     @test nt.shape == values_
 
     sub = DistributionsInference.inference_to_parameters(
-        leaf, chain; draws = [1, 3])
+        leaf, chain; draws = [1, 3]
+    )
     @test sub.shape == values_[[1, 3]]
 end
 
-@testitem "inference_to_parameters: every draws form agrees with inference_to_distributions' selection" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_parameters: every draws form agrees with inference_to_distributions' selection" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
     using Random
 
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values_ = [10.0, 20.0, 30.0, 40.0, 50.0]
     chain = FlexiChains.FlexiChain{Symbol}(
-        5, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values_, 5, 1)))
+        5, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values_, 5, 1))
+    )
 
     for draws in (nothing, 2:4, [1, 3, 5], 3)
         nt = DistributionsInference.inference_to_parameters(
-            leaf, chain; draws = draws, rng = Random.Xoshiro(11))
+            leaf, chain; draws = draws, rng = Random.Xoshiro(11)
+        )
         dists = DistributionsInference.inference_to_distributions(
-            leaf, chain; draws = draws, rng = Random.Xoshiro(11))
+            leaf, chain; draws = draws, rng = Random.Xoshiro(11)
+        )
         @test collect(nt.shape) == [d.α for d in dists]
     end
 end
 
-@testitem "inference_to_parameters: a multi-chain run pools chain-major, agreeing with the other verbs" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_parameters: a multi-chain run pools chain-major, agreeing with the other verbs" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
 
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
@@ -77,33 +92,40 @@ end
     chain2 = [10.0, 20.0, 30.0]
     mat = reshape(vcat(chain1, chain2), 3, 2)
     chain = FlexiChains.FlexiChain{Symbol}(
-        3, 2, Dict(FlexiChains.Parameter(:shape) => mat))
+        3, 2, Dict(FlexiChains.Parameter(:shape) => mat)
+    )
 
     # `draws = 1:3` on a 2-chain run is chain 1's own draws — the same
     # chain-major pooling trap `inference_to_distributions` documents.
     @test DistributionsInference.inference_to_parameters(
-        leaf, chain; draws = 1:3).shape == chain1
+        leaf, chain; draws = 1:3
+    ).shape == chain1
     @test DistributionsInference.inference_to_parameters(
-        leaf, chain; draws = 4:6).shape == chain2
+        leaf, chain; draws = 4:6
+    ).shape == chain2
     @test DistributionsInference.inference_to_parameters(leaf, chain).shape ==
-          vcat(chain1, chain2)
+        vcat(chain1, chain2)
 end
 
-@testitem "inference_to_parameters: an object estimating nothing returns NamedTuple()" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_parameters: an object estimating nothing returns NamedTuple()" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
 
     fixed_leaf = GammaLeaf(2.0, 1.0)  # no prior: nothing estimated
     @test DistributionsInference.flat_dimension(fixed_leaf) == 0
 
     chain = FlexiChains.FlexiChain{Symbol}(
-        5, 1, Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}())
+        5, 1, Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
+    )
     @test DistributionsInference.inference_to_parameters(
-        fixed_leaf, chain) == NamedTuple()
+        fixed_leaf, chain
+    ) == NamedTuple()
 end
 
-@testitem "inference_to_parameters: raw draws with no chain, and nchains" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_parameters: raw draws with no chain, and nchains" setup = [
+    GammaLeafFixture,
+] begin
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     raw = reshape([1.0, 2.0, 3.0, 10.0, 20.0, 30.0], 1, 6)
 
@@ -111,7 +133,8 @@ end
     @test nt.shape == [1.0, 2.0, 3.0, 10.0, 20.0, 30.0]
 
     chain2_only = DistributionsInference.inference_to_parameters(
-        leaf, raw; nchains = 2, draws = 4:6)
+        leaf, raw; nchains = 2, draws = 4:6
+    )
     @test chain2_only.shape == [10.0, 20.0, 30.0]
 end
 
@@ -123,13 +146,22 @@ end
     # `protocol.jl`), so two rows sharing a `name` is a direct way to trigger
     # the protocol-invariant violation this guards.
     rows = [
-        (name = :shape, value = 1.0, prior = LogNormal(0.0, 0.2),
-            support = (0.0, Inf)),
-        (name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-            support = (0.0, Inf))]
+        (
+            name = :shape, value = 1.0, prior = LogNormal(0.0, 0.2),
+            support = (0.0, Inf),
+        ),
+        (
+            name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
+            support = (0.0, Inf),
+        ),
+    ]
     chain = FlexiChains.FlexiChain{Symbol}(
-        3, 1, Dict(FlexiChains.Parameter(:shape) => reshape(
-            [1.0, 2.0, 3.0], 3, 1)))
+        3, 1, Dict(
+            FlexiChains.Parameter(:shape) => reshape(
+                [1.0, 2.0, 3.0], 3, 1
+            )
+        )
+    )
 
     err = try
         DistributionsInference.inference_to_parameters(rows, chain)
@@ -142,8 +174,9 @@ end
     @test occursin("shape", err.msg)
 end
 
-@testitem "inference_to_parameters: the NamedTuple satisfies the Tables.jl column-table contract structurally" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_parameters: the NamedTuple satisfies the Tables.jl column-table contract structurally" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
 
     # Neither Tables.jl nor DataFrames is a test dependency of this package
@@ -155,7 +188,8 @@ end
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values_ = [1.0, 2.0, 3.0, 4.0]
     chain = FlexiChains.FlexiChain{Symbol}(
-        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values_, 4, 1)))
+        4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values_, 4, 1))
+    )
 
     nt = DistributionsInference.inference_to_parameters(leaf, chain)
     @test nt isa NamedTuple
@@ -164,8 +198,9 @@ end
     @test isempty(lens) || all(==(first(lens)), lens)
 end
 
-@testitem "inference_to_parameter_distribution: fits on the unconstrained scale, not the constrained one" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_parameter_distribution: fits on the unconstrained scale, not the constrained one" setup = [
+    GammaLeafFixture,
+] begin
     using Bijectors
     using FlexiChains: FlexiChains
     using Statistics: mean
@@ -176,18 +211,21 @@ end
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values_ = [1.0, 2.0, 3.0, 4.0, 5.0, 20.0]
     chain = FlexiChains.FlexiChain{Symbol}(
-        6, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values_, 6, 1)))
+        6, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values_, 6, 1))
+    )
 
     mvn = DistributionsInference.inference_to_parameter_distribution(
-        leaf, chain)
+        leaf, chain
+    )
     @test mvn isa Distributions.MvNormal
 
     @test mean(mvn)[1] ≈ mean(log.(values_))
     @test !(mean(mvn)[1] ≈ mean(values_))
 end
 
-@testitem "inference_to_parameter_distribution: captures correlation between parameters" setup=[
-    TuringFixture] begin
+@testitem "inference_to_parameter_distribution: captures correlation between parameters" setup = [
+    TuringFixture,
+] begin
     using Bijectors
     using FlexiChains: FlexiChains
     using Statistics: cov
@@ -205,16 +243,22 @@ end
     shape_draws = exp.(log_shape)
     scale_draws = exp.(log_scale)
     n = length(log_shape)
-    chain = FlexiChains.FlexiChain{Symbol}(n,
+    chain = FlexiChains.FlexiChain{Symbol}(
+        n,
         1,
         Dict(
             FlexiChains.Parameter(Symbol("leaf.shape")) => reshape(
-                shape_draws, n, 1),
+                shape_draws, n, 1
+            ),
             FlexiChains.Parameter(Symbol("leaf.scale")) => reshape(
-                scale_draws, n, 1)))
+                scale_draws, n, 1
+            )
+        )
+    )
 
     mvn = DistributionsInference.inference_to_parameter_distribution(
-        leaf, chain)
+        leaf, chain
+    )
     Sigma = cov(mvn)
     expected = cov(hcat(log_shape, log_scale))
     @test Sigma ≈ expected
@@ -223,8 +267,9 @@ end
     @test abs(Sigma[1, 2]) > 1.0
 end
 
-@testitem "inference_to_parameter_distribution: collinear parameters are refused" setup=[
-    TuringFixture] begin
+@testitem "inference_to_parameter_distribution: collinear parameters are refused" setup = [
+    TuringFixture,
+] begin
     using Bijectors
     using FlexiChains: FlexiChains
 
@@ -237,17 +282,23 @@ end
     log_shape = [-1.0, -0.5, 0.0, 0.5, 1.0, 1.5]
     log_scale = 2.0 .* log_shape
     n = length(log_shape)
-    chain = FlexiChains.FlexiChain{Symbol}(n,
+    chain = FlexiChains.FlexiChain{Symbol}(
+        n,
         1,
         Dict(
             FlexiChains.Parameter(Symbol("leaf.shape")) => reshape(
-                exp.(log_shape), n, 1),
+                exp.(log_shape), n, 1
+            ),
             FlexiChains.Parameter(Symbol("leaf.scale")) => reshape(
-                exp.(log_scale), n, 1)))
+                exp.(log_scale), n, 1
+            )
+        )
+    )
 
     err = try
         DistributionsInference.inference_to_parameter_distribution(
-            leaf, chain)
+            leaf, chain
+        )
         nothing
     catch e
         e
@@ -257,8 +308,9 @@ end
     @test occursin("collinear", err.msg)
 end
 
-@testitem "inference_to_parameter_distribution: a multi-chain run pools chain-major" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_parameter_distribution: a multi-chain run pools chain-major" setup = [
+    GammaLeafFixture,
+] begin
     using Bijectors
     using FlexiChains: FlexiChains
     using Statistics: mean
@@ -268,41 +320,51 @@ end
     chain2 = [10.0, 20.0, 30.0, 40.0]
     mat = reshape(vcat(chain1, chain2), 4, 2)
     chain = FlexiChains.FlexiChain{Symbol}(
-        4, 2, Dict(FlexiChains.Parameter(:shape) => mat))
+        4, 2, Dict(FlexiChains.Parameter(:shape) => mat)
+    )
 
     mvn_all = DistributionsInference.inference_to_parameter_distribution(
-        leaf, chain)
+        leaf, chain
+    )
     @test mean(mvn_all)[1] ≈ mean(log.(vcat(chain1, chain2)))
 
     # The explicit pooled range is chain 1 only — the same chain-major
     # pooling trap every other verb in this family documents.
     mvn_chain1_only = DistributionsInference.inference_to_parameter_distribution(
-        leaf, chain; draws = 1:4)
+        leaf, chain; draws = 1:4
+    )
     @test mean(mvn_chain1_only)[1] ≈ mean(log.(chain1))
 end
 
-@testitem "inference_to_parameter_distribution: refuses a draw count at or below the parameter dimension" setup=[
-    TuringFixture] begin
+@testitem "inference_to_parameter_distribution: refuses a draw count at or below the parameter dimension" setup = [
+    TuringFixture,
+] begin
     using Bijectors
     using FlexiChains: FlexiChains
 
     leaf = TwoParamLeaf(2.0, 1.0)  # 2 estimated parameters
     shape_draws = [2.0, 2.1]
     scale_draws = [1.0, 1.1]
-    chain = FlexiChains.FlexiChain{Symbol}(2,
+    chain = FlexiChains.FlexiChain{Symbol}(
+        2,
         1,
         Dict(
             FlexiChains.Parameter(Symbol("leaf.shape")) => reshape(
-                shape_draws, 2, 1),
+                shape_draws, 2, 1
+            ),
             FlexiChains.Parameter(Symbol("leaf.scale")) => reshape(
-                scale_draws, 2, 1)))
+                scale_draws, 2, 1
+            )
+        )
+    )
 
     # n == dim: still singular (a 2-draw sample covariance in 2 dimensions
     # has no residual degrees of freedom), so this must be refused too, not
     # just n < dim.
     err = try
         DistributionsInference.inference_to_parameter_distribution(
-            leaf, chain)
+            leaf, chain
+        )
         nothing
     catch e
         e
@@ -312,8 +374,9 @@ end
     @test occursin("2 parameter", err.msg)
 end
 
-@testitem "inference_to_parameter_distribution: an empty draws selection is refused" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_parameter_distribution: an empty draws selection is refused" setup = [
+    GammaLeafFixture,
+] begin
     using Bijectors
     using FlexiChains: FlexiChains
 
@@ -321,11 +384,15 @@ end
     chain = FlexiChains.FlexiChain{Symbol}(
         4, 1, Dict(
             FlexiChains.Parameter(:shape) => reshape(
-            [1.0, 2.0, 3.0, 4.0], 4, 1)))
+                [1.0, 2.0, 3.0, 4.0], 4, 1
+            )
+        )
+    )
 
     err = try
         DistributionsInference.inference_to_parameter_distribution(
-            leaf, chain; draws = 0)
+            leaf, chain; draws = 0
+        )
         nothing
     catch e
         e
@@ -334,18 +401,21 @@ end
     @test occursin("selected draw", err.msg)
 end
 
-@testitem "inference_to_parameter_distribution: an object estimating nothing is refused" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_parameter_distribution: an object estimating nothing is refused" setup = [
+    GammaLeafFixture,
+] begin
     using Bijectors
     using FlexiChains: FlexiChains
 
     fixed_leaf = GammaLeaf(2.0, 1.0)  # no prior: nothing estimated
     chain = FlexiChains.FlexiChain{Symbol}(
-        5, 1, Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}())
+        5, 1, Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
+    )
 
     err = try
         DistributionsInference.inference_to_parameter_distribution(
-            fixed_leaf, chain)
+            fixed_leaf, chain
+        )
         nothing
     catch e
         e
@@ -354,8 +424,9 @@ end
     @test occursin("estimates nothing", err.msg)
 end
 
-@testitem "inference_to_parameter_distribution: raw draws with no chain, and nchains" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_parameter_distribution: raw draws with no chain, and nchains" setup = [
+    GammaLeafFixture,
+] begin
     using Bijectors
     using Statistics: mean
 
@@ -363,10 +434,11 @@ end
     raw = reshape([1.0, 2.0, 3.0, 10.0, 20.0, 30.0], 1, 6)
 
     mvn = DistributionsInference.inference_to_parameter_distribution(
-        leaf, raw; nchains = 2)
+        leaf, raw; nchains = 2
+    )
     @test mvn isa Distributions.MvNormal
     @test mean(mvn)[1] ≈
-          mean(log.([1.0, 2.0, 3.0, 10.0, 20.0, 30.0]))
+        mean(log.([1.0, 2.0, 3.0, 10.0, 20.0, 30.0]))
 end
 
 # The no-Bijectors-loaded error path is covered alongside every other
@@ -374,8 +446,9 @@ end
 # extension-backed stub names the package to load" item, which already runs
 # a fresh process for exactly this.
 
-@testitem "inference_to_parameters: a chain of the wrong type names the type" setup=[
-    GammaLeafFixture] begin
+@testitem "inference_to_parameters: a chain of the wrong type names the type" setup = [
+    GammaLeafFixture,
+] begin
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
 
     # Not a `FlexiChain`, and not raw draws in either accepted shape, so it

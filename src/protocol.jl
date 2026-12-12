@@ -40,13 +40,17 @@ stand in for a fittable object without a wrapping type.
 - `obj`: the fittable object.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 
 rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
         support = (0.0, Inf)),
     (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
 parameter_rows(rows) === rows
+
+# output
+
+true
 ```
 
 # See also
@@ -54,9 +58,12 @@ parameter_rows(rows) === rows
 - [`reconstruct`](@ref): the companion hook, flat vector -> concrete object.
 "
 function parameter_rows(obj)
-    throw(ArgumentError(
-        "no `parameter_rows` method for $(typeof(obj)); implement the fit " *
-        "protocol's `parameter_rows(obj)` for this type"))
+    throw(
+        ArgumentError(
+            "no `parameter_rows` method for $(typeof(obj)); implement the fit " *
+                "protocol's `parameter_rows(obj)` for this type"
+        )
+    )
 end
 
 parameter_rows(rows::AbstractVector{<:NamedTuple}) = rows
@@ -74,13 +81,17 @@ no estimated rows has [`flat_dimension`](@ref) zero.
 - `obj`: the fittable object.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 
 rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
         support = (0.0, Inf)),
     (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
-DistributionsInference.estimated_rows(rows)
+length(DistributionsInference.estimated_rows(rows))
+
+# output
+
+1
 ```
 
 # See also
@@ -105,13 +116,17 @@ flat vector [`reconstruct`](@ref) consumes and the engine's
 - `obj`: the fittable object.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 
 rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
         support = (0.0, Inf)),
     (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
 DistributionsInference.flat_dimension(rows)
+
+# output
+
+1
 ```
 
 # See also
@@ -152,7 +167,7 @@ generic even though it cannot hold a tracer either.
 - `x`: an estimated flat vector of length [`flat_dimension`](@ref)`(obj)`.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 
 struct DemoLeaf
@@ -171,7 +186,12 @@ function DistributionsInference.reconstruct(d::DemoLeaf, x::AbstractVector)
     return DemoLeaf(x[1], d.scale)
 end
 
-DistributionsInference.reconstruct(DemoLeaf(2.0, 1.0), [3.5])
+rebuilt = DistributionsInference.reconstruct(DemoLeaf(2.0, 1.0), [3.5])
+(rebuilt.shape, rebuilt.scale)
+
+# output
+
+(3.5, 1.0)
 ```
 
 # See also
@@ -180,9 +200,12 @@ DistributionsInference.reconstruct(DemoLeaf(2.0, 1.0), [3.5])
   `reconstruct`.
 "
 function reconstruct(obj, x::AbstractVector)
-    throw(ArgumentError(
-        "no `reconstruct` method for $(typeof(obj)); implement the fit " *
-        "protocol's `reconstruct(obj, x::AbstractVector)` for this type"))
+    throw(
+        ArgumentError(
+            "no `reconstruct` method for $(typeof(obj)); implement the fit " *
+                "protocol's `reconstruct(obj, x::AbstractVector)` for this type"
+        )
+    )
 end
 
 # A bare row vector is its own minimal fittable object, so it needs its own
@@ -190,9 +213,12 @@ end
 # and hold every fixed row unchanged.
 function reconstruct(rows::AbstractVector{<:NamedTuple}, x::AbstractVector)
     n = count(row -> row.prior !== nothing, rows)
-    length(x) == n || throw(DimensionMismatch(
-        "flat vector has length $(length(x)) but $(length(rows)) row(s) " *
-        "carry $n estimated parameter(s)"))
+    length(x) == n || throw(
+        DimensionMismatch(
+            "flat vector has length $(length(x)) but $(length(rows)) row(s) " *
+                "carry $n estimated parameter(s)"
+        )
+    )
     out = Vector{Any}(undef, length(rows))
     j = 0
     for i in eachindex(rows)
@@ -218,11 +244,14 @@ end
 _is_plain_scalar(::Type{T}) where {T} = isconcretetype(T) && fieldcount(T) == 0
 
 @noinline function _throw_concrete_field_error(objtype, name, declared, xi_type)
-    throw(ArgumentError(
-        "reconstruct(::$objtype, x) would assign estimated parameter " *
-        "`$name` into a field concretely typed $declared, which cannot " *
-        "hold a value of type $xi_type; leave the field generically typed " *
-        "(e.g. `$name::S`) so gradient dual numbers can flow through it"))
+    throw(
+        ArgumentError(
+            "reconstruct(::$objtype, x) would assign estimated parameter " *
+                "`$name` into a field concretely typed $declared, which cannot " *
+                "hold a value of type $xi_type; leave the field generically typed " *
+                "(e.g. `$name::S`) so gradient dual numbers can flow through it"
+        )
+    )
 end
 
 @doc "
@@ -287,7 +316,7 @@ vector, so paying it here turns a per-evaluation cost into a one-off.
 - `obj`: the template fittable object.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference
 
 struct ToyLeaf
@@ -295,7 +324,11 @@ struct ToyLeaf
     scale::Float64
 end
 
-DistributionsInference.extra_prior_state(::ToyLeaf) === nothing
+DistributionsInference.extra_prior_state(ToyLeaf(2.0, 1.0)) === nothing
+
+# output
+
+true
 ```
 
 # See also
@@ -327,7 +360,7 @@ with its own method and gives the corresponding row(s) `prior = nothing` (see
 - `state`: [`extra_prior_state`](@ref)`(obj)`, computed once at construction.
 
 # Examples
-```@example
+```jldoctest
 using DistributionsInference, Distributions
 
 struct PooledPair
@@ -353,8 +386,13 @@ function DistributionsInference.extra_logprior(p::PooledPair, r, x, ::Any)
     return logpdf(Normal(r.mu, 1.0), r.a) + logpdf(Normal(r.mu, 1.0), r.b)
 end
 
-DistributionsInference.extra_logprior(
-    PooledPair(0.2, -0.1, 0.0), PooledPair(0.2, -0.1, 0.5), [0.5], nothing)
+round(DistributionsInference.extra_logprior(
+    PooledPair(0.2, -0.1, 0.0), PooledPair(0.2, -0.1, 0.5), [0.5], nothing);
+    digits = 6)
+
+# output
+
+-2.062877
 ```
 
 # See also
