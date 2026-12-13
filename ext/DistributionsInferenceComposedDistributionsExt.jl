@@ -37,8 +37,8 @@ end
 # malformed tree. The parameter rows are the `:param`-role rows of CD's full
 # table (CD's replacement for the removed `params_table`).
 function _validated_param_rows(d::AbstractComposedDistribution)
-    ComposedDistributions._validate_pool_groups(d)
-    ComposedDistributions._validate_tree_names(d)
+    ComposedDistributions.validate_pool_groups(d)
+    ComposedDistributions.validate_tree_names(d)
     t = ComposedDistributions.composed_to_table(d)
     return t, findall(==(:param), t.role)
 end
