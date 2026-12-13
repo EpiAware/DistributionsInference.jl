@@ -33,9 +33,9 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 # Drop when EpiAwareADTools 0.2.5, ConvolvedDistributions 0.5.0,
 # ComposedDistributions 0.2.0 and ModifiedDistributions 0.2.0 are registered.
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "3f655ad56adce15c43d64288c28725676dc8746c"}
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "b14dc088700b0df3a009defdfd06656b84fa03c7"}
-ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "475888fbbe1cf0e4bab01025691dbe7d8b527190"}
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "000b5398f304e8ecb0154357d9371c6a7d40ab9b"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "efd09ae5e82297a88c9230deaa1060b44d191e3d"}
+ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "fbbf9b92ac37e4a806383c7bdb0ba016c9f51181"}
 
 [compat]
 ADTypes = "1"

@@ -82,7 +82,7 @@ function extra_logprior(
 end
 
 # A `NamedTuple`-record batch (e.g. `[rand(d) for _ in 1:n]`) is matched to
-# `d`'s value-name layout by `ComposedDistributions._named_value_vector` on
+# `d`'s value-name layout by `ComposedDistributions.named_value_vector` on
 # every `logpdf(d, ::NamedTuple)` call, heap-allocating a fresh
 # `Missing`-admitting vector per record per evaluation — directly in the
 # gradient loop under the default `loglik`. Since `reconstruct` only ever
@@ -96,7 +96,7 @@ function _prepare_default_loglik_data(
         d::Union{Sequential, Parallel}, data::AbstractVector{<:NamedTuple}
     )
     return [
-        ComposedDistributions._named_value_vector(d, record)
+        ComposedDistributions.named_value_vector(d, record)
             for record in data
     ]
 end
