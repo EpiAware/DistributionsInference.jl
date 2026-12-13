@@ -264,11 +264,11 @@ function _composed_tree()
     return compose(
         (
             onset_admit = uncertain(
-                Gamma(2.0, 1.0); shape = LogNormal(log(2.0), 0.2)
+                Gamma(2.0, 1.0); alpha = LogNormal(log(2.0), 0.2)
             ),
             admit_death = uncertain(
                 Gamma(3.0, 1.5);
-                shape = truncated(Normal(3.0, 0.5); lower = 0.0)
+                alpha = truncated(Normal(3.0, 0.5); lower = 0.0)
             ),
         )
     )
