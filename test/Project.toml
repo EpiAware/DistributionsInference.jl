@@ -33,7 +33,7 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 # ModifiedDistributions 0.2.0 are registered.
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "e63df6807c66517a582602d2bd1946946ec10701"}
 ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "bb4057d3c81873279cda4ce32fcc37d3fce0ff13"}
-ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "18dcbc0083a5edcc718114f8f3d056e239519ecf"}
+ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "0c22aa9d77242116da8690c203b076d72c3701f2"}
 
 [compat]
 ADTypes = "1"
