@@ -15,7 +15,8 @@ end
 # Location parameters live on the whole line, so they get an unconstrained
 # default even under a positive-support row.
 function _is_location_param(p::Symbol)
-    return p === :mu || p === :location || p === :loc || p === :lower || p === :upper
+    return p === :mu || p === :location || p === :loc || p === :lower ||
+        p === :upper || p === :a || p === :b
 end
 
 # Scale/shape/rate-type parameters are positive by construction, so they get

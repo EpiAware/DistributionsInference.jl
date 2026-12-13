@@ -38,9 +38,18 @@ import DistributionsInference: parameter_rows, reconstruct
 # as ASCII parameter names (`Gamma`'s `α, θ` -> `:alpha, :theta`).
 const _GREEK_TO_LATIN = Dict{Char, String}(
     'α' => "alpha", 'β' => "beta", 'γ' => "gamma", 'δ' => "delta",
-    'ε' => "epsilon", 'η' => "eta", 'θ' => "theta", 'κ' => "kappa",
-    'λ' => "lambda", 'μ' => "mu", 'ν' => "nu", 'ξ' => "xi", 'π' => "pi",
-    'ρ' => "rho", 'σ' => "sigma", 'τ' => "tau", 'φ' => "phi", 'ω' => "omega"
+    'ε' => "epsilon", 'ζ' => "zeta", 'η' => "eta", 'θ' => "theta",
+    'ι' => "iota", 'κ' => "kappa", 'λ' => "lambda", 'μ' => "mu",
+    'ν' => "nu", 'ξ' => "xi", 'ο' => "omicron", 'π' => "pi",
+    'ρ' => "rho", 'σ' => "sigma", 'ς' => "sigma", 'τ' => "tau",
+    'υ' => "upsilon", 'φ' => "phi", 'χ' => "chi", 'ψ' => "psi",
+    'ω' => "omega",
+    'Α' => "Alpha", 'Β' => "Beta", 'Γ' => "Gamma", 'Δ' => "Delta",
+    'Ε' => "Epsilon", 'Ζ' => "Zeta", 'Η' => "Eta", 'Θ' => "Theta",
+    'Ι' => "Iota", 'Κ' => "Kappa", 'Λ' => "Lambda", 'Μ' => "Mu",
+    'Ν' => "Nu", 'Ξ' => "Xi", 'Ο' => "Omicron", 'Π' => "Pi",
+    'Ρ' => "Rho", 'Σ' => "Sigma", 'Τ' => "Tau", 'Υ' => "Upsilon",
+    'Φ' => "Phi", 'Χ' => "Chi", 'Ψ' => "Psi", 'Ω' => "Omega"
 )
 
 function _transliterate_fieldname(s::Symbol)
