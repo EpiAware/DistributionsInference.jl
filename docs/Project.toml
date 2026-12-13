@@ -31,9 +31,9 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 [sources]
 # Drop when EpiAwareADTools 0.2.5, ConvolvedDistributions 0.5.0,
 # ComposedDistributions 0.2.0 and ModifiedDistributions 0.2.0 are registered.
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "000b5398f304e8ecb0154357d9371c6a7d40ab9b"}
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "efd09ae5e82297a88c9230deaa1060b44d191e3d"}
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}  # pragma: allowlist secret
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "000b5398f304e8ecb0154357d9371c6a7d40ab9b"}  # pragma: allowlist secret
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "efd09ae5e82297a88c9230deaa1060b44d191e3d"}  # pragma: allowlist secret
 ADFixtures = {path = "../test/ADFixtures"}
 DistributionsInference = {path = ".."}
 
