@@ -5,6 +5,7 @@ Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
 Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
 ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
+ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 DifferentiationInterface = "a0c0ee7d-e4b9-4e03-894e-1c5f64a51d63"
 DifferentiationInterfaceTest = "a82114a7-5aa3-49a8-9643-716bb13727a3"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
@@ -27,13 +28,21 @@ TestItemRunner = "f8b46487-2199-4994-9208-9a1283c18c0a"
 TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
 Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
+[sources]
+# Drop when ConvolvedDistributions 0.5.0, ComposedDistributions 0.2.0 and
+# ModifiedDistributions 0.2.0 are registered.
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "e63df6807c66517a582602d2bd1946946ec10701"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "bb4057d3c81873279cda4ce32fcc37d3fce0ff13"}
+ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "18dcbc0083a5edcc718114f8f3d056e239519ecf"}
+
 [compat]
 ADTypes = "1"
 AdvancedMH = "0.8"
 Aqua = "0.8"
 BenchmarkTools = "1.4"
 Bijectors = "0.13, 0.14, 0.15, 0.16"
-ComposedDistributions = "0.1, 0.2"
+ComposedDistributions = "0.2"
+ConvolvedDistributions = "0.5"
 DifferentiationInterface = "0.6, 0.7"
 DifferentiationInterfaceTest = "0.9, 0.10, 0.11"
 Distributions = "0.25.117"
@@ -45,7 +54,7 @@ FlexiChains = "0.7"
 ForwardDiff = "0.10, 1"
 LinearAlgebra = "1"
 LogDensityProblems = "2"
-ModifiedDistributions = "0.1"
+ModifiedDistributions = "0.2"
 Optim = "2.2"
 Pkg = "1"
 Random = "1"
