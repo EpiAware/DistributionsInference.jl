@@ -31,7 +31,7 @@ module DistributionsInferenceModifiedDistributionsExt
 
 using Distributions: Distributions
 using ModifiedDistributions: ModifiedDistributions, AbstractModifiedDistribution,
-    Transformed, ThinOp, get_dist, get_op, get_factor, thin_layer_key
+    get_dist, thin_factors, thin_layer_key
 import DistributionsInference: parameter_rows, reconstruct
 
 # Greek to Latin spelling for field names, so a family's own field names read
@@ -76,26 +76,18 @@ end
     return length(unique(names)) == n ? :($names) : :($positional)
 end
 
-# Walk down through nested modifier layers via `get_dist`, collecting each
-# layer's own modifier-owned extra parameter row along the way (currently only
-# a `Transformed` carrying a `ThinOp`'s thinning factor, mirroring
-# ModifiedDistributionsComposedDistributionsExt's `extra_leaf_params`), until
-# reaching the innermost non-modifier distribution. Returns `(native,
-# extra_rows)`, `extra_rows` in outer-to-inner encounter order. Repeated thin
-# layers are named by `ModifiedDistributions.thin_layer_key` (`:thin` for one
-# layer, `:thin_1` outermost, `:thin_2`, ... for several), the same keys the
-# composed-tree table uses.
+# Peel the modifier layers via `get_dist` to the innermost non-modifier
+# distribution, and report the modifier-owned extra parameters (currently the
+# thinning factors, `thin_factors`, outermost first). Repeated thin layers are
+# named by `ModifiedDistributions.thin_layer_key` (`:thin` for one layer,
+# `:thin_1` outermost, `:thin_2`, ... for several), the same keys the
+# composed-tree table uses. Returns `(native, extra_rows)`.
 function _peel_and_collect_extras(d)
-    factors = Any[]
-    node = d
-    while node isa AbstractModifiedDistribution
-        if node isa Transformed
-            op = get_op(node)
-            op isa ThinOp && push!(factors, get_factor(op))
-        end
-        node = get_dist(node)
+    native = d
+    while native isa AbstractModifiedDistribution
+        native = get_dist(native)
     end
-    factors = identity.(factors)
+    factors = thin_factors(d)
     n = length(factors)
     extras = [
         (
@@ -103,7 +95,7 @@ function _peel_and_collect_extras(d)
             support = (0.0, 1.0),
         ) for i in 1:n
     ]
-    return node, extras
+    return native, extras
 end
 
 # `parameter_rows`: the peeled native leaf's own parameters (support the whole
