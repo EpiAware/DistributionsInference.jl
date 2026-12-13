@@ -116,7 +116,7 @@ end
 @testitem "NamedTuple-record batch: cached scoring matches uncached, missing preserved (#115)" setup = [
     ComposedFixture,
 ] begin
-    using ComposedDistributions: _named_value_vector
+    using ComposedDistributions: named_value_vector
 
     # A record with a `missing` field: the censored `AbstractVector{>:Missing}`
     # `logpdf` specialisation must still be selected after the batch is
@@ -136,7 +136,7 @@ end
     # conversion exactly.
     @test prob.scored_data isa Vector{Vector{Union{Missing, Float64}}}
     for i in eachindex(data)
-        @test isequal(prob.scored_data[i], _named_value_vector(plain_tree, data[i]))
+        @test isequal(prob.scored_data[i], named_value_vector(plain_tree, data[i]))
     end
 
     # The method actually selected for the cached vector is the censored
