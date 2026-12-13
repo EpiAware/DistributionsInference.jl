@@ -27,8 +27,8 @@ end
     d = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0)
     rows = DistributionsInference.parameter_rows(d)
     @test length(rows) == 2
-    @test rows[1].name == :shape && rows[1].value == 2.0
-    @test rows[2].name == :scale && rows[2].value == 1.0
+    @test rows[1].name == :alpha && rows[1].value == 2.0
+    @test rows[2].name == :theta && rows[2].value == 1.0
     @test all(row -> row.prior === nothing, rows)
     sup = (minimum(Gamma(2.0, 1.0)), maximum(Gamma(2.0, 1.0)))
     @test all(row -> row.support == sup, rows)
@@ -47,7 +47,7 @@ end
     d = thin(Gamma(2.0, 1.0), 0.3)
     rows = DistributionsInference.parameter_rows(d)
     @test length(rows) == 3
-    @test [row.name for row in rows] == [:shape, :scale, :thin]
+    @test [row.name for row in rows] == [:alpha, :theta, :thin]
     @test rows[3].value == 0.3
     @test rows[3].support == (0.0, 1.0)
     # Reported (inventoried), but not automatically ESTIMATED — every row is
@@ -70,7 +70,7 @@ end
     d = thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), 0.4)
     rows = DistributionsInference.parameter_rows(d)
     @test length(rows) == 3
-    @test [row.name for row in rows] == [:shape, :scale, :thin]
+    @test [row.name for row in rows] == [:alpha, :theta, :thin]
     @test [row.value for row in rows] == [2.0, 1.0, 0.4]
 end
 
@@ -91,19 +91,23 @@ end
     standalone_rows = DistributionsInference.parameter_rows(d)
     @test length(standalone_rows) == 4
     @test [row.name for row in standalone_rows] ==
-        [:shape, :scale, :thin, :thin]
+        [:alpha, :theta, :thin, :thin]
     @test [row.value for row in standalone_rows] == [2.0, 1.0, 0.5, 0.3]
 
     tree = compose((leaf = d,))
-    full = composed_to_table(tree)
-    tbl = (; (k => getproperty(full, k)[full.role .== :param] for k in (:edge, :param, :value))...)
-    @test length(tbl.edge) == 3
-    @test collect(tbl.param) == [:alpha, :theta, :thin]
-    @test collect(tbl.value) == [2.0, 1.0, 0.5]
+    tbl = composed_to_table(tree)
+    is_param = tbl.role .== :param
+    @test count(is_param) == 3
+    @test tbl.param[is_param] == [:alpha, :theta, :thin]
+    @test tbl.value[is_param] == [2.0, 1.0, 0.5]
+
+    # The standalone and tree-context native names agree (both read the
+    # leaf's own field names), so only the repeated `:thin` row differs.
+    @test [row.name for row in standalone_rows[1:3]] == tbl.param[is_param]
 
     # The property that should hold and currently does not: a leaf reports
     # the same parameter count standalone as inside a tree.
-    @test_broken length(standalone_rows) == length(tbl.edge)
+    @test_broken length(standalone_rows) == count(is_param)
 end
 
 @testitem "reconstruct: identity at the empty vector, rejects non-empty" setup = [ModifiedFixture] begin
@@ -134,13 +138,13 @@ end
 
     template = affine(Gamma(2.0, 1.0); scale = affine_scale, shift = affine_shift)
     rows = DistributionsInference.with_priors(
-        template; priors = Dict(:shape => LogNormal(log(2.0), 0.5))
+        template; priors = Dict(:alpha => LogNormal(log(2.0), 0.5))
     )
-    @test rows[1].name == :shape && rows[1].prior isa LogNormal
-    # :scale (the Gamma's own, not the Affine's) gets a support-derived
+    @test rows[1].name == :alpha && rows[1].prior isa LogNormal
+    # :theta (the Gamma's own, not the Affine's) gets a support-derived
     # default prior — with_priors fills EVERY row, not just the
     # overridden one.
-    @test rows[2].name == :scale && rows[2].prior !== nothing
+    @test rows[2].name == :theta && rows[2].prior !== nothing
     @test DistributionsInference.flat_dimension(rows) == 2
 
     # A loglik that rebuilds the concrete Affine(Gamma(...)) from the rows'

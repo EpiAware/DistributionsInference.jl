@@ -67,15 +67,14 @@ end
 
 @testitem "parameter_rows: dotted edge.param names, prior passed through" setup = [ComposedFixture] begin
     rows = DistributionsInference.parameter_rows(plain_tree)
-    full = composed_to_table(plain_tree)
-    keep = findall(==(:param), full.role)
-    tbl = (; (k => getproperty(full, k)[keep] for k in (:edge, :param, :value, :support, :prior))...)
-    @test length(rows) == length(tbl.edge)
-    for i in eachindex(rows)
-        @test rows[i].name == Symbol(tbl.edge[i], ".", tbl.param[i])
-        @test rows[i].value == tbl.value[i]
-        @test rows[i].support == tbl.support[i]
-        @test rows[i].prior === tbl.prior[i]
+    tbl = composed_to_table(plain_tree)
+    idx = findall(==(:param), tbl.role)
+    @test length(rows) == length(idx)
+    for (row, i) in zip(rows, idx)
+        @test row.name == Symbol(tbl.edge[i], ".", tbl.param[i])
+        @test row.value == tbl.value[i]
+        @test row.support == tbl.support[i]
+        @test row.prior === tbl.prior[i]
     end
     est = DistributionsInference.estimated_rows(plain_tree)
     @test length(est) == 1

@@ -24,52 +24,36 @@ import DistributionsInference: parameter_rows, estimated_rows, flat_dimension,
 # row level, scored through `extra_logprior`).
 _di_prior(prior) = prior isa ComposedDistributions.CentredPoolPrior ? nothing : prior
 
-function _di_row(edge::Symbol, param::Symbol, value, support, prior)
+function _di_row(t, i::Int)
     return (
-        name = Symbol(edge, ".", param), value = value,
-        prior = _di_prior(prior), support = support,
+        name = Symbol(t.edge[i], ".", t.param[i]), value = t.value[i],
+        prior = _di_prior(t.prior[i]), support = t.support[i],
     )
 end
 
 # `composed_to_table` does not itself run CD's pool-group and namespace
 # (CD#177) checks, and these entry points are the only place a DI caller
 # touches the tree before `reconstruct`, so run them here to fail early on a
-# malformed tree. The parameter-only view is the `:param`-role filter over
-# CD's full table.
-function _validated_params_table(d::AbstractComposedDistribution)
+# malformed tree. The parameter rows are the `:param`-role rows of CD's full
+# table (CD's replacement for the removed `params_table`).
+function _validated_param_rows(d::AbstractComposedDistribution)
     ComposedDistributions._validate_pool_groups(d)
     ComposedDistributions._validate_tree_names(d)
-    full = ComposedDistributions.composed_to_table(d)
-    idx = findall(==(:param), full.role)
-    return (
-        edge = full.edge[idx], param = full.param[idx],
-        value = full.value[idx], support = full.support[idx],
-        prior = full.prior[idx],
-    )
+    t = ComposedDistributions.composed_to_table(d)
+    return t, findall(==(:param), t.role)
 end
 
 function parameter_rows(d::AbstractComposedDistribution)
-    tbl = _validated_params_table(d)
-    edges, params_col = tbl.edge, tbl.param
-    values, supports, priors = tbl.value, tbl.support, tbl.prior
-    return [
-        _di_row(edges[i], params_col[i], values[i], supports[i], priors[i])
-            for i in eachindex(edges)
-    ]
+    t, idx = _validated_param_rows(d)
+    return [_di_row(t, i) for i in idx]
 end
 
 # Must override the generic `prior !== nothing` default: a centred pooled row
 # is translated to `prior = nothing` above but still consumes a slot in CD's
 # flat vector, so estimation is decided from CD's own untranslated priors.
 function estimated_rows(d::AbstractComposedDistribution)
-    tbl = _validated_params_table(d)
-    edges, params_col = tbl.edge, tbl.param
-    values, supports, priors = tbl.value, tbl.support, tbl.prior
-    idx = findall(!isnothing, priors)
-    return [
-        _di_row(edges[i], params_col[i], values[i], supports[i], priors[i])
-            for i in idx
-    ]
+    t, idx = _validated_param_rows(d)
+    return [_di_row(t, i) for i in idx if !isnothing(t.prior[i])]
 end
 
 # The same must-override as above, and CD's own count rather than a re-derived
