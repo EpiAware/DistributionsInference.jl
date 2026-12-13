@@ -35,7 +35,7 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "3f655ad56adce15c43d64288c28725676dc8746c"}
 ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "61f0ff94ba59e3210f56fdb21a2c2ba068819ca6"}
-ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "cc0f50ac8a31ae2f8f33810704aafd92da20b9a2"}
+ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "475888fbbe1cf0e4bab01025691dbe7d8b527190"}
 
 [compat]
 ADTypes = "1"

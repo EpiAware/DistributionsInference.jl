@@ -31,7 +31,7 @@ module DistributionsInferenceModifiedDistributionsExt
 
 using Distributions: Distributions
 using ModifiedDistributions: ModifiedDistributions, AbstractModifiedDistribution,
-    Transformed, ThinOp, get_dist, get_op, get_factor
+    Transformed, ThinOp, get_dist, get_op, get_factor, thin_layer_key
 import DistributionsInference: parameter_rows, reconstruct
 
 # Greek to Latin spelling for field names, so a family's own field names read
@@ -72,28 +72,28 @@ end
 # a `Transformed` carrying a `ThinOp`'s thinning factor, mirroring
 # ModifiedDistributionsComposedDistributionsExt's `extra_leaf_params`), until
 # reaching the innermost non-modifier distribution. Returns `(native,
-# extra_rows)`, `extra_rows` in outer-to-inner encounter order. Two nested
-# `thin(...)` layers would both report a `:thin` row and collide by name — a
-# real but contrived case (thinning twice is unusual modelling), not
-# disambiguated here.
+# extra_rows)`, `extra_rows` in outer-to-inner encounter order. Repeated thin
+# layers are named by `ModifiedDistributions.thin_layer_key` (`:thin` for one
+# layer, `:thin_1` outermost, `:thin_2`, ... for several), the same keys the
+# composed-tree table uses.
 function _peel_and_collect_extras(d)
-    extras = NamedTuple{(:name, :value, :prior, :support)}[]
+    factors = Any[]
     node = d
     while node isa AbstractModifiedDistribution
         if node isa Transformed
             op = get_op(node)
-            if op isa ThinOp
-                push!(
-                    extras,
-                    (
-                        name = :thin, value = get_factor(op), prior = nothing,
-                        support = (0.0, 1.0),
-                    )
-                )
-            end
+            op isa ThinOp && push!(factors, get_factor(op))
         end
         node = get_dist(node)
     end
+    factors = identity.(factors)
+    n = length(factors)
+    extras = [
+        (
+            name = thin_layer_key(i, n), value = factors[i], prior = nothing,
+            support = (0.0, 1.0),
+        ) for i in 1:n
+    ]
     return node, extras
 end
 

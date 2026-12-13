@@ -74,40 +74,23 @@ end
     @test [row.value for row in rows] == [2.0, 1.0, 0.4]
 end
 
-@testitem "parameter_rows: double-thin diverges from the tree-context report (#30)" setup = [ModifiedFixture] begin
-    # thin(thin(Gamma(...))): the standalone path collects BOTH thin factors
-    # but collides on the name :thin (four rows, two named :thin), while
-    # ComposedDistributions' own tree-context `composed_to_table` (reached via
-    # ModifiedDistributionsComposedDistributionsExt's `extra_leaf_params`)
-    # returns early at the first ThinOp and silently drops the inner factor
-    # (three rows). Neither behaviour is right, and a leaf should report the
-    # same parameter set standalone as inside a tree — captured broken here
-    # rather than fixed, since the fix (e.g. indexing repeated extra names
-    # thin_1/thin_2) must land on both packages in lockstep (#30).
+@testitem "parameter_rows: double-thin agrees with the tree-context report (#30)" setup = [ModifiedFixture] begin
+    # thin(thin(Gamma(...))): repeated thin factors are named by
+    # `ModifiedDistributions.thin_layer_key` (`:thin_1` outermost, `:thin_2`),
+    # standalone and inside a composed tree alike.
     using ComposedDistributions: compose, composed_to_table
 
     d = thin(thin(Gamma(2.0, 1.0), 0.3), 0.5)
 
     standalone_rows = DistributionsInference.parameter_rows(d)
-    @test length(standalone_rows) == 4
     @test [row.name for row in standalone_rows] ==
-        [:alpha, :theta, :thin, :thin]
+        [:alpha, :theta, :thin_1, :thin_2]
     @test [row.value for row in standalone_rows] == [2.0, 1.0, 0.5, 0.3]
 
-    tree = compose((leaf = d,))
-    tbl = composed_to_table(tree)
+    tbl = composed_to_table(compose((leaf = d,)))
     is_param = tbl.role .== :param
-    @test count(is_param) == 3
-    @test tbl.param[is_param] == [:alpha, :theta, :thin]
-    @test tbl.value[is_param] == [2.0, 1.0, 0.5]
-
-    # The standalone and tree-context native names agree (both read the
-    # leaf's own field names), so only the repeated `:thin` row differs.
-    @test [row.name for row in standalone_rows[1:3]] == tbl.param[is_param]
-
-    # The property that should hold and currently does not: a leaf reports
-    # the same parameter count standalone as inside a tree.
-    @test_broken length(standalone_rows) == count(is_param)
+    @test tbl.param[is_param] == [row.name for row in standalone_rows]
+    @test tbl.value[is_param] == [row.value for row in standalone_rows]
 end
 
 @testitem "reconstruct: identity at the empty vector, rejects non-empty" setup = [ModifiedFixture] begin
