@@ -163,7 +163,7 @@ event(inference_to_distribution(centred, centred_chain, mean), :north)
 
 # ## Next
 #
-# - ComposedDistributions' [verb map](https://composeddistributions.epiaware.org/dev/getting-started/concepts)
+# - ComposedDistributions' [verb map](https://composeddistributions.epiaware.org/dev/explanation/concepts)
 #   covers `compose`, `uncertain`, `pool` and `update`, the verbs that built
 #   the trees here.
 # - [Public API](@ref public-api) lists the protocol this extension implements
