@@ -4,7 +4,7 @@
 # [ComposedDistributions](https://composeddistributions.epiaware.org/dev/) is
 # fittable as it stands.
 # Loading both packages activates an extension that maps the tree's own
-# `params_table` onto this package's row schema, so every verb from
+# `composed_to_table` onto this package's row schema, so every verb from
 # [Fitting a custom distribution](@ref custom-distribution) works on the tree.
 #
 # This tutorial fits a two-event pathway through both routes, then fits a
@@ -16,7 +16,7 @@ using ComposedDistributions: compose, uncertain, pool, event
 
 tree = compose(
     (
-        onset_admit = uncertain(Gamma(2.0, 1.0); shape = LogNormal(log(2.0), 0.2)),
+        onset_admit = uncertain(Gamma(2.0, 1.0); alpha = LogNormal(log(2.0), 0.2)),
         admit_death = LogNormal(0.5, 0.4),
     )
 )
@@ -88,9 +88,9 @@ population = uncertain(
 )
 pooled = compose(
     (
-        north = uncertain(Gamma(2.0, 1.0); shape = pool(:district, population)),
-        east = uncertain(Gamma(2.0, 1.0); shape = pool(:district, population)),
-        south = uncertain(Gamma(2.0, 1.0); shape = pool(:district, population)),
+        north = uncertain(Gamma(2.0, 1.0); alpha = pool(:district, population)),
+        east = uncertain(Gamma(2.0, 1.0); alpha = pool(:district, population)),
+        south = uncertain(Gamma(2.0, 1.0); alpha = pool(:district, population)),
     )
 )
 
@@ -125,8 +125,8 @@ event(inference_to_distribution(pooled, pooled_chain, mean), :north)
 centred_pool() = pool(:region, LogNormal(log(2.0), 0.3); noncentred = false)
 centred = compose(
     (
-        north = uncertain(Gamma(2.0, 1.0); shape = centred_pool()),
-        south = uncertain(Gamma(2.0, 1.0); shape = centred_pool()),
+        north = uncertain(Gamma(2.0, 1.0); alpha = centred_pool()),
+        south = uncertain(Gamma(2.0, 1.0); alpha = centred_pool()),
     )
 )
 
@@ -155,7 +155,7 @@ end
 centred_sampler = RWMH(MvNormal(zeros(2), 0.05^2 * I))
 centred_transitions = sample(
     Xoshiro(1), centred_model, centred_sampler, 2000;
-    param_names = ["north.shape", "south.shape"], progress = false
+    param_names = ["north.alpha", "south.alpha"], progress = false
 )
 centred_draws = [t.params for t in centred_transitions][1001:end]
 centred_chain = DistributionsInference.draws_to_chain(centred, centred_draws)

@@ -77,14 +77,14 @@ end
 @testitem "parameter_rows: double-thin diverges from the tree-context report (#30)" setup = [ModifiedFixture] begin
     # thin(thin(Gamma(...))): the standalone path collects BOTH thin factors
     # but collides on the name :thin (four rows, two named :thin), while
-    # ComposedDistributions' own tree-context `params_table` (reached via
+    # ComposedDistributions' own tree-context `composed_to_table` (reached via
     # ModifiedDistributionsComposedDistributionsExt's `extra_leaf_params`)
     # returns early at the first ThinOp and silently drops the inner factor
     # (three rows). Neither behaviour is right, and a leaf should report the
     # same parameter set standalone as inside a tree — captured broken here
     # rather than fixed, since the fix (e.g. indexing repeated extra names
     # thin_1/thin_2) must land on both packages in lockstep (#30).
-    using ComposedDistributions: compose, params_table
+    using ComposedDistributions: compose, composed_to_table
 
     d = thin(thin(Gamma(2.0, 1.0), 0.3), 0.5)
 
@@ -95,9 +95,10 @@ end
     @test [row.value for row in standalone_rows] == [2.0, 1.0, 0.5, 0.3]
 
     tree = compose((leaf = d,))
-    tbl = params_table(tree)
+    full = composed_to_table(tree)
+    tbl = (; (k => getproperty(full, k)[full.role .== :param] for k in (:edge, :param, :value))...)
     @test length(tbl.edge) == 3
-    @test collect(tbl.param) == [:shape, :scale, :thin]
+    @test collect(tbl.param) == [:alpha, :theta, :thin]
     @test collect(tbl.value) == [2.0, 1.0, 0.5]
 
     # The property that should hold and currently does not: a leaf reports

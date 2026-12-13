@@ -1,5 +1,5 @@
 # DistributionsInference x ComposedDistributions: the fit protocol over a
-# composed distribution's public codec (`params_table`, `flat_dimension`,
+# composed distribution's public codec (`composed_to_table`, `flat_dimension`,
 # `unflatten`, `reconstruct`). A translation layer only. CD's generated codec
 # (CD#178, CD#190) already carries the flat-vector layout (stick-breaking
 # coordinates, pooled latents and hyperparameters, shared-tag dedup); this
@@ -31,14 +31,21 @@ function _di_row(edge::Symbol, param::Symbol, value, support, prior)
     )
 end
 
-# `params_table` does not itself run CD's pool-group and namespace (CD#177)
-# checks, and these entry points are the only place a DI caller touches the
-# tree before `reconstruct`, so run them here to fail early on a malformed
-# tree.
+# `composed_to_table` does not itself run CD's pool-group and namespace
+# (CD#177) checks, and these entry points are the only place a DI caller
+# touches the tree before `reconstruct`, so run them here to fail early on a
+# malformed tree. The parameter-only view is the `:param`-role filter over
+# CD's full table.
 function _validated_params_table(d::AbstractComposedDistribution)
     ComposedDistributions._validate_pool_groups(d)
     ComposedDistributions._validate_tree_names(d)
-    return ComposedDistributions.params_table(d)
+    full = ComposedDistributions.composed_to_table(d)
+    idx = findall(==(:param), full.role)
+    return (
+        edge = full.edge[idx], param = full.param[idx],
+        value = full.value[idx], support = full.support[idx],
+        prior = full.prior[idx],
+    )
 end
 
 function parameter_rows(d::AbstractComposedDistribution)

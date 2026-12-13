@@ -32,8 +32,8 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 # Drop when ConvolvedDistributions 0.5.0, ComposedDistributions 0.2.0 and
 # ModifiedDistributions 0.2.0 are registered.
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "ff77d5d615f6832ecc08d5d670910ed517c0d35b"}
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "bb4057d3c81873279cda4ce32fcc37d3fce0ff13"}
-ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "0c22aa9d77242116da8690c203b076d72c3701f2"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "80e392c18df12f21bdccba4cd44798a5d5a1cc95"}
+ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "6972f98dd0819b39be090db334ee71e67a7813ba"}
 
 [compat]
 ADTypes = "1"
