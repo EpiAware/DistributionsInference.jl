@@ -70,10 +70,50 @@ end
     @test_throws DimensionMismatch reconstruct(Exponential(2.0), [1.0, 2.0])
 end
 
-@testitem "with_priors: overrides a built-in prior by the new name" setup = [FamilyFixture] begin
-    rows = with_priors(Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(0.0, 0.5)))
+@testitem "with_priors: a wrapper overrides a built-in prior and reconstructs the family" setup = [FamilyFixture] begin
+    template = with_priors(Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(0.0, 0.5)))
+    @test template isa DistributionsInference.WithPriors
+    rows = parameter_rows(template)
     @test rows[1].prior == LogNormal(0.0, 0.5)
     @test rows[2].prior == parameter_rows(Gamma(2.0, 1.0))[2].prior
+    @test DistributionsInference.flat_dimension(template) == 2
+    @test reconstruct(template, [3.0, 1.5]) === Gamma(3.0, 1.5)
+end
+
+@testitem "with_priors: the wrapper goes through every verb and reads back a Gamma" setup = [FamilyFixture] begin
+    using LogDensityProblems, FlexiChains
+    data = rand(Xoshiro(1), Gamma(2.0, 1.0), 100)
+    tight = with_priors(Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(log(5.0), 0.05)))
+    loose = Gamma(2.0, 1.0)
+    p_tight = distribution_to_logdensity(tight, data)
+    p_loose = distribution_to_logdensity(loose, data)
+    # The override changes the prior term, so the same point scores differently.
+    @test LogDensityProblems.logdensity(p_tight, [2.0, 1.0]) !=
+        LogDensityProblems.logdensity(p_loose, [2.0, 1.0])
+
+    chain = FlexiChains.FlexiChain{Symbol}(
+        3, 1,
+        Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}(
+            FlexiChains.Parameter(:alpha) => reshape([2.0, 2.2, 2.4], 3, 1),
+            FlexiChains.Parameter(:theta) => reshape([1.0, 1.1, 1.2], 3, 1),
+        )
+    )
+    fitted = inference_to_distribution(tight, chain, mean)
+    @test fitted isa Gamma
+    @test fitted.α ≈ 2.2
+    @test inference_to_distribution(tight, chain; each = true) isa Vector{<:Gamma}
+end
+
+@testitem "with_priors: refuses an unknown row, a fixed row and a stray default" setup = [FamilyFixture] begin
+    err = try
+        with_priors(Gamma(2.0, 1.0); priors = Dict(:shape => LogNormal(0.0, 1.0)))
+    catch e
+        e
+    end
+    @test err isa ArgumentError
+    @test occursin("shape", err.msg)
+    @test occursin("alpha", err.msg)
+    @test_throws ArgumentError with_priors(Gamma(2.0, 1.0); default = DistributionsInference.default_prior)
 end
 
 @testitem "a plain Gamma is fittable without hand-written methods" setup = [FamilyFixture] begin

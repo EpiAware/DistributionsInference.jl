@@ -101,58 +101,92 @@ end
 
 @doc "
 
-Assemble a fully-specified row set from a fittable object, brms-style.
+A fittable wrapper that overrides some priors of an object.
 
-`with_priors(obj; priors, default)` reads [`parameter_rows`](@ref)`(obj)` and
-returns the same row shape with every row's `prior` field filled: a `priors`
-override for that row's dotted `name`, if given, else the row's own attached
-`prior` if it is already set, else `default(row)` (support-derived,
-[`default_prior`](@ref) unless a different `default` is given). The result is
-directly usable as `obj`'s replacement row set — e.g. feeding
-[`reconstruct`](@ref)/[`estimated_rows`](@ref) or
-[`distribution_to_logdensity`](@ref) through the bare-row-vector identity
-([`parameter_rows`](@ref)`(rows) === rows`) — so `with_priors(obj)` alone is
-the estimate-everything path for any fit-protocol object.
+`with_priors(obj; priors)` returns a `WithPriors`: it carries `obj`'s
+[`parameter_rows`](@ref) with the `priors` overrides applied, and its
+[`reconstruct`](@ref) is `obj`'s own, so a fitted result is `obj`'s own kind of
+object (a `Gamma` stays a `Gamma`). The wrapper is passed to every verb in
+place of `obj`: [`distribution_to_logdensity`](@ref),
+[`distribution_to_turing`](@ref), [`distribution_to_wren`](@ref),
+[`inference_to_distribution`](@ref).
 
-A parameter is fitted only when its row carries a prior.
-The thinning probability `p` of a `thin` layer on a modified distribution, for
-example, is a row with `prior = nothing`, so it stays fixed at its value unless
-a prior is attached, with `priors = Dict(Symbol(\"p\") => prior)` here or in the
-object's own rows.
-`with_priors(obj)` without overrides gives it the support-derived default
-prior along with every other row.
+An override keys a row's dotted `name` and replaces that row's prior. It can
+only act on a row `obj` already estimates, because `obj`'s `reconstruct` reads
+exactly the estimated rows: naming a row `obj` holds fixed (for example the
+thinning probability `p` of a `thin` layer, whose `prior` is `nothing`) or a
+name `obj` does not have is an `ArgumentError`. A fixed row is estimated by
+giving `obj` itself a prior for it, for example with `uncertain` on a composed
+tree.
+
+A bare row vector is its own object ([`parameter_rows`](@ref)`(rows) ===
+rows`), so `with_priors(rows; priors, default)` returns a row vector of the
+same shape with every row's `prior` filled instead: an override for that row's
+`name`, else the row's own `prior` if set, else `default(row)` (support-derived,
+[`default_prior`](@ref) unless another function is given; `default = nothing`
+refuses to invent one).
 
 # Arguments
-- `obj`: the fittable object (or a bare row vector).
+- `obj`: the fittable object, or a bare row vector.
 
 # Keyword Arguments
 - `priors`: per-parameter overrides, an `AbstractDict{Symbol}` keyed by a
   row's dotted `name` (default: empty).
-- `default`: a function `row -> prior` for rows not overridden and not
-  already carrying a `prior` (default: [`default_prior`](@ref)).
+- `default`: row vectors only; a function `row -> prior` for rows not
+  overridden and not already carrying a `prior` (default:
+  [`default_prior`](@ref)).
 
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
 
-rows = [(name = :shape, value = 2.0, prior = nothing, support = (0.0, Inf)),
-    (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
-priored = with_priors(rows)
-priored[1].prior == truncated(Normal(2.0, 2.0); lower = 0)
+template = with_priors(Gamma(2.0, 2.0); priors = Dict(:alpha => LogNormal(log(2.5), 0.3)))
+DistributionsInference.reconstruct(template, [3.0, 1.5])
 
 # output
 
-true
+Gamma{Float64}(α=3.0, θ=1.5)
 ```
 
 # See also
 - [`default_prior`](@ref): the support-derived per-row default.
 - [`parameter_rows`](@ref): the row inventory read and replaced.
 "
-function with_priors(
-        obj; priors = Dict{Symbol, Any}(), default = default_prior
+function with_priors(obj; priors = Dict{Symbol, Any}(), default = missing)
+    ismissing(default) || throw(
+        ArgumentError(
+            "with_priors(obj; ...) overrides priors only; `default` applies " *
+                "to a bare row vector. Valid keywords here: priors"
+        )
     )
     rows = collect(parameter_rows(obj))
+    names = [row.name for row in rows]
+    for key in keys(priors)
+        key in names || throw(
+            ArgumentError(
+                "with_priors: $(repr(key)) is not a parameter of " *
+                    "$(typeof(obj)); its parameters are $names"
+            )
+        )
+        row = rows[findfirst(==(key), names)]
+        row.prior === nothing && throw(
+            ArgumentError(
+                "with_priors: $(repr(key)) is fixed by $(typeof(obj)) " *
+                    "(its `prior` is `nothing`), and `reconstruct` does not " *
+                    "read it, so a prior cannot be attached from outside"
+            )
+        )
+    end
+    overridden = map(rows) do row
+        haskey(priors, row.name) ? merge(row, (; prior = priors[row.name])) : row
+    end
+    return WithPriors(obj, overridden)
+end
+
+function with_priors(
+        rows::AbstractVector{<:NamedTuple};
+        priors = Dict{Symbol, Any}(), default = default_prior
+    )
     return map(rows) do row
         prior = if haskey(priors, row.name)
             priors[row.name]
@@ -169,4 +203,29 @@ function with_priors(
         end
         return merge(row, (; prior = prior))
     end
+end
+
+@doc "
+
+The fittable object [`with_priors`](@ref)`(obj; priors)` returns.
+
+`parameter_rows(w)` is `obj`'s rows with the prior overrides applied;
+`reconstruct(w, x)` is `reconstruct(obj, x)`. The object-dependent hooks
+([`extra_logprior`](@ref), [`extra_prior_state`](@ref), the data preparation and
+the concrete-field guard) forward to `obj`.
+"
+struct WithPriors{O, R <: AbstractVector{<:NamedTuple}}
+    obj::O
+    rows::R
+end
+
+parameter_rows(w::WithPriors) = w.rows
+reconstruct(w::WithPriors, x::AbstractVector) = reconstruct(w.obj, x)
+extra_prior_state(w::WithPriors) = extra_prior_state(w.obj)
+function extra_logprior(w::WithPriors, reconstructed, x, state)
+    return extra_logprior(w.obj, reconstructed, x, state)
+end
+_prepare_default_loglik_data(w::WithPriors, data) = _prepare_default_loglik_data(w.obj, data)
+function _concrete_field_candidates(::Type{<:WithPriors{O}}, rows) where {O}
+    return _concrete_field_candidates(O, rows)
 end
