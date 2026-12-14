@@ -29,7 +29,7 @@ end
 # The bijector is built and consumed here rather than materialised into a
 # per-row array: `flat_priors` is abstractly typed whenever a tree mixes
 # prior families, and Enzyme's reverse mode cannot build a shadow for such an
-# array (DI#33).
+# array.
 function _row_transform(prior, i, zi)
     return with_logabsdet_jacobian(inverse(_row_bijector(prior, i)), zi)
 end
@@ -67,7 +67,7 @@ function DistributionsInference.to_unconstrained(
     return [_row_bijector(priors[i], i)(x[i]) for i in eachindex(x)]
 end
 
-# Composes `to_constrained` with the core `logdensity` (DI#46).
+# Composes `to_constrained` with the core `logdensity`.
 function DistributionsInference.logdensity_to_objective(prob::FitLogDensity)
     return function (z::AbstractVector)
         x, logjac = DistributionsInference.to_constrained(prob, z)
@@ -95,7 +95,7 @@ end
 # for its transform. This is LOAD-BEARING: `FitLogDensity` construction
 # (`engine.jl`) runs `_prepare_scored_data(obj, data, loglik)`, which for the
 # default `loglik` dispatches to `_prepare_default_loglik_data(obj, data)`
-# (#115) — checked against `nothing` here because only
+# — checked against `nothing` here because only
 # `ComposedDistributions` overrides it, on `data::AbstractVector{<:NamedTuple}`,
 # which `nothing` never matches, so every path falls through to the
 # `(obj, data) = data` no-op and `nothing` passes through unchanged. Anyone

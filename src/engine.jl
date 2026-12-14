@@ -1,12 +1,12 @@
 # The PPL-neutral log-density engine: assembles a `FitLogDensity` from any
 # fit-protocol object (`protocol.jl`) and data, and evaluates its
 # (unnormalised) log-posterior over the estimated flat parameter vector.
-# Ported from ComposedDistributions (CD#185).
+# Ported from ComposedDistributions.
 
 _default_loglik(obj, data) = sum(record -> Distributions.logpdf(obj, record), data)
 
 # The batch a `FitLogDensity` actually scores `loglik` against, prepared once
-# at construction rather than re-derived on every `logdensity` call (#115).
+# at construction rather than re-derived on every `logdensity` call.
 # Generic no-op: an extension overrides this for its own object/record shape
 # where a per-evaluation conversion would otherwise sit in the gradient loop
 # (e.g. `ComposedDistributions`' `NamedTuple`-record batches). Only the
@@ -39,7 +39,7 @@ directly, so it is sampleable by any LogDensityProblems consumer.
 - `loglik`: a reducer `(obj, data) -> Real` (default sums `logpdf(obj,
   record)`).
 - `scored_data`: the batch `loglik` is actually called against, prepared once
-  from `data` at construction (`_prepare_scored_data`, #115). Equal to `data`
+  from `data` at construction (`_prepare_scored_data`). Equal to `data`
   unless `loglik` is the default reducer and an extension has registered a
   cheaper per-evaluation form for `obj`'s and `data`'s shape (e.g.
   `ComposedDistributions` converting a `NamedTuple`-record batch to its
@@ -51,7 +51,7 @@ directly, so it is sampleable by any LogDensityProblems consumer.
   mixing several prior families makes this vector abstractly typed, costing one
   dynamic dispatch per row in [`logdensity`](@ref).
 - `extra_state`: [`extra_prior_state`](@ref)`(obj)`, collected once at
-  construction and threaded into every [`extra_logprior`](@ref) call (#28).
+  construction and threaded into every [`extra_logprior`](@ref) call.
 - `concrete_fields`: `_concrete_field_candidates(obj)`, the concrete-field-
   under-AD guard's structural state, collected once at construction and empty
   for a properly generic object.
@@ -231,7 +231,7 @@ and `logdensity` is just the data likelihood. Sampling on the unconstrained
 scale (the transform and its log-Jacobian) is a `Bijectors` extension concern.
 
 A conditionally available exact likelihood is a `loglik` the caller writes and
-passes in, not a helper this package adds (#44). Choose between the exact and
+passes in, not a helper this package adds. Choose between the exact and
 approximate branch with an explicit predicate or by dispatch, never by
 catching an exception from the exact path, which would hide a genuine bug in
 the exact branch. Where the exact form does not apply, refuse loudly with a
@@ -308,7 +308,8 @@ function chosen_loglik(obj, data)
     if has_exact_form(obj)
         return sum(y -> logpdf(obj, y), data)  # closed form
     else
-        error(\"no exact likelihood for ToyLeaf2: <named structural reason>\")
+        throw(ArgumentError(
+            \"no exact likelihood for ToyLeaf2: <named structural reason>\"))
     end
 end
 

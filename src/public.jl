@@ -31,7 +31,7 @@ public FitLogDensity, logdensity, template, observations, flat_priors
 # vector of `dim`-length vectors) into a dotted-name `FlexiChain`
 # (`FlexiChains` is a hard dependency; implemented directly in
 # `readback.jl`). Public because a sampling verb whose package hands back raw
-# draws rather than a chain of its own (`distribution_to_advancedmh`, #94)
+# draws rather than a chain of its own (`distribution_to_advancedmh`)
 # needs it to build one; it stays `public` rather than exported since it is a
 # sampler-extension-author tool, not an everyday call.
 public draws_to_chain
@@ -45,13 +45,13 @@ public draws_to_chain
 # `inference_to_distributions` is the vectorised, every-draw form, also
 # generic. Both also dispatch on a `VarName`-keyed chain once `DynamicPPL` is
 # loaded alongside this package
-# (`DistributionsInferenceDynamicPPLFlexiChainsExt`).
+# (`DistributionsInferenceDynamicPPLReadbackExt`).
 # `inference_to_dist`/`inference_to_dists` are aliases for the two,
 # documented as such with the full names canonical.
 export inference_to_distribution, inference_to_distributions,
     inference_to_dist, inference_to_dists
 
-# The raw-draws access verb (#90): `inference_to_parameters` is exported,
+# The raw-draws access verb: `inference_to_parameters` is exported,
 # same tier as `inference_to_distributions` above, since it is an everyday
 # call a caller writes directly (the parameter draws themselves, e.g. to
 # build a `DataFrame`), not an implementer- or engine-facing tool.
@@ -66,7 +66,7 @@ export inference_to_parameters, inference_to_parameter_distribution
 # (docstrings in `turing.jl`); both methods live in
 # `DistributionsInferenceDynamicPPLExt` — `distribution_to_turing(obj, data)`
 # builds the model, `distribution_to_turing(obj, data, sampler, nsamples)`
-# samples it and returns a `FlexiChain` (#94), one function with two
+# samples it and returns a `FlexiChain`, one function with two
 # concrete return types picked by arity, the same pattern
 # `inference_to_distribution` uses.
 export distribution_to_turing
@@ -97,7 +97,7 @@ public to_constrained, to_unconstrained
 export optimise_distribution
 public minimise
 
-# `distribution_to_advancedmh` (#94): samples `AdvancedMH`'s random-walk
+# `distribution_to_advancedmh`: samples `AdvancedMH`'s random-walk
 # Metropolis and returns a `FlexiChain`, the same naming convention
 # `distribution_to_turing` sets — a verb per sampling package rather than an
 # engine-object layer on top of them. Stub here (docstring in

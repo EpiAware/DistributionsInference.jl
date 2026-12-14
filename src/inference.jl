@@ -1,7 +1,7 @@
 # The posterior-output API: three ways to turn a fitted chain (or raw draws)
 # back into a reconstructed object. This is the only chain-to-object readback
 # the package has; it replaced the `point_estimate`/`distribution_params`/
-# `distribution_draws` trio, removed once this proved itself (#90, #95). Only
+# `distribution_draws` trio, removed once this proved itself. Only
 # the 2-argument `MixtureModel` form needs `reconstruct(obj, x)` to return a
 # `Distribution` — mixing non-distributions is meaningless. The plural and
 # 3-argument (summarise-then-reconstruct) forms work for any fittable object,
@@ -50,7 +50,7 @@ end
 # of draws sampled at random from the pooled set (without replacement).
 # Deliberately no predicate form: `findall` expresses that over the pooled
 # range directly, and the old predicate branch in `_draw_indices` is exactly
-# where #89's pooled-range bug lived.
+# where a pooled-range bug once lived.
 _resolve_pooled_draws(n::Int, ::Nothing, ::Any) = 1:n
 
 function _resolve_pooled_draws(n::Int, draws::AbstractRange{<:Integer}, ::Any)
@@ -172,8 +172,7 @@ Every chain this reads pools its iterations across every chain it carries,
 **chain-major**: chain 1 occupies the first `niters` pooled entries, chain 2
 occupies the next `niters`, and so on. `draws = 1:200` on a chain with 4
 chains of 2000 iterations each returns 200 draws from chain 1 only — it looks
-like a subsample of the whole run and is not (the user-facing form of the
-bug fixed in #89).
+like a subsample of the whole run and is not.
 
 - `nothing` (default): every pooled draw.
 - an `AbstractRange` or `AbstractVector{<:Integer}`: exactly those pooled

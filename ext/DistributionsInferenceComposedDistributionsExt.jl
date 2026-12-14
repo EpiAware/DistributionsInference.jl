@@ -1,15 +1,15 @@
 # DistributionsInference x ComposedDistributions: the fit protocol over a
 # composed distribution's public codec (`composed_to_table`, `flat_dimension`,
 # `unflatten`, `reconstruct`). A translation layer only. CD's generated codec
-# (CD#178, CD#190) already carries the flat-vector layout (stick-breaking
+# already carries the flat-vector layout (stick-breaking
 # coordinates, pooled latents and hyperparameters, shared-tag dedup); this
 # maps its `edge`/`param` columns onto DistributionsInference's
 # dotted-`name` row schema.
 #
-# Calling straight into that codec also inherits CD#189's world-age hazard: a
+# Calling straight into that codec also inherits its world-age hazard: a
 # leaf whose protocol methods come from another package's extension can fail
 # inside the `@generated` `unflatten` if that extension loads late. The fix
-# belongs upstream (CD#189), not here.
+# belongs upstream, not here.
 module DistributionsInferenceComposedDistributionsExt
 
 using ComposedDistributions: ComposedDistributions, AbstractComposedDistribution,
@@ -32,7 +32,7 @@ function _di_row(t, i::Int)
 end
 
 # `composed_to_table` does not itself run CD's pool-group and namespace
-# (CD#177) checks, and these entry points are the only place a DI caller
+# checks, and these entry points are the only place a DI caller
 # touches the tree before `reconstruct`, so run them here to fail early on a
 # malformed tree. The parameter rows are the `:param`-role rows of CD's full
 # table (CD's replacement for the removed `params_table`).
@@ -66,7 +66,7 @@ end
 
 # The centred-pooled rows depend only on `d`, not on `x`, so this walk runs
 # once at `distribution_to_logdensity` construction rather than per
-# evaluation (DI#28).
+# evaluation.
 function extra_prior_state(d::AbstractComposedDistribution)
     return ComposedDistributions.centred_pool_rows(d)
 end
@@ -91,7 +91,7 @@ end
 # `distribution_to_logdensity` construction, and score the converted vectors
 # directly thereafter. The `Missing`-admitting element type is preserved
 # exactly, so the same censored `logpdf` specialisation
-# (`AbstractVector{>:Missing}`) is still selected (#115).
+# (`AbstractVector{>:Missing}`) is still selected.
 function _prepare_default_loglik_data(
         d::Union{Sequential, Parallel}, data::AbstractVector{<:NamedTuple}
     )

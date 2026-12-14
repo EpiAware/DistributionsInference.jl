@@ -15,38 +15,32 @@ A distribution names its own parameters and becomes fittable through a plain log
 
 ## Why DistributionsInference?
 
-- A distribution declares its own scalar parameters once instead of being rewritten inside a single probabilistic programming language's macros.
-- `distribution_to_logdensity` turns a distribution and its data into a `LogDensityProblems` problem that any sampler consuming that interface can drive.
-- `parameter_rows` exposes each scalar parameter as a plain `NamedTuple` row of name, value, prior and support, forming a Tables.jl-compatible row table without a Tables.jl dependency.
-- `optimise_distribution` fits a distribution to data with an optimiser of your choosing in one call, while keeping its building blocks available for custom fits.
-- `inference_to_distribution` reads sampler output back onto a fitted distribution as a posterior predictive mixture or plug-in point estimate, and supporting a new chain type takes one method.
-- The distribution that comes back is the same kind of object that went in, so a fitted `Gamma` is a `Gamma`.
+- Fitting a distribution to data usually means rewriting it inside one probabilistic programming language's macros, so the same model has to be written again for each sampler.
+- Optimisers, random-walk samplers and Hamiltonian samplers all consume a plain log-density, so one description of a distribution's parameters should serve every one of them.
+- A fit needs the parameters, their priors and their bounds in one place, so that a prior is a property of the parameter and not of the sampler.
+- A fitted distribution should be the same kind of object as the one that went in, so a fitted `Gamma` is a `Gamma` and the next model can use it directly.
+- Models built from composed or modified distributions should be fittable as they stand, without reimplementing their parameters for inference.
 
 ## Getting started
 
 See [documentation](https://distributionsinference.epiaware.org/dev/) for a full walkthrough.
 
 Start with a plain `Distributions.jl` `Gamma`.
-The package ships no `parameter_rows`/`reconstruct` methods for `Distributions.jl` types, so write those two once per family.
-Nothing else about the distribution changes.
+The standard families (`Normal`, `LogNormal`, `Gamma`, `Weibull`, `Exponential`, `Beta`, `NegativeBinomial`, `Poisson` and `Uniform`) are fittable as they stand.
+Each parameter is named after the family's own field, so a `Gamma` has `:alpha` and `:theta`.
 
 ```julia
 using DistributionsInference, Distributions, Random
 
-function DistributionsInference.parameter_rows(d::Gamma)
-    return [(name = :shape, value = shape(d),
-            prior = LogNormal(log(2.0), 0.5), support = (0.0, Inf)),
-        (name = :scale, value = scale(d),
-            prior = LogNormal(0.0, 0.5), support = (0.0, Inf))]
-end
-
-function DistributionsInference.reconstruct(::Gamma, x::AbstractVector)
-    return Gamma(x[1], x[2])
-end
+parameter_rows(Gamma(2.0, 1.0))
 ```
+
+A type outside this list opts in by writing `parameter_rows` and `reconstruct` once; the [custom distribution tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) shows how.
+Nothing else about the distribution changes.
 
 `parameter_rows` sets the estimation boundary.
 A row carrying a prior is estimated; a row with `prior = nothing` stays at its value.
+The built-in rows carry a weakly informative default prior, which `with_priors` overrides per parameter.
 `distribution_to_logdensity` packages a template distribution and the data into a log-density over the estimated rows.
 
 ```julia
@@ -71,11 +65,8 @@ chain = distribution_to_advancedmh(
 
 `inference_to_distribution` reads the chain back onto the distribution.
 Naming a reduction (here `mean`) returns the plug-in point estimate, a `Gamma`; leaving it off returns the Monte Carlo posterior predictive instead, an equal-weight mixture over every draw.
-The chain readback is a package extension, so add and load `FlexiChains` for this last step.
 
 ```julia
-using FlexiChains
-
 inference_to_distribution(template, chain, mean)
 ```
 
@@ -91,8 +82,8 @@ The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/
 - [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/dev/) applies primary event censoring, interval censoring and right truncation to a delay, and returns a `Distributions.jl` distribution.
 - [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/dev/) builds the distribution of a sum, difference or product of independent delays, again as a `Distributions.jl` distribution.
 
-ComposedDistributions is the only one of these covered by an extension today.
-For the rest, as for a plain `Distributions.jl` distribution, the two protocol methods are yours to write.
+The standard `Distributions.jl` families are covered by the package itself, and ComposedDistributions and ModifiedDistributions by extensions.
+For the rest, the two protocol methods are yours to write.
 
 ## Where to learn more
 

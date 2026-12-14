@@ -5,15 +5,15 @@ module DistributionsInferenceDynamicPPLExt
 # the `distribution_to_logdensity` codec (docstring in `src/turing.jl`). Each
 # row's dotted `name` becomes the `VarName` `<prefix>.<name>`, sampled from
 # its own prior. `distribution_to_turing(obj, data, sampler, nsamples)` is
-# the second form (#94, docstring alongside its definition below): the same
+# the second form (docstring alongside its definition below): the same
 # model, sampled with `sample(...; chain_type = FlexiChain{VarName})`, returned as-is — a
 # `VarName`-keyed `FlexiChain`, which `inference_to_distribution`/
 # `inference_to_distributions` already read
-# (`DistributionsInferenceDynamicPPLFlexiChainsExt`), so no rekeying onto
+# (`DistributionsInferenceDynamicPPLReadbackExt`), so no rekeying onto
 # `Symbol` is needed here.
 #
 # `_row_varname` is the naming contract shared with the `VarName`-keyed
-# readback in `DistributionsInferenceDynamicPPLFlexiChainsExt` (DI#4, the
+# readback in `DistributionsInferenceDynamicPPLReadbackExt` (the
 # two-extension split); it is declared as a stub in `src/turing.jl` so that
 # extension reaches it by dispatch rather than through a sibling extension's
 # module.
