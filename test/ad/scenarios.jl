@@ -26,6 +26,15 @@ end
     )
 end
 
+@testitem "ReverseDiff (compiled) gradients (marginal)" tags = [:ad, :reversediff_compiled] setup = [
+    ADHelpers, ADTolerances,
+] begin
+    EpiAwarePackageTools.test_working_backend(
+        REG, "ReverseDiff (compiled)"; rtol = AD_RTOL, atol = AD_ATOL,
+        scenario_kwargs = (; category = :marginal)
+    )
+end
+
 @testitem "Enzyme forward gradients (marginal)" tags = [:ad, :enzyme, :enzyme_forward] setup = [
     ADHelpers, ADTolerances,
 ] begin

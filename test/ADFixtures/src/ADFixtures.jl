@@ -40,8 +40,8 @@ using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme
 using DistributionsInference
-using Distributions: Distributions, Beta, Gamma, LogNormal, Normal, logpdf,
-    truncated
+using Distributions: Distributions, Beta, Gamma, LogNormal, Normal, Weibull,
+    logpdf, truncated
 # Loading `Bijectors`, `ComposedDistributions` and `DynamicPPL` here is what
 # puts `DistributionsInferenceBijectorsExt`,
 # `DistributionsInferenceComposedDistributionsExt` and
@@ -49,6 +49,9 @@ using Distributions: Distributions, Beta, Gamma, LogNormal, Normal, logpdf,
 # differentiate through the extensions themselves rather than through
 # core-only code paths.
 using Bijectors: Bijectors
+using CensoredDistributions: CensoredDistributions, double_interval_censored,
+    interval_censored
+using ModifiedDistributions: ModifiedDistributions, affine, thin
 using ComposedDistributions: ComposedDistributions, compose, uncertain
 using DynamicPPL: DynamicPPL
 using LogDensityProblems: LogDensityProblems
@@ -250,6 +253,12 @@ const _NORMAL_DATA = [-0.8, 0.3, 1.4, 0.9, -0.2]
 const _UNIT_DATA = [0.21, 0.44, 0.63, 0.37, 0.55]
 # Per-edge records for the two-leaf composed tree.
 const _COMPOSED_DATA = [[0.5, 2.0], [1.0, 3.0], [0.8, 1.7]]
+# Observations shifted off zero for the affine leaf, whole-day counts for the
+# interval-censored delays, and per-edge records for a composed tree with a
+# censored leaf.
+const _AFFINE_DATA = [1.0, 1.7, 3.1, 4.5, 6.2]
+const _CENSORED_DATA = [1.0, 2.0, 2.0, 3.0, 5.0, 4.0]
+const _CENSORED_TREE_DATA = [[2.0, 1.5], [1.0, 2.5], [3.0, 0.9]]
 
 # A two-leaf `ComposedDistributions` tree with BOTH leaves uncertain, so the
 # extension's `parameter_rows`/`reconstruct` translation is differentiated
@@ -386,6 +395,96 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "distribution_to_turing model logdensity (Gamma shape and scale estimated)"
     )
 
+    # --- The built-in rows for standard Distributions families -------------
+    # A plain family is fittable with no hand-written methods
+    # (`src/distributions.jl`), so each of these differentiates through the
+    # package's own `parameter_rows`/`reconstruct`.
+    for (name, d, x, data) in (
+            ("Gamma", Gamma(2.0, 1.5), [2.2, 1.3], _GAMMA_DATA),
+            ("LogNormal", LogNormal(0.5, 0.6), [0.4, 0.7], _GAMMA_DATA),
+            ("Weibull", Weibull(1.5, 2.0), [1.6, 2.1], _GAMMA_DATA),
+        )
+        prob = DistributionsInference.distribution_to_logdensity(d, data)
+        scen(
+            _engine_target, x, (Constant(prob),),
+            "built-in rows engine logdensity ($name)"
+        )
+        scen(
+            _unconstrained_target, x, (Constant(prob),),
+            "built-in rows unconstrained logdensity ($name)"
+        )
+    end
+
+    # --- A modifier delegates to the law it wraps --------------------------
+    affine_prob = DistributionsInference.distribution_to_logdensity(
+        affine(Gamma(2.0, 1.5); scale = 1.5, shift = 0.5), _AFFINE_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(affine_prob),),
+        "modified leaf engine logdensity (affine Gamma)"
+    )
+    thin_prob = DistributionsInference.distribution_to_logdensity(
+        thin(Gamma(2.0, 1.5), 0.7), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(thin_prob),),
+        "modified leaf engine logdensity (thinned Gamma)"
+    )
+
+    # --- A censoring wrapper delegates to the delay it censors --------------
+    interval_prob = DistributionsInference.distribution_to_logdensity(
+        interval_censored(Gamma(2.0, 1.5), 1.0), _CENSORED_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(interval_prob),),
+        "censored leaf engine logdensity (interval-censored Gamma)"
+    )
+    double_prob = DistributionsInference.distribution_to_logdensity(
+        double_interval_censored(
+            Gamma(2.0, 1.5); primary_event = Distributions.Uniform(0, 1), interval = 1.0
+        ),
+        _CENSORED_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(double_prob),),
+        "censored leaf engine logdensity (double-interval-censored Gamma)"
+    )
+    truncated_prob = DistributionsInference.distribution_to_logdensity(
+        truncated(Gamma(2.0, 1.5), 0.0, 8.0), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(truncated_prob),),
+        "truncated leaf engine logdensity (truncated Gamma)"
+    )
+
+    # --- A censored leaf inside a ComposedDistributions tree ----------------
+    censored_tree = compose(
+        (
+            a = uncertain(
+                interval_censored(Gamma(2.0, 1.5), 1.0);
+                alpha = LogNormal(log(2.0), 0.2), theta = LogNormal(log(1.5), 0.2)
+            ),
+            b = LogNormal(0.8, 0.4),
+        )
+    )
+    censored_tree_prob = DistributionsInference.distribution_to_logdensity(
+        censored_tree, _CENSORED_TREE_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(censored_tree_prob),),
+        "engine logdensity (ComposedDistributions tree with a censored leaf)"
+    )
+
+    # --- uncertain(tree) with default priors --------------------------------
+    default_tree = DistributionsInference.distribution_to_logdensity(
+        uncertain(compose((a = Gamma(2.0, 1.5), b = LogNormal(0.8, 0.4)))),
+        _COMPOSED_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3, 0.7, 0.5], (Constant(default_tree),),
+        "engine logdensity (uncertain tree, default priors)"
+    )
+
     return out
 end
 
@@ -399,6 +498,7 @@ function backends()
     return [
         (name = "ForwardDiff", backend = AutoForwardDiff()),
         (name = "ReverseDiff (tape)", backend = AutoReverseDiff(compile = false)),
+        (name = "ReverseDiff (compiled)", backend = AutoReverseDiff(compile = true)),
         (
             name = "Enzyme forward",
             backend = AutoEnzyme(mode = Enzyme.set_runtime_activity(Enzyme.Forward)),
