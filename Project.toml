@@ -1,7 +1,7 @@
 name = "DistributionsInference"
 uuid = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 authors = ["Sam Abbott", "EpiAware contributors"]
-version = "0.1.0"
+version = "0.2.0"
 
 [deps]
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
@@ -33,24 +33,28 @@ DistributionsInferenceModifiedDistributionsExt = "ModifiedDistributions"
 DistributionsInferenceOptimExt = "Optim"
 DistributionsInferenceWrenExt = "Wren"
 
+[sources]
+# Drop when EpiAwareADTools 0.2.5 is registered.
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}  # pragma: allowlist secret
+
 [compat]
 AdvancedMH = "0.8"
 Bijectors = "0.13, 0.14, 0.15, 0.16"
-ComposedDistributions = "0.1, 0.2"
+ComposedDistributions = "0.2"
 Distributions = "0.25.117"
 DocStringExtensions = "0.9, 0.10"
 DynamicPPL = "0.40, 0.41, 0.42"
-EpiAwareADTools = "0.1.2, 0.2.4"
-FlexiChains = "0.4, 0.5, 0.6, 0.7"
+EpiAwareADTools = "0.2.5"
+FlexiChains = "0.7"
 LogDensityProblems = "2"
 LogExpFunctions = "0.3, 1"
-ModifiedDistributions = "0.1"
+ModifiedDistributions = "0.2"
 Optim = "2.2"
 Random = "1"
 LinearAlgebra = "1"
 Statistics = "1"
 Wren = "0.2"
-julia = "1.11"
+julia = "1.12"
 
 [workspace]
 projects = ["test"]

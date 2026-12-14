@@ -8,12 +8,12 @@
 @testsnippet ComposedFixture begin
     using DistributionsInference, Distributions, ComposedDistributions
     using ComposedDistributions: compose, uncertain, pool, resolve, shared,
-        update, params_table
+        update, composed_to_table
 
-    # A plain two-leaf tree, one leaf uncertain (shape), one fully fixed.
+    # A plain two-leaf tree, one leaf uncertain (alpha), one fully fixed.
     plain_tree = compose(
         (
-            onset_admit = uncertain(Gamma(2.0, 1.0); shape = LogNormal(log(2.0), 0.2)),
+            onset_admit = uncertain(Gamma(2.0, 1.0); alpha = LogNormal(log(2.0), 0.2)),
             admit_death = LogNormal(0.5, 0.4),
         )
     )
@@ -22,9 +22,9 @@
     # population, so 2 hyperparameters + 3 latents = 5 estimated.
     noncentred_tree = compose(
         (
-            north = uncertain(Gamma(2.0, 1.0); shape = pool(:district)),
-            east = uncertain(Gamma(2.0, 1.0); shape = pool(:district)),
-            south = uncertain(Gamma(2.0, 1.0); shape = pool(:district)),
+            north = uncertain(Gamma(2.0, 1.0); alpha = pool(:district)),
+            east = uncertain(Gamma(2.0, 1.0); alpha = pool(:district)),
+            south = uncertain(Gamma(2.0, 1.0); alpha = pool(:district)),
         )
     )
 
@@ -33,8 +33,8 @@
     centred_pop = Beta(2.0, 3.0)
     centred_tree = compose(
         (
-            north = uncertain(Gamma(2.0, 1.0); shape = pool(:region, centred_pop)),
-            south = uncertain(Gamma(2.0, 1.0); shape = pool(:region, centred_pop)),
+            north = uncertain(Gamma(2.0, 1.0); alpha = pool(:region, centred_pop)),
+            south = uncertain(Gamma(2.0, 1.0); alpha = pool(:region, centred_pop)),
         )
     )
 
@@ -52,7 +52,7 @@
     shared_leaf = shared(
         :rate, uncertain(
             Gamma(2.0, 1.0);
-            shape = LogNormal(log(2.0), 0.2)
+            alpha = LogNormal(log(2.0), 0.2)
         )
     )
     shared_tree = compose((a = shared_leaf, b = shared_leaf))
@@ -67,17 +67,18 @@ end
 
 @testitem "parameter_rows: dotted edge.param names, prior passed through" setup = [ComposedFixture] begin
     rows = DistributionsInference.parameter_rows(plain_tree)
-    tbl = params_table(plain_tree)
-    @test length(rows) == length(tbl.edge)
-    for i in eachindex(rows)
-        @test rows[i].name == Symbol(tbl.edge[i], ".", tbl.param[i])
-        @test rows[i].value == tbl.value[i]
-        @test rows[i].support == tbl.support[i]
-        @test rows[i].prior === tbl.prior[i]
+    tbl = composed_to_table(plain_tree)
+    idx = findall(==(:param), tbl.role)
+    @test length(rows) == length(idx)
+    for (row, i) in zip(rows, idx)
+        @test row.name == Symbol(tbl.edge[i], ".", tbl.param[i])
+        @test row.value == tbl.value[i]
+        @test row.support == tbl.support[i]
+        @test row.prior === tbl.prior[i]
     end
     est = DistributionsInference.estimated_rows(plain_tree)
     @test length(est) == 1
-    @test only(est).name == Symbol("onset_admit.shape")
+    @test only(est).name == Symbol("onset_admit.alpha")
 end
 
 @testitem "flat_dimension/estimated_rows agree with CD across tree shapes" setup = [ComposedFixture] begin
@@ -99,7 +100,7 @@ end
     @test length(est) == 2
     @test all(row -> row.prior === nothing, est)
     @test Set(row.name for row in est) ==
-        Set(Symbol.(["north.shape", "south.shape"]))
+        Set(Symbol.(["north.alpha", "south.alpha"]))
 end
 
 @testitem "reconstruct matches ComposedDistributions.reconstruct exactly" setup = [ComposedFixture] begin
@@ -115,7 +116,7 @@ end
 @testitem "NamedTuple-record batch: cached scoring matches uncached, missing preserved (#115)" setup = [
     ComposedFixture,
 ] begin
-    using ComposedDistributions: _named_value_vector
+    using ComposedDistributions: named_value_vector
 
     # A record with a `missing` field: the censored `AbstractVector{>:Missing}`
     # `logpdf` specialisation must still be selected after the batch is
@@ -135,7 +136,7 @@ end
     # conversion exactly.
     @test prob.scored_data isa Vector{Vector{Union{Missing, Float64}}}
     for i in eachindex(data)
-        @test isequal(prob.scored_data[i], _named_value_vector(plain_tree, data[i]))
+        @test isequal(prob.scored_data[i], named_value_vector(plain_tree, data[i]))
     end
 
     # The method actually selected for the cached vector is the censored

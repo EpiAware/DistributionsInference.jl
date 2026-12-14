@@ -19,7 +19,7 @@ jobs:
   test:
     uses: EpiAware/.github/.github/workflows/tests.yml@bc6b889f15e952ddd6b2effdb1f5608f0b9465c6
     with:
-      julia_versions: '["1.11", "1", "pre"]'
+      julia_versions: '["1.12", "1", "pre"]'
       # Collect coverage on the ubuntu leg that already runs the whole
       # suite and upload it, rather than running a second full suite just
       # for coverage. The reusable's `fail_ci_if_error` defaults to true,

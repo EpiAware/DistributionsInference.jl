@@ -27,8 +27,8 @@ end
     d = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0)
     rows = DistributionsInference.parameter_rows(d)
     @test length(rows) == 2
-    @test rows[1].name == :shape && rows[1].value == 2.0
-    @test rows[2].name == :scale && rows[2].value == 1.0
+    @test rows[1].name == :alpha && rows[1].value == 2.0
+    @test rows[2].name == :theta && rows[2].value == 1.0
     @test all(row -> row.prior === nothing, rows)
     sup = (minimum(Gamma(2.0, 1.0)), maximum(Gamma(2.0, 1.0)))
     @test all(row -> row.support == sup, rows)
@@ -47,7 +47,7 @@ end
     d = thin(Gamma(2.0, 1.0), 0.3)
     rows = DistributionsInference.parameter_rows(d)
     @test length(rows) == 3
-    @test [row.name for row in rows] == [:shape, :scale, :thin]
+    @test [row.name for row in rows] == [:alpha, :theta, :thin]
     @test rows[3].value == 0.3
     @test rows[3].support == (0.0, 1.0)
     # Reported (inventoried), but not automatically ESTIMATED — every row is
@@ -70,39 +70,27 @@ end
     d = thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), 0.4)
     rows = DistributionsInference.parameter_rows(d)
     @test length(rows) == 3
-    @test [row.name for row in rows] == [:shape, :scale, :thin]
+    @test [row.name for row in rows] == [:alpha, :theta, :thin]
     @test [row.value for row in rows] == [2.0, 1.0, 0.4]
 end
 
-@testitem "parameter_rows: double-thin diverges from the tree-context report (#30)" setup = [ModifiedFixture] begin
-    # thin(thin(Gamma(...))): the standalone path collects BOTH thin factors
-    # but collides on the name :thin (four rows, two named :thin), while
-    # ComposedDistributions' own tree-context `params_table` (reached via
-    # ModifiedDistributionsComposedDistributionsExt's `extra_leaf_params`)
-    # returns early at the first ThinOp and silently drops the inner factor
-    # (three rows). Neither behaviour is right, and a leaf should report the
-    # same parameter set standalone as inside a tree — captured broken here
-    # rather than fixed, since the fix (e.g. indexing repeated extra names
-    # thin_1/thin_2) must land on both packages in lockstep (#30).
-    using ComposedDistributions: compose, params_table
+@testitem "parameter_rows: double-thin agrees with the tree-context report (#30)" setup = [ModifiedFixture] begin
+    # thin(thin(Gamma(...))): repeated thin factors are named by
+    # `ModifiedDistributions.thin_layer_key` (`:thin_1` outermost, `:thin_2`),
+    # standalone and inside a composed tree alike.
+    using ComposedDistributions: compose, composed_to_table
 
     d = thin(thin(Gamma(2.0, 1.0), 0.3), 0.5)
 
     standalone_rows = DistributionsInference.parameter_rows(d)
-    @test length(standalone_rows) == 4
     @test [row.name for row in standalone_rows] ==
-        [:shape, :scale, :thin, :thin]
+        [:alpha, :theta, :thin_1, :thin_2]
     @test [row.value for row in standalone_rows] == [2.0, 1.0, 0.5, 0.3]
 
-    tree = compose((leaf = d,))
-    tbl = params_table(tree)
-    @test length(tbl.edge) == 3
-    @test collect(tbl.param) == [:shape, :scale, :thin]
-    @test collect(tbl.value) == [2.0, 1.0, 0.5]
-
-    # The property that should hold and currently does not: a leaf reports
-    # the same parameter count standalone as inside a tree.
-    @test_broken length(standalone_rows) == length(tbl.edge)
+    tbl = composed_to_table(compose((leaf = d,)))
+    is_param = tbl.role .== :param
+    @test tbl.param[is_param] == [row.name for row in standalone_rows]
+    @test tbl.value[is_param] == [row.value for row in standalone_rows]
 end
 
 @testitem "reconstruct: identity at the empty vector, rejects non-empty" setup = [ModifiedFixture] begin
@@ -133,13 +121,13 @@ end
 
     template = affine(Gamma(2.0, 1.0); scale = affine_scale, shift = affine_shift)
     rows = DistributionsInference.with_priors(
-        template; priors = Dict(:shape => LogNormal(log(2.0), 0.5))
+        template; priors = Dict(:alpha => LogNormal(log(2.0), 0.5))
     )
-    @test rows[1].name == :shape && rows[1].prior isa LogNormal
-    # :scale (the Gamma's own, not the Affine's) gets a support-derived
+    @test rows[1].name == :alpha && rows[1].prior isa LogNormal
+    # :theta (the Gamma's own, not the Affine's) gets a support-derived
     # default prior — with_priors fills EVERY row, not just the
     # overridden one.
-    @test rows[2].name == :scale && rows[2].prior !== nothing
+    @test rows[2].name == :theta && rows[2].prior !== nothing
     @test DistributionsInference.flat_dimension(rows) == 2
 
     # A loglik that rebuilds the concrete Affine(Gamma(...)) from the rows'

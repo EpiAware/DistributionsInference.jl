@@ -6,10 +6,12 @@ Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 Chairmarks = "0ca39b1e-fe0b-4e98-acfc-b1656634c4de"
 ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
+ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 DataFramesMeta = "1313f7d8-7da2-5740-9ea0-a2ca25f37964"
 DifferentiationInterfaceTest = "a82114a7-5aa3-49a8-9643-716bb13727a3"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
+EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 DocumenterCitations = "daee34ce-89f3-4625-b898-19384cb65244"
 DocumenterVitepress = "4710194d-e776-4893-9690-8d956a29c365"
@@ -27,6 +29,11 @@ Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [sources]
+# Drop when EpiAwareADTools 0.2.5, ConvolvedDistributions 0.5.0,
+# ComposedDistributions 0.2.0 and ModifiedDistributions 0.2.0 are registered.
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "0369a684bc7cc733f53a404d01b2ec9d98d24858"}  # pragma: allowlist secret
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "000b5398f304e8ecb0154357d9371c6a7d40ab9b"}  # pragma: allowlist secret
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "e3c103976cc98d7f85b3da07496709d162d1479a"}  # pragma: allowlist secret
 ADFixtures = {path = "../test/ADFixtures"}
 DistributionsInference = {path = ".."}
 
@@ -36,7 +43,9 @@ AlgebraOfGraphics = "0.13"
 Bijectors = "0.13, 0.14, 0.15, 0.16"
 CairoMakie = "0.15"
 Chairmarks = "1"
-ComposedDistributions = "0.1, 0.2"
+ComposedDistributions = "0.2"
+ConvolvedDistributions = "0.5"
+EpiAwareADTools = "0.2.5"
 DataFramesMeta = "0.15"
 DifferentiationInterfaceTest = "0.9, 0.10, 0.11"
 Distributions = "0.25.117"
@@ -45,7 +54,7 @@ DocumenterCitations = "1"
 DocumenterVitepress = "0.3"
 DynamicPPL = "0.40, 0.41, 0.42"
 EpiAwarePackageTools = "0.5.3"
-FlexiChains = "0.4, 0.5, 0.6, 0.7"
+FlexiChains = "0.7"
 ForwardDiff = "0.10, 1"
 LinearAlgebra = "1"
 Literate = "2"
