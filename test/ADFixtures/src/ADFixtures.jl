@@ -249,6 +249,7 @@ _turing_target(x, ldf) = LogDensityProblems.logdensity(ldf, x)
 
 # Gamma-distributed observations, shared by the Gamma-family scenarios.
 const _GAMMA_DATA = [0.5, 1.2, 2.5, 3.8, 5.1]
+const _COUNT_DATA = [0, 1, 3, 0, 2, 5, 1, 0, 0, 4]
 # Real-line observations for the Normal-family scenarios.
 const _NORMAL_DATA = [-0.8, 0.3, 1.4, 0.9, -0.2]
 # Unit-interval observations for the Beta-family scenarios.
@@ -490,6 +491,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scen(
         _engine_target, [0.6, 0.9, 0.7, 1.0], (Constant(shared_prob),),
         "convolved engine logdensity (shared component)"
+    )
+    # `NegBin(R, k)` delegates to the `(r, p)` negative binomial.
+    negbin_prob = DistributionsInference.distribution_to_logdensity(
+        NegBin(1.5, 0.8), _COUNT_DATA
+    )
+    scen(
+        _engine_target, [1.7, 0.9], (Constant(negbin_prob),),
+        "engine logdensity (NegBin in mean and dispersion)"
     )
     truncated_prob = DistributionsInference.distribution_to_logdensity(
         truncated(Gamma(2.0, 1.5), 0.0, 8.0), _GAMMA_DATA
