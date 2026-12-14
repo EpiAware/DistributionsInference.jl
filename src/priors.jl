@@ -141,11 +141,12 @@ refuses to invent one).
 using DistributionsInference, Distributions
 
 template = with_priors(Gamma(2.0, 2.0); priors = Dict(:alpha => LogNormal(log(2.5), 0.3)))
-DistributionsInference.reconstruct(template, [3.0, 1.5])
+fitted = DistributionsInference.reconstruct(template, [3.0, 1.5])
+(fitted isa Gamma, fitted.α, fitted.θ)
 
 # output
 
-Gamma{Float64}(α=3.0, θ=1.5)
+(true, 3.0, 1.5)
 ```
 
 # See also
