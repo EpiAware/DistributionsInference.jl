@@ -401,3 +401,10 @@ round(DistributionsInference.extra_logprior(
 - [`extra_prior_state`](@ref): precomputed once, threaded in as `state`.
 "
 extra_logprior(obj, reconstructed, x, state) = 0.0
+
+# The tag a component carries when it is shared across positions of a larger
+# distribution (a `ComposedDistributions.Shared` leaf), or `nothing` for an
+# ordinary component. A convolution's codec reads it so that every occurrence of
+# one tag is a single parameter set. The `ComposedDistributions` extension adds
+# the `Shared` method.
+_share_tag(::Any) = nothing
