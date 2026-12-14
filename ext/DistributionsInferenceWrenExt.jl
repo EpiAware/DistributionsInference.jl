@@ -1,22 +1,21 @@
 module DistributionsInferenceWrenExt
 
 # DistributionsInference x Wren: wraps the PPL-neutral fit protocol as a
-# `WrenCore.Model`, runs `Wren.nuts`, and reads `Wren` `VNChain`s back through
-# `inference_to_distributions`, `inference_to_distribution`, and
-# `inference_to_parameters` while preserving all `FlexiChains.Extra` entries.
+# `WrenCore.Model` and reads the `VNChain` `Wren.nuts` returns back through
+# `inference_to_distribution` and `inference_to_parameters`, preserving all
+# `FlexiChains.Extra` entries. The model's one parameter block is always `θ`
+# (`@wren` fixes the name at macro expansion), so there is no `prefix`.
 # Docstrings live on the stubs in `src/wren.jl` and `src/inference.jl`.
 
 using DistributionsInference: DistributionsInference, template, flat_priors,
     extra_logprior, estimated_rows, reconstruct, distribution_to_logdensity,
-    _check_generic_fields, _validate_sampled_rows
+    _check_generic_fields, _validate_sampled_rows, _check_keywords
 import DistributionsInference: distribution_to_wren,
-    inference_to_distribution, inference_to_distributions,
-    inference_to_parameters
+    inference_to_distribution, inference_to_parameters
 using Distributions: Distributions
 using FlexiChains: FlexiChains
 using Random: Random
-using Wren: @addloglikelihood, @vn, @wren, AutoForwardDiff, VarName, WrenCore,
-    nuts
+using Wren: @addloglikelihood, @vn, @wren, VarName
 
 # Build the named product prior as a concrete `ProductNamedTupleDistribution`.
 function _wren_product_prior(rows, priors)
@@ -42,9 +41,10 @@ end
 
 function distribution_to_wren(
         obj, data;
-        loglik = DistributionsInference._default_loglik
+        loglik = DistributionsInference._default_loglik, kwargs...
     )
-    rows = _validate_sampled_rows(:distribution_to_wren, obj; allow_empty = false)
+    _check_keywords(:distribution_to_wren, kwargs, (:loglik,))
+    rows = _validate_sampled_rows(:distribution_to_wren, obj)
     prob = distribution_to_logdensity(obj, data; loglik = loglik)
     nt_dist = _wren_product_prior(rows, flat_priors(prob))
     return _fit_wren_model(
@@ -53,39 +53,10 @@ function distribution_to_wren(
     )
 end
 
-function _require_available_ad(adtype)
-    WrenCore.DI.check_available(adtype) && return adtype
-    hint = adtype isa AutoForwardDiff ? "Load `ForwardDiff` (`using ForwardDiff`) " :
-        "Load the backend package for `$(typeof(adtype))` "
-    throw(
-        ArgumentError(
-            "distribution_to_wren requires an available AD backend for " *
-                "`adtype = $(repr(adtype))`. $(hint)or pass another loaded `adtype`."
-        )
-    )
-end
-
-function distribution_to_wren(
-        obj, data, nsamples::Integer;
-        nchains::Integer = 1,
-        adtype = AutoForwardDiff(),
-        rng::Random.AbstractRNG = Random.default_rng(),
-        progress::Bool = false,
-        loglik = DistributionsInference._default_loglik,
-        kwargs...
-    )
-    _require_available_ad(adtype)
-    model = distribution_to_wren(obj, data; loglik = loglik)
-    return nuts(
-        rng, model, nsamples, nchains;
-        adtype = adtype, progress = progress, kwargs...
-    )
-end
-
 # Extract the `@vn(θ)` NamedTuple draws onto dotted `Symbol` parameters while
 # preserving `FlexiChains.Extra` diagnostics, iter/chain indices, and timings.
 function _wren_to_symbol_chain(obj, chain::FlexiChains.FlexiChain{<:VarName})
-    rows = _validate_sampled_rows(:distribution_to_wren, obj; allow_empty = false)
+    rows = _validate_sampled_rows(:distribution_to_wren, obj)
     vn = @vn(θ)
     params = FlexiChains.parameters(chain)
     vn in params || throw(
@@ -121,25 +92,13 @@ function _wren_to_symbol_chain(obj, chain::FlexiChains.FlexiChain{<:VarName})
     )
 end
 
-function inference_to_distributions(
-        obj, chain::FlexiChains.FlexiChain{<:VarName};
-        kwargs...
-    )
-    return inference_to_distributions(obj, _wren_to_symbol_chain(obj, chain); kwargs...)
-end
-
 function inference_to_distribution(
-        obj, chain::FlexiChains.FlexiChain{<:VarName};
+        obj, chain::FlexiChains.FlexiChain{<:VarName}, reduction = nothing;
         kwargs...
     )
-    return inference_to_distribution(obj, _wren_to_symbol_chain(obj, chain); kwargs...)
-end
-
-function inference_to_distribution(
-        obj, chain::FlexiChains.FlexiChain{<:VarName}, summary;
-        kwargs...
+    return inference_to_distribution(
+        obj, _wren_to_symbol_chain(obj, chain), reduction; kwargs...
     )
-    return inference_to_distribution(obj, _wren_to_symbol_chain(obj, chain), summary; kwargs...)
 end
 
 function inference_to_parameters(

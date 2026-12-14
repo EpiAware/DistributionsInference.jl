@@ -4,7 +4,8 @@
 module DistributionsInferenceBijectorsExt
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    logdensity, template, flat_priors
+    UnconstrainedLogDensity, logdensity, template, flat_priors,
+    _check_keywords
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 using Distributions: MvNormal
 using FlexiChains: FlexiChains
@@ -67,6 +68,34 @@ function DistributionsInference.to_unconstrained(
     return [_row_bijector(priors[i], i)(x[i]) for i in eachindex(x)]
 end
 
+# The `UnconstrainedLogDensity` wrapper carries the same transform: each
+# method unwraps to the constrained problem.
+function DistributionsInference.to_constrained(
+        prob::UnconstrainedLogDensity, z::AbstractVector
+    )
+    return DistributionsInference.to_constrained(prob.prob, z)
+end
+
+function DistributionsInference.to_unconstrained(
+        prob::UnconstrainedLogDensity, x::AbstractVector
+    )
+    return DistributionsInference.to_unconstrained(prob.prob, x)
+end
+
+# On the wrapper the Jacobian is already inside `logdensity`, so the objective
+# is its negation.
+function DistributionsInference.logdensity_to_objective(
+        prob::UnconstrainedLogDensity
+    )
+    return z::AbstractVector -> -logdensity(prob, z)
+end
+
+function DistributionsInference.objective_to_distribution(
+        prob::UnconstrainedLogDensity, z::AbstractVector
+    )
+    return DistributionsInference.objective_to_distribution(prob.prob, z)
+end
+
 # Composes `to_constrained` with the core `logdensity`.
 function DistributionsInference.logdensity_to_objective(prob::FitLogDensity)
     return function (z::AbstractVector)
@@ -104,8 +133,9 @@ end
 # non-matching shape) breaks this call.
 function DistributionsInference.inference_to_parameter_distribution(
         obj, chain::FlexiChains.FlexiChain;
-        draws = nothing, rng = Random.default_rng()
+        draws = nothing, rng = Random.default_rng(), kwargs...
     )
+    _check_keywords(:inference_to_parameter_distribution, kwargs, (:draws, :rng))
     nt = DistributionsInference.inference_to_parameters(
         obj, chain; draws = draws, rng = rng
     )
@@ -169,7 +199,10 @@ end
 
 function DistributionsInference.inference_to_parameter_distribution(
         obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}};
-        draws = nothing, nchains::Int = 1, rng = Random.default_rng()
+        draws = nothing, nchains::Int = 1, rng = Random.default_rng(), kwargs...
+    )
+    _check_keywords(
+        :inference_to_parameter_distribution, kwargs, (:draws, :nchains, :rng)
     )
     return DistributionsInference.inference_to_parameter_distribution(
         obj,

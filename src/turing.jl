@@ -6,42 +6,46 @@
 
 A DynamicPPL model over a fittable object's estimated parameters.
 
-`distribution_to_turing(obj, data)` returns a `DynamicPPL`/`Turing` model
-whose free parameters are the estimated parameters of `obj` (one `~` site per
+`distribution_to_turing(obj, data)` returns a `DynamicPPL`/`Turing` model whose
+free parameters are the estimated parameters of `obj`: one `~` site per
 [`estimated_rows`](@ref)`(obj)` row, the same flat parameters
-[`distribution_to_logdensity`](@ref) exposes), so a fitted posterior is
-sampleable with `sample(distribution_to_turing(obj, data), NUTS(), ...)`. It
-is a light wrapper on the [`distribution_to_logdensity`](@ref) codec: each
+[`distribution_to_logdensity`](@ref) exposes.
+It returns the model only.
+Sample it with `Turing`'s own tools, for example
+`sample(distribution_to_turing(obj, data), NUTS(), 1000)`.
+
+It is a light wrapper on the [`distribution_to_logdensity`](@ref) codec: each
 estimated row is a named `~` site sampled from its own `prior`, and the data
 likelihood plus [`extra_logprior`](@ref) are added with
 `DynamicPPL.@addlogprob!` from the codec's [`reconstruct`](@ref)`(obj, θ)`
-scored by `loglik`. The model's total log-density equals
+scored by `loglik`.
+The model's total log-density equals
 [`logdensity`](@ref)`(distribution_to_logdensity(obj, data), x)` at the
 corresponding constrained `x` by construction.
 
-The `~` sites are named to match the
-[`inference_to_distributions`](@ref) contract exactly: an
-estimated row's dotted `name` (e.g. `Symbol(\"onset.shape\")`) becomes the
-`VarName` `<prefix>.onset.shape`, so a chain from
-`sample(distribution_to_turing(obj, data), ...; chain_type =
-FlexiChains.FlexiChain{VarName})` reads back through
-[`inference_to_distribution`](@ref)/[`inference_to_distributions`](@ref)
-unchanged (that `VarName`-keyed dispatch lives in the
-`DistributionsInferenceDynamicPPLReadbackExt` extension, so it needs
-`FlexiChains` loaded too; `distribution_to_turing` itself does not).
+The `~` sites are named to match [`inference_to_distribution`](@ref) exactly:
+an estimated row's dotted `name` (e.g. `Symbol(\"onset.shape\")`) becomes the
+`VarName` `<prefix>.onset.shape`, so the chain `sample` returns reads back
+through [`inference_to_distribution`](@ref) and
+[`inference_to_parameters`](@ref) unchanged.
+That `VarName`-keyed dispatch lives in the
+`DistributionsInferenceDynamicPPLReadbackExt` extension; `distribution_to_turing`
+itself needs only `DynamicPPL`.
 
-An estimated row with no fixed `prior` (`prior === nothing`, scored instead
-through [`extra_logprior`](@ref) — an object-dependent prior, e.g. a
-hierarchical population term; see [`parameter_rows`](@ref)) has no `~` site to
-sample it from and is rejected with an `ArgumentError`. Sample such an object
-with [`distribution_to_logdensity`](@ref) + `LogDensityProblemsAD` (the
-`LogDensityProblems` extension) instead.
+An object that estimates nothing is an `ArgumentError`, as is an estimated row
+with no fixed `prior` (`prior === nothing`, scored instead through
+[`extra_logprior`](@ref), e.g. a hierarchical population term; see
+[`parameter_rows`](@ref)), which has no `~` site to sample it from.
+Sample such an object with [`distribution_to_logdensity`](@ref) +
+`LogDensityProblemsAD` instead.
+An unknown keyword is an `ArgumentError` naming it and the valid set.
 
 A gradient-based sampler (e.g. `NUTS`) evaluates [`reconstruct`](@ref) at a
 `ForwardDiff.Dual`-valued flat vector, so each estimated field of `obj`'s type
-must be generically typed. A field concretely typed `Float64` errors under
-`NUTS`; a gradient-free sampler such as `AdvancedMH` has no such constraint.
+must be generically typed.
+A field concretely typed `Float64` errors under `NUTS`.
 
+`dist_to_turing` is an alias for this function.
 This method is available only when `DynamicPPL` is loaded.
 
 # Arguments
@@ -58,7 +62,6 @@ This method is available only when `DynamicPPL` is loaded.
 # Examples
 ```julia
 using DistributionsInference, Distributions, DynamicPPL, Turing, Random
-using FlexiChains: FlexiChains, FlexiChain
 
 struct TuringGammaLeaf{S <: Real}
     shape::S
@@ -82,16 +85,14 @@ leaf = TuringGammaLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
 
 Random.seed!(1)
-chain = sample(distribution_to_turing(leaf, data), NUTS(), 200;
-    chain_type = FlexiChain{VarName}, progress = false)
+chain = sample(dist_to_turing(leaf, data), NUTS(), 200; progress = false)
 fitted = inference_to_distribution(leaf, chain, mean)
 fitted.scale  # the fixed parameter, untouched
 ```
 
 # See also
 - [`distribution_to_logdensity`](@ref): the PPL-neutral log-density this wraps.
-- [`inference_to_distribution`](@ref) / [`inference_to_distributions`](@ref):
-  read a fitted chain back onto `obj`.
+- [`inference_to_distribution`](@ref): read a sampled chain back onto `obj`.
 - [`parameter_rows`](@ref) / [`reconstruct`](@ref): the fit protocol this reads.
 "
 function distribution_to_turing end
@@ -99,13 +100,42 @@ function distribution_to_turing end
 # The guard for a session without `DynamicPPL`. The docstring stays on the
 # function binding above, so it is declared separately; the extension's method
 # takes exactly `(obj, data)`, so this trails a `Vararg` to stay strictly less
-# specific than it.
+# specific than it. With the extension loaded it is reached only by a call with
+# extra positional arguments, which this verb no longer takes.
 function distribution_to_turing(obj, data, rest...; kwargs...)
-    return _extension_required(
+    isempty(rest) && return _extension_required(
         :distribution_to_turing, "DynamicPPL",
         "DistributionsInferenceDynamicPPLExt"
     )
+    return _model_only(:distribution_to_turing, "`sample(model, sampler, n)`")
 end
+
+@doc "
+
+Alias for [`distribution_to_turing`](@ref).
+
+`dist_to_turing` is the same function under a shorter name: the binding is
+identical, so every method, keyword and result is the same.
+
+# Arguments
+- `args...`: the arguments of [`distribution_to_turing`](@ref), unchanged.
+
+# Keyword Arguments
+- `kwargs...`: the keywords of [`distribution_to_turing`](@ref), unchanged.
+
+
+# Examples
+```jldoctest
+using DistributionsInference
+
+dist_to_turing === distribution_to_turing
+
+# output
+
+true
+```
+"
+const dist_to_turing = distribution_to_turing
 
 # The `VarName` an estimated row's `~` site carries, given the model `prefix`
 # and the row's dotted `name` (e.g. prefix `:d`, name `Symbol("onset.shape")`

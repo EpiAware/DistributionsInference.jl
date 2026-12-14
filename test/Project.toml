@@ -1,6 +1,5 @@
 [deps]
 ADTypes = "47edcb42-4c32-4615-8424-f2b9edc5f35b"
-AdvancedMH = "5b7e9947-ddc0-4b3f-9b55-0d8042f74170"
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
 Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
@@ -33,14 +32,13 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 [sources]
 DistributionsInference = {path = ".."}
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "7e3454fff110317fcc2873c82d50aedee3c3f3f8"}  # pragma: allowlist secret
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "e0fa58ed7e87d05e6a13fbfa9952056d21601564"}  # pragma: allowlist secret
-CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "96be030f11de5ae8173858ed40298194d2499104"}  # pragma: allowlist secret
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "6c30e733696cb3e18946c75d6967426fe6aca8e7"}  # pragma: allowlist secret
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "f96334561aa1965f98fe86e81f26fd82945a2f49"}  # pragma: allowlist secret
+CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "8e24fb68e516b58ae5a3123c5d14aa1eb077f483"}  # pragma: allowlist secret
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "31c72a5153467ab52e46520793bde3883b54665d"}  # pragma: allowlist secret
 ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "f2a56d697591fb78b454f79a964317b5231d3501"}  # pragma: allowlist secret
 
 [compat]
 ADTypes = "1"
-AdvancedMH = "0.8"
 Aqua = "0.8"
 BenchmarkTools = "1.4"
 Bijectors = "0.13, 0.14, 0.15, 0.16"

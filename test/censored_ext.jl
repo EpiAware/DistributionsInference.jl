@@ -62,8 +62,8 @@ end
     @test_throws DimensionMismatch reconstruct(d, [1.0])
 end
 
-@testitem "end-to-end: a double-interval-censored Gamma is fitted by optimise_distribution" setup = [CensoredFixture] begin
-    using Random, Optim, Bijectors
+@testitem "end-to-end: a double-interval-censored Gamma is fitted by an unconstrained Optim fit" setup = [CensoredFixture, OptimFit] begin
+    using Random
     truth = double_interval_censored(
         Gamma(2.5, 1.2); primary_event = Uniform(0, 1), interval = 1.0
     )
@@ -71,15 +71,15 @@ end
         Gamma(2.0, 1.0); primary_event = Uniform(0, 1), interval = 1.0
     )
     data = rand(Xoshiro(3), truth, 600)
-    fitted = optimise_distribution(template, data, LBFGS())
+    fitted = optim_fit(template, data)
     fitted_gamma = get_dist(get_dist(fitted))
     # The mean is well identified by interval-censored data; the shape and
     # scale trade off, so check the product.
     @test abs(mean(fitted_gamma) - mean(Gamma(2.5, 1.2))) < 0.5
 end
 
-@testitem "end-to-end: a censored leaf inside a composed tree is fitted" setup = [CensoredFixture] begin
-    using Random, Optim, Bijectors, ComposedDistributions
+@testitem "end-to-end: a censored leaf inside a composed tree is fitted" setup = [CensoredFixture, OptimFit] begin
+    using Random, ComposedDistributions
     using ComposedDistributions: sequential, uncertain, event
     mk(a, t) = sequential(
         :a => uncertain(
@@ -94,7 +94,7 @@ end
     data = [rand(Xoshiro(i), truth) for i in 1:400]
     template = mk(2.0, 1.0)
     @test DistributionsInference.flat_dimension(template) == 2
-    fitted = optimise_distribution(template, data, LBFGS())
+    fitted = optim_fit(template, data)
     fitted_a = get_dist(event(fitted, :a))
     @test abs(mean(fitted_a) - mean(Gamma(2.5, 1.2))) < 0.5
 end

@@ -240,7 +240,7 @@ end
     expected_x = [mean(d[i] for d in draws) for i in 1:n]
     @test fitted == ComposedDistributions.reconstruct(tree, expected_x)
 
-    all_fitted = DistributionsInference.inference_to_distributions(tree, chain)
+    all_fitted = DistributionsInference.inference_to_distribution(tree, chain; each = true)
     @test length(all_fitted) == length(draws)
     @test all_fitted[end] == ComposedDistributions.reconstruct(tree, draws[end])
 end
@@ -264,7 +264,11 @@ end
 
     data = [[0.5, 0.6], [1.0, 0.9], [0.8, 0.7]]
     Random.seed!(23)
-    chain = DistributionsInference.distribution_to_wren(shared_tree, data, 200)
+    chain = Wren.nuts(
+        Random.default_rng(),
+        DistributionsInference.distribution_to_wren(shared_tree, data), 200, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
 
     # Exactly one site for the tie, at the tag's dotted name, not one per
     # occurrence.
@@ -283,7 +287,11 @@ end
 
     data = [0.8, 1.5, 2.2, 0.6]
     Random.seed!(7)
-    chain = DistributionsInference.distribution_to_wren(resolve_tree, data, 200)
+    chain = Wren.nuts(
+        Random.default_rng(),
+        DistributionsInference.distribution_to_wren(resolve_tree, data), 200, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
 
     fitted = DistributionsInference.inference_to_distribution(
         resolve_tree, chain, mean
@@ -300,8 +308,10 @@ end
     Random.seed!(13)
     # Keep initial stepsize small so DynamicHMC leapfrog does not overshoot
     # `exp(μ + exp(log_σ) * z)` to 0.0 on the unconstrained hierarchical funnel.
-    chain = DistributionsInference.distribution_to_wren(
-        noncentred_tree, data, 200;
+    chain = Wren.nuts(
+        Random.default_rng(),
+        DistributionsInference.distribution_to_wren(noncentred_tree, data), 200, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false,
         init = Wren.FromUnconstrainedInterval(-0.1, 0.1),
         initial_stepsize = 0.01
     )

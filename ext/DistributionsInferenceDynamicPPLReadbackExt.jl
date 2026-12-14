@@ -12,7 +12,7 @@ module DistributionsInferenceDynamicPPLReadbackExt
 using DistributionsInference: DistributionsInference, estimated_rows,
     _row_varname
 import DistributionsInference: inference_to_distribution,
-    inference_to_distributions
+    inference_to_parameters
 using DynamicPPL: VarName
 using FlexiChains: FlexiChains
 
@@ -53,28 +53,20 @@ end
 
 # `prefix` must match the one `distribution_to_turing` was called with; every
 # other keyword forwards to the `Symbol`-keyed method.
-function inference_to_distributions(
+function inference_to_distribution(
+        obj, chain::FlexiChains.FlexiChain{<:VarName}, reduction = nothing;
+        prefix::Symbol = :d, kwargs...
+    )
+    symbol_chain = _to_symbol_chain(obj, chain, prefix)
+    return inference_to_distribution(obj, symbol_chain, reduction; kwargs...)
+end
+
+function inference_to_parameters(
         obj, chain::FlexiChains.FlexiChain{<:VarName};
         prefix::Symbol = :d, kwargs...
     )
     symbol_chain = _to_symbol_chain(obj, chain, prefix)
-    return inference_to_distributions(obj, symbol_chain; kwargs...)
-end
-
-function inference_to_distribution(
-        obj, chain::FlexiChains.FlexiChain{<:VarName};
-        prefix::Symbol = :d, kwargs...
-    )
-    symbol_chain = _to_symbol_chain(obj, chain, prefix)
-    return inference_to_distribution(obj, symbol_chain; kwargs...)
-end
-
-function inference_to_distribution(
-        obj, chain::FlexiChains.FlexiChain{<:VarName}, summary;
-        prefix::Symbol = :d, kwargs...
-    )
-    symbol_chain = _to_symbol_chain(obj, chain, prefix)
-    return inference_to_distribution(obj, symbol_chain, summary; kwargs...)
+    return inference_to_parameters(obj, symbol_chain; kwargs...)
 end
 
 end # module DistributionsInferenceDynamicPPLReadbackExt

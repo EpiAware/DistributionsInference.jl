@@ -114,6 +114,14 @@ directly usable as `obj`'s replacement row set — e.g. feeding
 ([`parameter_rows`](@ref)`(rows) === rows`) — so `with_priors(obj)` alone is
 the estimate-everything path for any fit-protocol object.
 
+A parameter is fitted only when its row carries a prior.
+The thinning probability `p` of a `thin` layer on a modified distribution, for
+example, is a row with `prior = nothing`, so it stays fixed at its value unless
+a prior is attached, with `priors = Dict(Symbol(\"p\") => prior)` here or in the
+object's own rows.
+`with_priors(obj)` without overrides gives it the support-derived default
+prior along with every other row.
+
 # Arguments
 - `obj`: the fittable object (or a bare row vector).
 

@@ -95,14 +95,14 @@ end
     @test_throws DimensionMismatch reconstruct(d, [1.0])
 end
 
-@testitem "end-to-end: a standalone modifier is fitted by optimise_distribution" setup = [ModifiedFixture] begin
-    using Random, Optim, Bijectors
+@testitem "end-to-end: a standalone modifier is fitted by an unconstrained Optim fit" setup = [ModifiedFixture, OptimFit] begin
+    using Random
     true_shape, true_scale = 3.0, 1.2
     template = affine(Gamma(2.0, 1.0); scale = 1.5, shift = 0.5)
     data = rand(
         Xoshiro(1), affine(Gamma(true_shape, true_scale); scale = 1.5, shift = 0.5), 800
     )
-    fitted = optimise_distribution(template, data, LBFGS())
+    fitted = optim_fit(template, data)
     fitted_gamma = ModifiedDistributions.get_dist(fitted)
     @test abs(shape(fitted_gamma) - true_shape) < 0.6
     @test abs(scale(fitted_gamma) - true_scale) < 0.6

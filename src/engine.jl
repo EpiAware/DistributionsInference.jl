@@ -226,9 +226,9 @@ priors off `obj`'s [`parameter_rows`](@ref) (the estimation boundary). The
 result evaluates the (unnormalised) log-posterior over the estimated flat
 parameter vector via [`logdensity`](@ref), on the constrained scale: each
 prior is scored directly against its row's value with no Jacobian correction.
-An object with no estimated rows estimates nothing: the flat vector is empty
-and `logdensity` is just the data likelihood. Sampling on the unconstrained
-scale (the transform and its log-Jacobian) is a `Bijectors` extension concern.
+Sampling or optimising on the unconstrained scale (the transform and its
+log-Jacobian) is a `Bijectors` extension concern, reached with
+`unconstrained = true`.
 
 A conditionally available exact likelihood is a `loglik` the caller writes and
 passes in, not a helper this package adds. Choose between the exact and
@@ -245,6 +245,19 @@ named structural reason, the convention [`to_constrained`](@ref) and
 # Keyword Arguments
 - `loglik`: a reducer `(obj, data) -> Real` scoring `data` against the
   reconstructed object (default: sum of `logpdf(obj, record)`).
+- `unconstrained`: when `true`, return an [`UnconstrainedLogDensity`](@ref)
+  whose flat vector lives on the unconstrained scale and whose
+  [`logdensity`](@ref) carries the transform's log-Jacobian, ready for an
+  optimiser or a sampler that wants an unconstrained target (default `false`).
+  This needs `Bijectors` loaded.
+
+An unknown keyword is an `ArgumentError` naming it and the valid set.
+An object that estimates nothing is an `ArgumentError` too: every verb here
+works on the estimated parameters, so give a parameter a prior (see
+[`with_priors`](@ref)) or read [`parameter_rows`](@ref) to see which rows are
+fixed.
+
+`dist_to_logdensity` is an alias for this function.
 
 # Examples
 ```jldoctest
@@ -329,8 +342,81 @@ DistributionsInference.flat_dimension(leaf2)
 - [`logdensity`](@ref): evaluate the assembled spec on a flat vector.
 - [`parameter_rows`](@ref), [`reconstruct`](@ref): the fit protocol this reads.
 "
-function distribution_to_logdensity(obj, data; loglik = _default_loglik)
-    return FitLogDensity(obj, data, loglik)
+function distribution_to_logdensity(
+        obj, data; loglik = _default_loglik, unconstrained::Bool = false,
+        kwargs...
+    )
+    _check_keywords(
+        :distribution_to_logdensity, kwargs, (:loglik, :unconstrained)
+    )
+    prob = FitLogDensity(obj, data, loglik)
+    isempty(prob.flat_priors) &&
+        _throw_nothing_estimated(:distribution_to_logdensity, obj)
+    return unconstrained ? UnconstrainedLogDensity(prob) : prob
+end
+
+@doc "
+
+Alias for [`distribution_to_logdensity`](@ref).
+
+`dist_to_logdensity` is the same function under a shorter name: the binding is
+identical, so every method, keyword and result is the same.
+
+# Arguments
+- `args...`: the arguments of [`distribution_to_logdensity`](@ref), unchanged.
+
+# Keyword Arguments
+- `kwargs...`: the keywords of [`distribution_to_logdensity`](@ref), unchanged.
+
+
+# Examples
+```jldoctest
+using DistributionsInference
+
+dist_to_logdensity === distribution_to_logdensity
+
+# output
+
+true
+```
+"
+const dist_to_logdensity = distribution_to_logdensity
+
+@doc "
+
+A [`FitLogDensity`](@ref) on the unconstrained scale.
+
+`UnconstrainedLogDensity` is what
+[`distribution_to_logdensity`](@ref)`(obj, data; unconstrained = true)` returns.
+It wraps the constrained problem and implements `LogDensityProblems` over the
+unconstrained flat vector `z`: its [`logdensity`](@ref) is
+`logdensity(prob, x) + logjac` at `(x, logjac) = `[`to_constrained`](@ref)`(prob,
+z)`, so an optimiser or a sampler works on the whole real line with no further
+setup.
+[`to_unconstrained`](@ref)`(prob)` gives a start point from the template's own
+values, and [`objective_to_distribution`](@ref)`(prob, z)` rebuilds the fitted
+object from a minimiser.
+
+The transform needs `Bijectors` loaded; without it, evaluating this raises the
+usual `ArgumentError` naming the package.
+
+# Fields
+- `prob`: the wrapped constrained [`FitLogDensity`](@ref).
+
+# See also
+- [`distribution_to_logdensity`](@ref): the constructor.
+- [`to_constrained`](@ref), [`to_unconstrained`](@ref): the transform.
+"
+struct UnconstrainedLogDensity{P <: FitLogDensity}
+    prob::P
+end
+
+template(prob::UnconstrainedLogDensity) = template(prob.prob)
+observations(prob::UnconstrainedLogDensity) = observations(prob.prob)
+
+function logdensity(prob::UnconstrainedLogDensity, z::AbstractVector)
+    x, logjac = to_constrained(prob.prob, z)
+    return logdensity(prob.prob, x) + logjac
 end
 
 # `@noinline` keeps the error-message construction (which `show`s `obj`) out
@@ -414,17 +500,9 @@ end
 
 # Validate that every estimated row has a sampling prior (for PPL extensions
 # such as `DynamicPPL` and `Wren` that draw each row from its own `~` prior).
-function _validate_sampled_rows(fn::Symbol, obj; allow_empty::Bool = true)
+function _validate_sampled_rows(fn::Symbol, obj)
+    _require_estimated(fn, obj)
     rows = estimated_rows(obj)
-    if !allow_empty && isempty(rows)
-        throw(
-            ArgumentError(
-                "$fn requires at least one estimated parameter with a `~` " *
-                    "prior; evaluate the fixed object with " *
-                    "`distribution_to_logdensity(obj, data)` instead."
-            )
-        )
-    end
     missing_prior = [row.name for row in rows if row.prior === nothing]
     isempty(missing_prior) || throw(
         ArgumentError(
@@ -449,6 +527,20 @@ _row_logprior(prior, xi) = prior === nothing ? zero(xi) : Distributions.logpdf(p
 # zeroth-order capability is claimed.
 function LogDensityProblems.capabilities(::Type{<:FitLogDensity})
     return LogDensityProblems.LogDensityOrder{0}()
+end
+
+function LogDensityProblems.capabilities(::Type{<:UnconstrainedLogDensity})
+    return LogDensityProblems.LogDensityOrder{0}()
+end
+
+function LogDensityProblems.dimension(prob::UnconstrainedLogDensity)
+    return LogDensityProblems.dimension(prob.prob)
+end
+
+function LogDensityProblems.logdensity(
+        prob::UnconstrainedLogDensity, z::AbstractVector
+    )
+    return logdensity(prob, z)
 end
 
 function LogDensityProblems.dimension(prob::FitLogDensity)
