@@ -31,7 +31,7 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 [sources]
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "7e3454fff110317fcc2873c82d50aedee3c3f3f8"}  # pragma: allowlist secret
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "e0fa58ed7e87d05e6a13fbfa9952056d21601564"}  # pragma: allowlist secret
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "d5d538d046520d270c84ea9cc2f04da3c9b76dbf"}  # pragma: allowlist secret
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "6c30e733696cb3e18946c75d6967426fe6aca8e7"}  # pragma: allowlist secret
 ADFixtures = {path = "../test/ADFixtures"}
 DistributionsInference = {path = ".."}
 
@@ -46,7 +46,7 @@ ConvolvedDistributions = "0.5"
 EpiAwareADTools = "0.2.5"
 DataFramesMeta = "0.15"
 DifferentiationInterfaceTest = "0.9, 0.10, 0.11"
-Distributions = "0.25.117"
+Distributions = "0.25.130"
 Documenter = "1"
 DocumenterCitations = "1"
 DocumenterVitepress = "0.3"

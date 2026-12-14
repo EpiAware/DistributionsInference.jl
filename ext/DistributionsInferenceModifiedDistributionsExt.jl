@@ -57,9 +57,9 @@ function _extra_rows(d)
     n = length(factors)
     return [
         (
-                name = thin_layer_key(i, n), value = factors[i], prior = nothing,
-                support = (0.0, 1.0),
-            ) for i in 1:n
+            name = thin_layer_key(i, n), value = factors[i], prior = nothing,
+            support = (0.0, 1.0),
+        ) for i in 1:n
     ]
 end
 
