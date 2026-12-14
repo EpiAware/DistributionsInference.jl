@@ -636,8 +636,10 @@ end
     @test fitted.scale == 1.5
     @test fitted.shape > 0
 
-    mix = DistributionsInference.inference_to_distribution(leaf, chain)
-    @test mix isa Distributions.MixtureModel
+    # The leaf is not a `Distribution`, so a mixture over draws is refused.
+    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
+        leaf, chain
+    )
     each = DistributionsInference.inference_to_distribution(leaf, chain; each = true)
     @test length(each) == 50
 
