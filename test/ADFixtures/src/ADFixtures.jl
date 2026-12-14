@@ -370,6 +370,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "unconstrained logdensity (logit and log links)"
     )
 
+    # The `unconstrained = true` wrapper `distribution_to_logdensity` returns,
+    # differentiated through its own `logdensity` (the Bijectors transform,
+    # the per-row priors and the data likelihood in one call).
+    wrapped_gamma = DistributionsInference.distribution_to_logdensity(
+        GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA; unconstrained = true
+    )
+    scen(
+        _engine_target, [0.7, 0.2], (Constant(wrapped_gamma),),
+        "unconstrained wrapper logdensity (Gamma shape and scale)"
+    )
+
     # --- The `ComposedDistributions` extension ----------------------------
     composed_prob = DistributionsInference.distribution_to_logdensity(
         _composed_tree(), _COMPOSED_DATA

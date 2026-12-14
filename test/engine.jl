@@ -13,8 +13,15 @@
         sum(y -> logpdf(Gamma(2.5, leaf.scale), y), data)
     @test DistributionsInference.logdensity(prob, x) ≈ expected
 
+    # An object that estimates nothing is refused by the verb; the engine
+    # struct itself still evaluates it, as just the data likelihood.
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
-    fixed_prob = DistributionsInference.distribution_to_logdensity(fixed_leaf, data)
+    @test_throws ArgumentError DistributionsInference.distribution_to_logdensity(
+        fixed_leaf, data
+    )
+    fixed_prob = DistributionsInference.FitLogDensity(
+        fixed_leaf, data, DistributionsInference._default_loglik
+    )
     @test DistributionsInference.flat_dimension(fixed_leaf) == 0
     @test DistributionsInference.logdensity(fixed_prob, Float64[]) ≈
         sum(y -> logpdf(Gamma(2.0, 1.0), y), data)
@@ -77,7 +84,9 @@ end
         DistributionsInference.logdensity(prob, x)
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
-    fixed_prob = DistributionsInference.distribution_to_logdensity(fixed_leaf, data)
+    fixed_prob = DistributionsInference.FitLogDensity(
+        fixed_leaf, data, DistributionsInference._default_loglik
+    )
     @test LogDensityProblems.dimension(fixed_prob) == 0
     @test LogDensityProblems.logdensity(fixed_prob, Float64[]) ≈
         sum(y -> logpdf(Gamma(2.0, 1.0), y), data)

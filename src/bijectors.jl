@@ -1,10 +1,8 @@
 # The unconstrained <-> constrained transform for the PPL-neutral engine, both
 # directions and the two things built on them: stubs declared here with their
 # docstrings, whose methods live in `DistributionsInferenceBijectorsExt`.
-# `distribution_to_objective` is the one function here with no method of its
-# own: it is written directly in core over `distribution_to_logdensity` and
-# `logdensity_to_objective`, so it needs `Bijectors` only because the latter
-# does.
+# Each accepts either a `FitLogDensity` or the `UnconstrainedLogDensity`
+# wrapper `distribution_to_logdensity(...; unconstrained = true)` returns.
 
 @doc "
 
@@ -136,12 +134,61 @@ round.(DistributionsInference.to_unconstrained(prob, [2.0]); digits = 6)
 
 # See also
 - [`to_constrained`](@ref): the inverse, plus its log-Jacobian.
-- [`optimise_distribution`](@ref): the fit that starts from this point.
+- [`logdensity_to_objective`](@ref): the objective this point starts.
 "
 function to_unconstrained(prob, x)
     return _extension_required(
         :to_unconstrained, "Bijectors",
         "DistributionsInferenceBijectorsExt"
+    )
+end
+
+@doc "
+
+The unconstrained start point at the template's own parameter values.
+
+`to_unconstrained(prob)` is [`to_unconstrained`](@ref)`(prob, x)` at the
+estimated values the template object already carries, in
+[`estimated_rows`](@ref) order.
+It is the natural start point for an optimiser: no vector to write by hand, and
+every value is one the object was built with.
+`prob` is a [`FitLogDensity`](@ref) or the [`UnconstrainedLogDensity`](@ref)
+from `distribution_to_logdensity(obj, data; unconstrained = true)`.
+
+A template value on the boundary of its prior's support (a zero rate, a zero or
+one probability) has no unconstrained image, and Bijectors raises its own error
+for it.
+
+This has no method until `Bijectors` is loaded.
+
+# Examples
+```jldoctest
+using DistributionsInference, Distributions, Bijectors
+
+struct StartLeaf
+    shape::Float64
+    scale::Float64
+end
+
+function DistributionsInference.parameter_rows(d::StartLeaf)
+    return [(name = :shape, value = d.shape,
+            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
+        (name = :scale, value = d.scale, prior = nothing,
+            support = (0.0, Inf))]
+end
+
+prob = distribution_to_logdensity(StartLeaf(2.0, 1.0), [1.5, 2.0])
+round.(DistributionsInference.to_unconstrained(prob); digits = 6)
+
+# output
+
+1-element Vector{Float64}:
+ 0.693147
+```
+"
+function to_unconstrained(prob)
+    return to_unconstrained(
+        prob, [row.value for row in estimated_rows(template(prob))]
     )
 end
 
@@ -164,9 +211,10 @@ whose curvature is negligible next to the data likelihood rather than a
 vector); DistributionsInference ships no estimator method itself.
 
 The optimiser's minimiser `z_hat` becomes a fitted object through
-[`objective_to_distribution`](@ref)`(prob, z_hat)`. Reach for this function
-when the optimiser call is yours to write;
-[`optimise_distribution`](@ref) runs the whole round trip instead.
+[`objective_to_distribution`](@ref)`(prob, z_hat)`, and
+[`to_unconstrained`](@ref)`(prob)` gives the start point.
+The optimiser call is yours to write.
+An [`UnconstrainedLogDensity`](@ref) is accepted too, with the same objective.
 
 This has no method until `Bijectors` is loaded; the implementation lives in
 the `DistributionsInferenceBijectorsExt` extension.
@@ -223,76 +271,6 @@ end
 
 @doc "
 
-Build an optimiser objective straight from a distribution and data.
-
-`distribution_to_objective(obj, data; loglik)` is
-[`logdensity_to_objective`](@ref)`(`[`distribution_to_logdensity`](@ref)`(obj,
-data; loglik))`: the composed convenience so a caller reaches the objective
-without assembling a [`FitLogDensity`](@ref) by hand first. It is written in
-core over those two functions rather than reimplemented, so it needs
-`Bijectors` loaded for the same reason [`logdensity_to_objective`](@ref) does,
-and gives the same `ArgumentError` naming `Bijectors` and
-`DistributionsInferenceBijectorsExt` when it is not.
-
-Reach for this function when the objective is the whole of what is wanted;
-[`optimise_distribution`](@ref) runs the optimiser and rebuilds a fitted
-object too, and is a strict superset of what this composes.
-
-# Arguments
-- `obj`: the template fittable object, carrying its [`parameter_rows`](@ref).
-- `data`: the observed records.
-
-# Keyword Arguments
-- `loglik`: a reducer `(obj, data) -> Real` scoring `data` against the
-  reconstructed object (default: sum of `logpdf(obj, record)`).
-
-# Examples
-```jldoctest
-using DistributionsInference, Distributions, Bijectors
-
-struct ComposedLeaf
-    shape::Float64
-    scale::Float64
-end
-
-Distributions.logpdf(d::ComposedLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
-
-function DistributionsInference.parameter_rows(d::ComposedLeaf)
-    return [(name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
-        (name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf))]
-end
-
-function DistributionsInference.reconstruct(d::ComposedLeaf, x::AbstractVector)
-    return ComposedLeaf(x[1], d.scale)
-end
-
-leaf = ComposedLeaf(2.0, 1.0)
-data = [1.5, 2.0, 3.2, 2.8, 1.9]
-f = distribution_to_objective(leaf, data)
-# `f` is the same callable the two-step route gives, ready for any external
-# optimiser.
-isfinite(f([0.0]))
-
-# output
-
-true
-```
-
-# See also
-- [`logdensity_to_objective`](@ref), [`distribution_to_logdensity`](@ref): the
-  two calls this composes.
-- [`optimise_distribution`](@ref): the whole fit, objective through to a
-  rebuilt object.
-"
-function distribution_to_objective(obj, data; loglik = _default_loglik)
-    prob = distribution_to_logdensity(obj, data; loglik = loglik)
-    return logdensity_to_objective(prob)
-end
-
-@doc "
-
 Rebuild a fitted distribution from an optimiser's minimiser.
 
 `objective_to_distribution(prob, z)` closes the round trip
@@ -343,7 +321,6 @@ round(objective_to_distribution(prob, [0.5]).shape; digits = 6)
 ```
 
 # See also
-- [`optimise_distribution`](@ref): the one-call fit this is the last step of.
 - [`logdensity_to_objective`](@ref): the objective whose minimiser this reads.
 - [`to_constrained`](@ref), [`reconstruct`](@ref): the two steps it composes.
 "
@@ -360,11 +337,10 @@ The joint posterior approximated as a `MvNormal`, on the unconstrained scale.
 
 `inference_to_parameter_distribution(obj, chain; draws = nothing)` fits a
 `Distributions.MvNormal` to `chain`'s selected draws (pooled across every
-chain it carries, exactly as [`inference_to_distributions`](@ref) does) — the
+chain it carries, exactly as [`inference_to_distribution`](@ref) does) — the
 Gaussian approximation to the *joint* posterior, capturing the correlations
 between [`estimated_rows`](@ref)`(obj)`'s parameters that a set of marginal
-summaries (e.g. [`distribution_params`](@ref)'s default `mean`, taken one row
-at a time) discards.
+summaries (a `mean` taken one row at a time) discards.
 
 **The returned `MvNormal` lives on the unconstrained scale**, in
 [`estimated_rows`](@ref)`(obj)` row order: every draw is mapped through
@@ -398,7 +374,7 @@ extension.
 
 # Keyword Arguments
 - `draws`: which pooled draws to fit over; see
-  [`inference_to_distributions`](@ref) for the four accepted forms and the
+  [`inference_to_distribution`](@ref) for the four accepted forms and the
   chain-major pooling caveat. Needs more selected draws than
   `obj` has estimated parameters, so the fitted covariance is non-singular.
 - `nchains`: raw-draws form only (default `1`).

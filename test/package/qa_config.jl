@@ -76,11 +76,6 @@ const QA_CONFIG = (
             prefixes = ("DistributionsInference", "ModifiedDistributions"),
         ),
         (;
-            name = :DistributionsInferenceOptimExt,
-            triggers = ("Optim",),
-            prefixes = ("DistributionsInference", "Optim"),
-        ),
-        (;
             name = :DistributionsInferenceWrenExt,
             triggers = ("Wren",),
             prefixes = ("DistributionsInference", "Wren"),

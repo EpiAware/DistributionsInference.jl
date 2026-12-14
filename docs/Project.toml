@@ -1,6 +1,5 @@
 [deps]
 ADFixtures = "51837e51-2e8d-4c65-a757-038da73554aa"
-AdvancedMH = "5b7e9947-ddc0-4b3f-9b55-0d8042f74170"
 AlgebraOfGraphics = "cbdf2221-f076-402e-a563-3d30da359d67"
 Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
@@ -21,6 +20,7 @@ FlexiChains = "4a37a8b9-6e57-4b92-8664-298d46e639f7"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 Literate = "98b081ad-f1c9-55d3-8b20-4c87d4299306"
+LogDensityProblems = "6fdf6af0-433a-55f7-b3ed-c6c6e0b8df7c"
 Markdown = "d6f4376e-aef5-505a-96c1-9c027394607a"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 Optim = "429524aa-4258-5aef-a3af-852621145aeb"
@@ -30,13 +30,12 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [sources]
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "7e3454fff110317fcc2873c82d50aedee3c3f3f8"}  # pragma: allowlist secret
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "e0fa58ed7e87d05e6a13fbfa9952056d21601564"}  # pragma: allowlist secret
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "6c30e733696cb3e18946c75d6967426fe6aca8e7"}  # pragma: allowlist secret
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "f96334561aa1965f98fe86e81f26fd82945a2f49"}  # pragma: allowlist secret
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "31c72a5153467ab52e46520793bde3883b54665d"}  # pragma: allowlist secret
 ADFixtures = {path = "../test/ADFixtures"}
 DistributionsInference = {path = ".."}
 
 [compat]
-AdvancedMH = "0.8"
 AlgebraOfGraphics = "0.13"
 Bijectors = "0.13, 0.14, 0.15, 0.16"
 CairoMakie = "0.15"
@@ -56,6 +55,7 @@ FlexiChains = "0.7"
 ForwardDiff = "0.10, 1"
 LinearAlgebra = "1"
 Literate = "2"
+LogDensityProblems = "2"
 Markdown = "1"
 Mooncake = "0.5"
 Optim = "2.2"

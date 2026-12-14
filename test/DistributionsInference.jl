@@ -23,25 +23,24 @@ end
 
     @test exported == [
         :DistributionsInference,
-        :distribution_to_advancedmh,
+        :dist_to_logdensity,
+        :dist_to_turing,
+        :dist_to_wren,
         :distribution_to_logdensity,
-        :distribution_to_objective,
         :distribution_to_turing,
         :distribution_to_wren,
         :inference_to_dist,
         :inference_to_distribution,
-        :inference_to_distributions,
-        :inference_to_dists,
         :inference_to_parameter_distribution,
         :inference_to_parameters,
         :logdensity_to_objective,
         :objective_to_distribution,
-        :optimise_distribution,
         :parameter_rows,
         :with_priors,
     ]
     @test public_only == [
         :FitLogDensity,
+        :UnconstrainedLogDensity,
         :default_prior,
         :draws_to_chain,
         :estimated_rows,
@@ -50,13 +49,85 @@ end
         :flat_dimension,
         :flat_priors,
         :logdensity,
-        :minimise,
         :observations,
         :reconstruct,
         :template,
         :to_constrained,
         :to_unconstrained,
     ]
+end
+
+@testitem "the removed verbs no longer exist" begin
+    using DistributionsInference
+
+    for name in (
+            :optimise_distribution, :minimise, :distribution_to_objective,
+            :distribution_to_advancedmh, :inference_to_distributions,
+            :inference_to_dists,
+        )
+        @test !isdefined(DistributionsInference, name)
+    end
+end
+
+@testitem "each short alias is the same binding as its full name" begin
+    using DistributionsInference
+
+    @test dist_to_logdensity === distribution_to_logdensity
+    @test dist_to_turing === distribution_to_turing
+    @test dist_to_wren === distribution_to_wren
+    @test inference_to_dist === inference_to_distribution
+end
+
+@testitem "an unknown keyword names the keyword and the valid set" begin
+    using DistributionsInference, Distributions
+
+    rows = [
+        (
+            name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
+            support = (0.0, Inf),
+        ),
+    ]
+    err = try
+        distribution_to_logdensity(rows, [1.5]; logglik = sum)
+        nothing
+    catch e
+        e
+    end
+    @test err isa ArgumentError
+    @test occursin("logglik", err.msg)
+    @test occursin("loglik", err.msg)
+    @test occursin("unconstrained", err.msg)
+
+    # The alias validates identically.
+    @test_throws ArgumentError dist_to_logdensity(rows, [1.5]; bogus = 1)
+    @test_throws ArgumentError inference_to_parameters(rows, [2.0 2.1]; bogus = 1)
+    @test_throws ArgumentError inference_to_distribution(
+        rows, [2.0 2.1]; bogus = 1
+    )
+end
+
+@testitem "a verb refuses an object that estimates nothing" begin
+    using DistributionsInference, Distributions
+
+    fixed = [
+        (name = :shape, value = 2.0, prior = nothing, support = (0.0, Inf)),
+    ]
+    for call in (
+            () -> distribution_to_logdensity(fixed, [1.5]),
+            () -> distribution_to_logdensity(fixed, [1.5]; unconstrained = true),
+            () -> inference_to_parameters(fixed, zeros(0, 3)),
+            () -> inference_to_distribution(fixed, zeros(0, 3)),
+            () -> inference_to_distribution(fixed, zeros(0, 3); each = true),
+        )
+        err = try
+            call()
+            nothing
+        catch e
+            e
+        end
+        @test err isa ArgumentError
+        @test occursin("estimates nothing", err.msg)
+    end
 end
 
 @testitem "an extension-backed stub names the package to load" begin
@@ -83,14 +154,9 @@ end
             "Bijectors", "DistributionsInferenceBijectorsExt"),
         (() -> DistributionsInference.objective_to_distribution(prob, [0.0]),
             "Bijectors", "DistributionsInferenceBijectorsExt"),
-        (() -> DistributionsInference.distribution_to_objective(
-                rows, [1.5, 2.0]),
-            "Bijectors", "DistributionsInferenceBijectorsExt"),
         (() -> DistributionsInference.inference_to_parameter_distribution(
                 rows, [1.5 2.0]),
             "Bijectors", "DistributionsInferenceBijectorsExt"),
-        (() -> DistributionsInference.minimise(sum, [0.0], nothing),
-            "Optim", "DistributionsInferenceOptimExt"),
         (() -> DistributionsInference.distribution_to_turing(rows, [1.5]),
             "DynamicPPL", "DistributionsInferenceDynamicPPLExt"),
         (() -> DistributionsInference.distribution_to_wren(rows, [1.5]),

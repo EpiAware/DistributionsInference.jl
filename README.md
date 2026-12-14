@@ -51,24 +51,57 @@ DistributionsInference.flat_dimension(template)
 ```
 
 Because `prob` is a `LogDensityProblems` problem, any sampler that consumes that interface can drive it.
-For random-walk Metropolis, `distribution_to_advancedmh` samples on the unconstrained scale so proposals stay inside the prior support without hand-written guards.
-It hands back a `FlexiChains.FlexiChain` keyed by the names `parameter_rows` declared.
+Each package then samples or optimises with its own tools, and this package supplies the model or the log-density.
+`distribution_to_turing` returns a `DynamicPPL` model, and `Turing`'s own `sample` draws from it.
 
 ```julia
-using AdvancedMH, Bijectors
-using LinearAlgebra: I
+using DynamicPPL, Turing
+using FlexiChains: FlexiChain
 
-dim = DistributionsInference.flat_dimension(template)
-chain = distribution_to_advancedmh(
-    template, data, RWMH(MvNormal(zeros(dim), 0.05^2 * I)), 4000; burnin = 2000)
+chain = sample(
+    dist_to_turing(template, data), NUTS(), 1000;
+    chain_type = FlexiChain{VarName}, progress = false)
 ```
 
-`inference_to_distribution` reads the chain back onto the distribution.
-Naming a reduction (here `mean`) returns the plug-in point estimate, a `Gamma`; leaving it off returns the Monte Carlo posterior predictive instead, an equal-weight mixture over every draw.
+The chain type is `FlexiChain{VarName}` with `DynamicPPL`'s `VarName`, which is the chain `Turing` can build.
+`Wren.nuts` returns its own `VNChain`, and `inference_to_distribution` reads either.
+`Turing`'s default chain type is not read back.
+
+`distribution_to_wren` returns a `Wren` model for `Wren.nuts`.
+`Wren.nuts` defaults to a reverse-mode Enzyme backend, so pass `adtype` unless that is loaded.
+
+```julia
+using Wren, ForwardDiff
+
+chain = Wren.nuts(
+    Xoshiro(1), dist_to_wren(template, data), 1000, 1;
+    adtype = Wren.AutoForwardDiff(), progress = false)
+```
+
+For a point estimate, `unconstrained = true` gives the log-density on the unconstrained scale, with the transform's Jacobian included, so an optimiser needs no support guard.
+`to_unconstrained` gives a start point from the template's own values, and `objective_to_distribution` rebuilds the fitted distribution.
+
+```julia
+using Bijectors, Optim, LogDensityProblems
+
+uprob = distribution_to_logdensity(template, data; unconstrained = true)
+result = Optim.optimize(
+    z -> -LogDensityProblems.logdensity(uprob, z),
+    DistributionsInference.to_unconstrained(uprob), LBFGS())
+objective_to_distribution(uprob, Optim.minimizer(result))
+```
+
+`inference_to_distribution` reads a chain back onto the distribution.
+Naming a reduction (here `mean`) returns the plug-in point estimate, a `Gamma`.
+Leaving it off returns the Monte Carlo posterior predictive, an equal-weight mixture over every draw, and `each = true` returns every reconstructed draw as a vector.
 
 ```julia
 inference_to_distribution(template, chain, mean)
 ```
+
+A parameter is fitted only when it carries a prior.
+The thinning probability `p` of a `thin` layer, for example, stays fixed at its value unless you give it one.
+An object that estimates nothing is refused by every verb, with a message naming `parameter_rows` and `with_priors`.
 
 The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with a distribution type of your own and sampling through `Wren` or `DynamicPPL`/`Turing`.
 

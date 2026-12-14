@@ -78,26 +78,46 @@ DistributionsInference.logdensity(prob, [2.0])
 #
 # `prob` implements the `LogDensityProblems` interface, so any consumer of that
 # interface can drive it.
-# [`distribution_to_advancedmh`](@ref) is a ready-made one: it drives
-# `AdvancedMH`'s random-walk Metropolis, the smallest sampler to reach for,
-# and hands back a `FlexiChain` keyed by the estimated rows' dotted names, the
-# naming contract every readback verb here uses. A gradient backend added
-# through `LogDensityProblemsAD` opens up AdvancedHMC the same way.
-#
-# It samples on the *unconstrained* scale (via [`to_constrained`](@ref
-# DistributionsInference.to_constrained), so `Bijectors` is loaded alongside
-# `AdvancedMH`), so a random-walk proposal can never land outside `shape`'s
-# positive support in the first place — no hand-written `-Inf` guard needed.
-# The proposal is sized to the estimated dimension, one row here.
+# `distribution_to_logdensity(...; unconstrained = true)` gives the same
+# problem on the unconstrained scale, with the transform's log-Jacobian
+# included, so a random-walk proposal can never land outside `shape`'s
+# positive support in the first place, with no hand-written `-Inf` guard.
+# It needs `Bijectors`.
+# The sampler is yours: a short random-walk Metropolis loop is enough here.
 
-using AdvancedMH, Bijectors
-using LinearAlgebra: I
+using Bijectors, LogDensityProblems
 
-dim = DistributionsInference.flat_dimension(delay)
-sampler = RWMH(MvNormal(zeros(dim), 0.05^2 * I))
+uprob = distribution_to_logdensity(delay, data; unconstrained = true)
 
-Random.seed!(1)
-chain = distribution_to_advancedmh(delay, data, sampler, 2000; burnin = 1000)
+function random_walk(rng, prob, z, niters; stepsize = 0.2)
+    lp = LogDensityProblems.logdensity(prob, z)
+    draws = Vector{Vector{Float64}}(undef, niters)
+    for i in 1:niters
+        proposal = z .+ stepsize .* randn(rng, length(z))
+        lp_new = LogDensityProblems.logdensity(prob, proposal)
+        if log(rand(rng)) < lp_new - lp
+            z, lp = proposal, lp_new
+        end
+        draws[i] = copy(z)
+    end
+    return draws
+end
+
+z_draws = random_walk(
+    Random.Xoshiro(1), uprob, DistributionsInference.to_unconstrained(uprob), 3000
+)
+
+# The draws are on the unconstrained scale.
+# `to_constrained` maps them back, and `draws_to_chain` keys them by the
+# estimated rows' dotted names, the naming contract every readback verb here
+# uses.
+
+constrained_draws = [first(DistributionsInference.to_constrained(uprob, z)) for z in z_draws[1001:end]]
+chain = DistributionsInference.draws_to_chain(delay, constrained_draws)
+
+# A gradient-based sampler such as `Wren.nuts` or `Turing` samples the model
+# from [`distribution_to_wren`](@ref) or [`distribution_to_turing`](@ref)
+# instead, as the next two tutorials show.
 
 # ## Reading the fit back onto the distribution
 #
@@ -111,10 +131,10 @@ fitted.shape
 
 fitted.scale
 
-# [`inference_to_distributions`](@ref) keeps every draw instead of reducing
-# them, for a per-draw posterior-predictive summary.
+# `each = true` keeps every draw instead of reducing them, for a per-draw
+# posterior-predictive summary.
 
-all_fitted = inference_to_distributions(delay, chain)
+all_fitted = inference_to_distribution(delay, chain; each = true)
 quantile([mean(Weibull(d.shape, d.scale)) for d in all_fitted], [0.025, 0.975])
 
 # ## Swapping the likelihood
@@ -134,13 +154,18 @@ survival_prob = distribution_to_logdensity(
 DistributionsInference.logdensity(survival_prob, [2.0])
 
 # The parameter inventory, the priors and the readback never see the reducer,
-# so everything above works unchanged: `distribution_to_advancedmh` takes the
-# same `loglik` keyword `distribution_to_logdensity` does.
+# so everything above works unchanged.
 
-Random.seed!(1)
-survival_chain = distribution_to_advancedmh(
-    delay, bounds, sampler, 2000;
-    burnin = 1000, loglik = survival_loglik
+survival_uprob = distribution_to_logdensity(
+    delay, bounds; loglik = survival_loglik, unconstrained = true
+)
+survival_draws = random_walk(
+    Random.Xoshiro(1), survival_uprob,
+    DistributionsInference.to_unconstrained(survival_uprob), 3000
+)
+survival_chain = DistributionsInference.draws_to_chain(
+    delay,
+    [first(DistributionsInference.to_constrained(survival_uprob, z)) for z in survival_draws[1001:end]]
 )
 inference_to_distribution(delay, survival_chain, mean).shape
 
@@ -154,41 +179,29 @@ inference_to_distribution(delay, survival_chain, mean).shape
 
 # ## A point estimate instead of a posterior
 #
-# The objective is an unnormalised log-density, so an optimiser can find its
-# mode directly.
-# [`optimise_distribution`](@ref) runs that round trip in one call and hands
-# back a `ToyDelay`, once `Bijectors` and an optimiser package are loaded.
-# The optimiser itself stays the caller's choice.
+# The unconstrained log-density is an unnormalised target, so an optimiser can
+# find its mode directly.
+# [`to_unconstrained`](@ref DistributionsInference.to_unconstrained)`(prob)`
+# gives the start point from the template's own parameter values, the
+# optimiser minimises the negative log-density, and
+# [`objective_to_distribution`](@ref) maps the minimiser back onto a
+# `ToyDelay`.
+# The optimiser is the caller's choice; `Optim` is used here.
 
-using Bijectors, Optim
+using Optim
 
-map_fit = optimise_distribution(delay, data, LBFGS())
+z0 = DistributionsInference.to_unconstrained(uprob)
+result = Optim.optimize(
+    z -> -LogDensityProblems.logdensity(uprob, z), z0, LBFGS()
+)
+map_fit = objective_to_distribution(uprob, Optim.minimizer(result))
 map_fit.shape
 
-# The fit starts at the template's own parameter values rather than at an
-# arbitrary zero; `init` takes a starting point on the same (constrained)
-# scale `delay`'s own fields are in — no manual transform needed to try a
-# different start — and `loglik` swaps the reducer as it does for
-# [`distribution_to_logdensity`](@ref).
+# [`logdensity_to_objective`](@ref) wraps the same negation as a callable when
+# that reads better.
 
-optimise_distribution(delay, data, LBFGS(); init = [1.5]).shape
-
-# The steps are still individually available.
-# [`logdensity_to_objective`](@ref) gives the callable,
-# [`to_unconstrained`](@ref DistributionsInference.to_unconstrained) maps a
-# constrained starting point onto the scale the optimiser actually searches,
-# [`minimise`](@ref DistributionsInference.minimise) runs it, and
-# [`objective_to_distribution`](@ref) maps the minimiser back onto the
-# distribution — the same round trip `optimise_distribution` composes above,
-# from the same starting point.
-
-f = logdensity_to_objective(prob)
-z0 = DistributionsInference.to_unconstrained(prob, [1.5])
-objective_to_distribution(
-    prob, DistributionsInference.minimise(
-        f, z0, LBFGS()
-    )
-).shape
+f = logdensity_to_objective(uprob)
+f(z0) == -LogDensityProblems.logdensity(uprob, z0)
 
 # That is the maximum-a-posteriori point, because `logdensity` always adds an
 # estimated row's own prior.
@@ -217,8 +230,14 @@ function DistributionsInference.reconstruct(d::ToyDelayML, x::AbstractVector)
     return ToyDelayML(x[1], oftype(x[1], d.scale))
 end
 
-ml_delay = ToyDelayML(2.0, 1.0)
-optimise_distribution(ml_delay, data, LBFGS()).shape
+ml_prob = distribution_to_logdensity(
+    ToyDelayML(2.0, 1.0), data; unconstrained = true
+)
+ml_result = Optim.optimize(
+    z -> -LogDensityProblems.logdensity(ml_prob, z),
+    DistributionsInference.to_unconstrained(ml_prob), LBFGS()
+)
+objective_to_distribution(ml_prob, Optim.minimizer(ml_result)).shape
 
 # The data pull the shape above the prior mean of 2 either way, and the diffuse
 # prior pulls it back less.

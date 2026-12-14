@@ -77,7 +77,7 @@ end
     ) ≈ DistributionsInference.logdensity(extra_prob, [2.7])
 end
 
-@testitem "distribution_to_wren(obj, data, nsamples): samples and reads back with Extra diagnostics" begin
+@testitem "distribution_to_wren: a Wren.nuts chain reads back with Extra diagnostics" begin
     using DistributionsInference, Distributions, Wren, ForwardDiff, Bijectors, Random
     using FlexiChains: FlexiChains, FlexiChain, Extra
 
@@ -108,7 +108,10 @@ end
     data = [1.5, 2.0, 3.2, 2.8, 1.9]
 
     Random.seed!(1)
-    chain = distribution_to_wren(leaf, data, 150)
+    chain = Wren.nuts(
+        Random.default_rng(), distribution_to_wren(leaf, data), 150, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
 
     @test chain isa FlexiChain{<:Wren.VarName}
     @test FlexiChains.niters(chain) == 150
@@ -121,7 +124,7 @@ end
     @test Distributions.scale(fitted) == scale
     @test fitted.α > 0
 
-    all_fitted = inference_to_distributions(leaf, chain)
+    all_fitted = inference_to_distribution(leaf, chain; each = true)
     @test length(all_fitted) == 150
     @test mean(Distributions.shape, all_fitted) ≈ fitted.α
 
@@ -131,7 +134,7 @@ end
     @test mean(mm) ≈ mean(mean.(all_fitted))
 
     # Aliases resolve through the same Wren VNChain methods.
-    @test length(inference_to_dists(leaf, chain)) == 150
+    @test length(inference_to_dist(leaf, chain; each = true)) == 150
     @test mean(inference_to_dist(leaf, chain)) ≈ mean(mm)
 
     params = inference_to_parameters(leaf, chain)
@@ -158,7 +161,10 @@ end
     leaf = TuringGammaLeaf(2.0, scale, LogNormal(0, 1))
 
     Random.seed!(2)
-    chain = distribution_to_wren(leaf, data, 400; nchains = 2)
+    chain = Wren.nuts(
+        Random.default_rng(), dist_to_wren(leaf, data), 400, 2;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
     fitted = inference_to_distribution(leaf, chain, mean)
 
     @test abs(fitted.shape - true_shape) < 0.5
@@ -182,7 +188,7 @@ end
 
     @test FlexiChains.nchains(chain) == 2
     @test FlexiChains.niters(chain) == 120
-    dists = inference_to_distributions(leaf, chain)
+    dists = inference_to_distribution(leaf, chain; each = true)
     @test length(dists) == 240
     @test inference_to_distribution(leaf, chain, mean) isa TwoParamLeaf
     params = inference_to_parameters(leaf, chain)
@@ -206,7 +212,7 @@ end
         err
     end
     @test err_empty isa ArgumentError
-    @test occursin("distribution_to_logdensity", err_empty.msg)
+    @test occursin("estimates nothing", err_empty.msg)
 
     no_prior_leaf = NoPriorLeaf(2.0, 1.0)
     no_prior_err = try
@@ -244,7 +250,10 @@ end
 
     concrete_leaf = WrenConcreteLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     concrete_err = try
-        distribution_to_wren(concrete_leaf, data, 10)
+        Wren.nuts(
+            Random.default_rng(), distribution_to_wren(concrete_leaf, data), 10, 1;
+            adtype = Wren.AutoForwardDiff(), progress = false
+        )
         nothing
     catch err
         err isa CompositeException ? only(err.exceptions).task.exception : err
@@ -260,10 +269,25 @@ end
         )
     )
     leaf = TuringGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
-    @test_throws ArgumentError inference_to_distributions(leaf, foreign)
+    @test_throws ArgumentError inference_to_distribution(leaf, foreign; each = true)
 
-    # Unavailable AD backend throws clear ArgumentError mentioning backend / ForwardDiff.
-    @test_throws ArgumentError distribution_to_wren(
-        leaf, data, 10; adtype = Wren.AutoEnzyme()
-    )
+    # Keywords are validated at entry; `Wren.nuts` options belong to `Wren.nuts`.
+    unknown = try
+        distribution_to_wren(leaf, data; nchains = 2)
+        nothing
+    catch err
+        err
+    end
+    @test unknown isa ArgumentError
+    @test occursin("nchains", unknown.msg)
+    @test occursin("loglik", unknown.msg)
+
+    sampling = try
+        distribution_to_wren(leaf, data, 10)
+        nothing
+    catch err
+        err
+    end
+    @test sampling isa ArgumentError
+    @test occursin("Wren.nuts", sampling.msg)
 end
