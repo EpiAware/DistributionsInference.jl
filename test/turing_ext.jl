@@ -616,3 +616,34 @@ end
         sum(y -> logpdf(Gamma(x_shape, fixed_scale), y), data)
     @test DynamicPPL.logjoint(cm, DynamicPPL.VarInfo(cm)) ≈ expected
 end
+
+@testitem "distribution_to_turing: a short Turing NUTS sample reads back through inference_to_distribution" setup = [TuringFixture] begin
+    using DistributionsInference, Distributions, DynamicPPL, Turing, Random
+    using FlexiChains: FlexiChains, FlexiChain
+
+    leaf = TuringGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
+    data = [1.5, 2.0, 3.2, 2.8, 1.9]
+    model = DistributionsInference.distribution_to_turing(leaf, data)
+
+    Random.seed!(1)
+    chain = sample(
+        model, NUTS(), 50; chain_type = FlexiChain{VarName}, progress = false
+    )
+    @test chain isa FlexiChain{VarName}
+    @test FlexiChains.niters(chain) == 50
+
+    fitted = DistributionsInference.inference_to_distribution(leaf, chain, mean)
+    @test fitted.scale == 1.5
+    @test fitted.shape > 0
+
+    mix = DistributionsInference.inference_to_distribution(leaf, chain)
+    @test mix isa Distributions.MixtureModel
+    each = DistributionsInference.inference_to_distribution(leaf, chain; each = true)
+    @test length(each) == 50
+
+    # `Turing`'s default chain type is not a `FlexiChain`, and is refused.
+    default_chain = sample(model, NUTS(), 20; progress = false)
+    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
+        leaf, default_chain, mean
+    )
+end

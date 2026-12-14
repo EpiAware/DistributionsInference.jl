@@ -68,7 +68,9 @@ DynamicPPL.logjoint(conditioned, VarInfo(conditioned))
 #
 # ```julia
 # using Turing
-# chain = sample(dist_to_turing(delay, data), NUTS(), 500; progress = false)
+# using FlexiChains: FlexiChain
+# chain = sample(dist_to_turing(delay, data), NUTS(), 500;
+#     chain_type = FlexiChain{VarName}, progress = false)
 # ```
 #
 # For live NUTS sampling in this environment, use

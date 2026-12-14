@@ -56,9 +56,16 @@ Each package then samples or optimises with its own tools, and this package supp
 
 ```julia
 using DynamicPPL, Turing
+using FlexiChains: FlexiChain
 
-chain = sample(dist_to_turing(template, data), NUTS(), 1000; progress = false)
+chain = sample(
+    dist_to_turing(template, data), NUTS(), 1000;
+    chain_type = FlexiChain{VarName}, progress = false)
 ```
+
+The chain type is `FlexiChain{VarName}` with `DynamicPPL`'s `VarName`, which is the chain `Turing` can build.
+`Wren.nuts` returns its own `VNChain`, and `inference_to_distribution` reads either.
+`Turing`'s default chain type is not read back.
 
 `distribution_to_wren` returns a `Wren` model for `Wren.nuts`.
 `Wren.nuts` defaults to a reverse-mode Enzyme backend, so pass `adtype` unless that is loaded.

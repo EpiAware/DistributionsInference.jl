@@ -12,7 +12,12 @@ free parameters are the estimated parameters of `obj`: one `~` site per
 [`distribution_to_logdensity`](@ref) exposes.
 It returns the model only.
 Sample it with `Turing`'s own tools, for example
-`sample(distribution_to_turing(obj, data), NUTS(), 1000)`.
+`sample(distribution_to_turing(obj, data), NUTS(), 1000; chain_type =
+FlexiChain{VarName})`.
+Pass `chain_type = FlexiChain{VarName}` with `DynamicPPL`'s `VarName` for
+[`inference_to_distribution`](@ref) to read the chain back.
+`FlexiChains.VNChain` is the chain `Wren.nuts` returns, which `Turing`
+cannot build, and `Turing`'s default chain type is not read back.
 
 It is a light wrapper on the [`distribution_to_logdensity`](@ref) codec: each
 estimated row is a named `~` site sampled from its own `prior`, and the data
@@ -62,6 +67,7 @@ This method is available only when `DynamicPPL` is loaded.
 # Examples
 ```julia
 using DistributionsInference, Distributions, DynamicPPL, Turing, Random
+using FlexiChains: FlexiChain
 
 struct TuringGammaLeaf{S <: Real}
     shape::S
@@ -85,7 +91,8 @@ leaf = TuringGammaLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
 
 Random.seed!(1)
-chain = sample(dist_to_turing(leaf, data), NUTS(), 200; progress = false)
+chain = sample(dist_to_turing(leaf, data), NUTS(), 200;
+    chain_type = FlexiChain{VarName}, progress = false)
 fitted = inference_to_distribution(leaf, chain, mean)
 fitted.scale  # the fixed parameter, untouched
 ```
