@@ -52,6 +52,7 @@ using Bijectors: Bijectors
 using CensoredDistributions: CensoredDistributions, double_interval_censored,
     interval_censored
 using ModifiedDistributions: ModifiedDistributions, affine, thin
+using ConvolvedDistributions: ConvolvedDistributions, convolved, difference
 using ComposedDistributions: ComposedDistributions, compose, uncertain
 using DynamicPPL: DynamicPPL
 using LogDensityProblems: LogDensityProblems
@@ -459,6 +460,24 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scen(
         _engine_target, [2.2, 1.3], (Constant(double_prob),),
         "censored leaf engine logdensity (double-interval-censored Gamma)"
+    )
+    # --- A plain Convolved / Difference delegates to its components -----------
+    # Closed-form components only: a numerically integrated convolution carries
+    # quadrature noise (~1e-7 relative) above this suite's tolerance, and that
+    # route is ConvolvedDistributions' own AD surface, not the codec's.
+    sum_prob = DistributionsInference.distribution_to_logdensity(
+        convolved(Normal(0.5, 0.8), Normal(0.4, 0.6)), _NORMAL_DATA
+    )
+    scen(
+        _engine_target, [0.6, 0.9, 0.3, 0.7], (Constant(sum_prob),),
+        "convolved engine logdensity (Normal + Normal)"
+    )
+    diff_prob = DistributionsInference.distribution_to_logdensity(
+        difference(Normal(1.0, 1.2), Normal(0.2, 0.8)), _NORMAL_DATA
+    )
+    scen(
+        _engine_target, [1.1, 1.0, 0.3, 0.9], (Constant(diff_prob),),
+        "difference engine logdensity (Normal - Normal)"
     )
     truncated_prob = DistributionsInference.distribution_to_logdensity(
         truncated(Gamma(2.0, 1.5), 0.0, 8.0), _GAMMA_DATA
