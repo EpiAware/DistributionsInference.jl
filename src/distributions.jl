@@ -154,3 +154,16 @@ function reconstruct(d::_FitFamily, x::AbstractVector)
     )
     return Base.typename(typeof(d)).wrapper(ntuple(i -> x[i], Val(n))...)
 end
+
+# A truncated family delegates to the law it truncates: its rows are the
+# untruncated law's rows, and `reconstruct` truncates the rebuilt law to the
+# same bounds.
+function parameter_rows(d::Distributions.Truncated{<:_FitFamily})
+    return parameter_rows(d.untruncated)
+end
+
+function reconstruct(d::Distributions.Truncated{<:_FitFamily}, x::AbstractVector)
+    return Distributions.truncated(
+        reconstruct(d.untruncated, x); lower = d.lower, upper = d.upper
+    )
+end

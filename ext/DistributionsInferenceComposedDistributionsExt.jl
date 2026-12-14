@@ -14,6 +14,7 @@ module DistributionsInferenceComposedDistributionsExt
 
 using ComposedDistributions: ComposedDistributions, AbstractComposedDistribution,
     Sequential, Parallel
+using DistributionsInference: DistributionsInference
 import DistributionsInference: parameter_rows, estimated_rows, flat_dimension,
     reconstruct, extra_logprior, extra_prior_state,
     _prepare_default_loglik_data
@@ -24,11 +25,15 @@ import DistributionsInference: parameter_rows, estimated_rows, flat_dimension,
 # row level, scored through `extra_logprior`).
 _di_prior(prior) = prior isa ComposedDistributions.CentredPoolPrior ? nothing : prior
 
+# A parameter marked `no_prior()` is free with no prior chosen yet, so it takes
+# the package's default prior for its name, value and support.
 function _di_row(t, i::Int)
-    return (
+    row = (
         name = Symbol(t.edge[i], ".", t.param[i]), value = t.value[i],
         prior = _di_prior(t.prior[i]), support = t.support[i],
     )
+    t.prior[i] isa ComposedDistributions.NoPrior || return row
+    return merge(row, (; prior = DistributionsInference.default_prior(row)))
 end
 
 # `composed_to_table` does not itself run CD's pool-group and namespace

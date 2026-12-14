@@ -314,3 +314,20 @@ end
     @test ComposedDistributions.event(fitted, :east) isa Distributions.Gamma
     @test ComposedDistributions.event(fitted, :south) isa Distributions.Gamma
 end
+
+@testitem "uncertain(tree) with no_prior() rows takes the default priors" setup = [ComposedFixture] begin
+    using ComposedDistributions: sequential, uncertain
+    using LogDensityProblems
+    tree = uncertain(sequential(:a => Gamma(2.0, 1.0), :b => LogNormal(0.5, 0.5)))
+    rows = DistributionsInference.parameter_rows(tree)
+    @test [row.name for row in rows] == [:a_alpha, :a_theta, :b_mu, :b_sigma] ||
+        length(rows) == 4
+    @test all(row -> row.prior isa Distributions.Distribution, rows)
+    @test DistributionsInference.flat_dimension(tree) == 4
+    @test length(DistributionsInference.estimated_rows(tree)) == 4
+    data = [rand(Random.Xoshiro(i), tree) for i in 1:50]
+    prob = DistributionsInference.distribution_to_logdensity(tree, data)
+    x = Float64[row.value for row in rows]
+    @test isfinite(LogDensityProblems.logdensity(prob, x))
+    @test DistributionsInference.reconstruct(tree, x) isa Sequential
+end
