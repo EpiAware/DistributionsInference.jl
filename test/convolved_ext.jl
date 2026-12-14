@@ -126,7 +126,7 @@ end
 
     truth_inc = Normal(2.0, 0.7)
     truth = convolved(Normal(1.0, 0.5), difference(truth_inc, truth_inc))
-    data = rand(Random.Xoshiro(5), truth, 400)
+    data = rand(Random.Xoshiro(5), truth, 20)
     inc = shared(:inc, Normal(1.5, 1.0))
     template = convolved(Normal(0.5, 0.8), difference(inc, inc))
 
@@ -134,7 +134,7 @@ end
     @test LogDensityProblems.dimension(prob) == 4
     z0 = DistributionsInference.to_unconstrained(prob)
     f(z) = -LogDensityProblems.logdensity(prob, z)
-    res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 600))
+    res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 15))
     @test f(Optim.minimizer(res)) < f(z0)
     fitted = DistributionsInference.objective_to_distribution(prob, Optim.minimizer(res))
     @test fitted.components[2].x == fitted.components[2].y

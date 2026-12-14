@@ -40,7 +40,8 @@ using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme
 using DistributionsInference
-using Distributions: Distributions, Beta, Gamma, LogNormal, Normal, Weibull,
+using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal, Normal,
+    Weibull,
     logpdf, truncated
 # Loading `Bijectors`, `ComposedDistributions` and `DynamicPPL` here is what
 # puts `DistributionsInferenceBijectorsExt`,
@@ -53,7 +54,7 @@ using CensoredDistributions: CensoredDistributions, double_interval_censored,
     interval_censored
 using ModifiedDistributions: ModifiedDistributions, affine, thin
 using ConvolvedDistributions: ConvolvedDistributions, convolved, difference
-using ComposedDistributions: ComposedDistributions, compose, uncertain
+using ComposedDistributions: ComposedDistributions, compose, shared, uncertain
 using DynamicPPL: DynamicPPL
 using LogDensityProblems: LogDensityProblems
 
@@ -293,6 +294,7 @@ The AD gradient scenarios. Each is a `DIT.Scenario{:gradient, :out}` whose
 scenario here sits in the single `:marginal` group.
 """
 function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
+    category === :quadrature && return _quadrature_scenarios(; with_reference)
     out = DIT.Scenario{:gradient, :out}[]
     scen(f, θ, contexts, name) = push!(
         out,
@@ -479,6 +481,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [1.1, 1.0, 0.3, 0.9], (Constant(diff_prob),),
         "difference engine logdensity (Normal - Normal)"
     )
+    # A shared component is one parameter set across nesting levels
+    # (`reconstruct` builds it once and reuses it).
+    inc = shared(:inc, Normal(0.8, 0.9))
+    shared_prob = DistributionsInference.distribution_to_logdensity(
+        convolved(Normal(0.5, 0.8), difference(inc, inc)), _NORMAL_DATA
+    )
+    scen(
+        _engine_target, [0.6, 0.9, 0.7, 1.0], (Constant(shared_prob),),
+        "convolved engine logdensity (shared component)"
+    )
     truncated_prob = DistributionsInference.distribution_to_logdensity(
         truncated(Gamma(2.0, 1.5), 0.0, 8.0), _GAMMA_DATA
     )
@@ -515,6 +527,35 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "engine logdensity (uncertain tree, default priors)"
     )
 
+    return out
+end
+
+# Convolutions with no closed form are integrated numerically, so a backend's
+# gradient carries quadrature noise (about 1e-7 relative) against the
+# ForwardDiff reference. They are their own category, run with a looser
+# tolerance (`rtol = 1e-6`) in `test/ad/scenarios.jl`, so the analytic scenarios
+# above keep their machine-precision comparison. Each is a convolution a
+# generation-time or serial-interval fit builds.
+function _quadrature_scenarios(; with_reference::Bool)
+    out = DIT.Scenario{:gradient, :out}[]
+    scen(f, θ, contexts, name) = push!(
+        out,
+        _scenario(f, θ, contexts, name; with_reference = with_reference)
+    )
+    gamma_lognormal = DistributionsInference.distribution_to_logdensity(
+        convolved(Gamma(2.0, 1.5), LogNormal(0.5, 0.4)), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3, 0.4, 0.5], (Constant(gamma_lognormal),),
+        "convolved engine logdensity (Gamma + LogNormal, numerical)"
+    )
+    gamma_exponential = DistributionsInference.distribution_to_logdensity(
+        convolved(Gamma(2.0, 1.5), Exponential(1.2)), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3, 1.1], (Constant(gamma_exponential),),
+        "convolved engine logdensity (Gamma + Exponential, numerical)"
+    )
     return out
 end
 
