@@ -16,8 +16,8 @@ here; `FlexiChains` is a hard dependency. Everything else arrives through an
 extension: `Wren` (`distribution_to_wren`, both the model-building form and the
 `FlexiChain`-returning NUTS sampling form, plus `VarName`-keyed chain readback),
 `DynamicPPL` (`distribution_to_turing`, both the model-building form and the
-`FlexiChain`-returning sampling form), `DynamicPPL` x
-`FlexiChains` (the `VarName`-keyed dispatch of the readback functions above),
+`FlexiChain`-returning sampling form), `DynamicPPL` (the
+`VarName`-keyed dispatch of the readback functions above),
 `Bijectors` (`to_constrained`, `to_unconstrained`, the
 `logdensity_to_objective` / `objective_to_distribution` pair built on them,
 and `inference_to_parameter_distribution`, the joint posterior fitted as an
@@ -51,6 +51,7 @@ include("extensions.jl")
 include("protocol.jl")
 include("engine.jl")
 include("priors.jl")
+include("distributions.jl")
 include("readback.jl")
 include("inference.jl")
 include("turing.jl")

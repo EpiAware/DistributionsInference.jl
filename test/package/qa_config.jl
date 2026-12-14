@@ -48,7 +48,7 @@ const QA_CONFIG = (
     # the core module's own methods.
     extensions = (
         (;
-            name = :DistributionsInferenceDynamicPPLFlexiChainsExt,
+            name = :DistributionsInferenceDynamicPPLReadbackExt,
             triggers = ("DynamicPPL",),
             prefixes = (
                 "DistributionsInference", "DynamicPPL",

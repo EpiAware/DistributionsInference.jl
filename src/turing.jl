@@ -27,7 +27,7 @@ estimated row's dotted `name` (e.g. `Symbol(\"onset.shape\")`) becomes the
 FlexiChains.FlexiChain{VarName})` reads back through
 [`inference_to_distribution`](@ref)/[`inference_to_distributions`](@ref)
 unchanged (that `VarName`-keyed dispatch lives in the
-`DistributionsInferenceDynamicPPLFlexiChainsExt` extension, so it needs
+`DistributionsInferenceDynamicPPLReadbackExt` extension, so it needs
 `FlexiChains` loaded too; `distribution_to_turing` itself does not).
 
 An estimated row with no fixed `prior` (`prior === nothing`, scored instead

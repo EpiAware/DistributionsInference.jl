@@ -1,11 +1,12 @@
-module DistributionsInferenceDynamicPPLFlexiChainsExt
+module DistributionsInferenceDynamicPPLReadbackExt
 
-# DistributionsInference x DynamicPPL x FlexiChains: the `VarName`-keyed chain
-# readback (DI#4). A chain sampled from `distribution_to_turing` is keyed by
-# `VarName`, so rename it onto the estimated rows' dotted `Symbol` names and
-# hand it to the `Symbol`-keyed readback in core (`src/inference.jl`).
-# `FlexiChains` is a hard dependency of `DistributionsInference`, so this
-# extension only needs `DynamicPPL` as its trigger.
+# DistributionsInference x DynamicPPL: the `VarName`-keyed chain readback.
+# It is named for what it adds, the readback, and not for FlexiChains, which is
+# a hard dependency and loads regardless. A chain sampled from
+# `distribution_to_turing` is keyed by `VarName`, so rename it onto the
+# estimated rows' dotted `Symbol` names and hand it to the `Symbol`-keyed
+# readback in core (`src/inference.jl`). This extension only needs `DynamicPPL`
+# as its trigger.
 # Docstrings live on the stubs in `src/inference.jl`.
 
 using DistributionsInference: DistributionsInference, estimated_rows,
@@ -76,4 +77,4 @@ function inference_to_distribution(
     return inference_to_distribution(obj, symbol_chain, summary; kwargs...)
 end
 
-end # module DistributionsInferenceDynamicPPLFlexiChainsExt
+end # module DistributionsInferenceDynamicPPLReadbackExt

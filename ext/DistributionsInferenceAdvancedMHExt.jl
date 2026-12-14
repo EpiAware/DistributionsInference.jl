@@ -1,5 +1,5 @@
 # DistributionsInference x AdvancedMH x Bijectors: `distribution_to_advancedmh`
-# (#94, docstring in `src/advancedmh.jl`), the `AdvancedMH` sampling verb
+# (docstring in `src/advancedmh.jl`), the `AdvancedMH` sampling verb
 # alongside `distribution_to_turing`.
 #
 # `AdvancedMH` proposes on whatever scale its `DensityModel` is built over;

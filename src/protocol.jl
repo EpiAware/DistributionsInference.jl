@@ -4,7 +4,7 @@
 # the engine's flat vector spans exactly those rows, in `parameter_rows` order.
 #
 # A downstream package opts in by extending `parameter_rows`/`reconstruct` on
-# its own type; DistributionsInference need not be loaded at that end (CD#185).
+# its own type; DistributionsInference need not be loaded at that end.
 
 @doc "
 
@@ -233,7 +233,7 @@ function reconstruct(rows::AbstractVector{<:NamedTuple}, x::AbstractVector)
     return out
 end
 
-# The concrete-field-under-AD guard (#48), run just before `reconstruct` at
+# The concrete-field-under-AD guard, run just before `reconstruct` at
 # both call sites so a concretely-typed estimated field fails legibly rather
 # than as an opaque `MethodError` from inside the AD backend.
 
@@ -262,7 +262,7 @@ once.
 `_concrete_field_candidates(objtype, rows)` walks the estimated `rows`
 [`distribution_to_logdensity`](@ref) already derived at construction and keeps
 the `(index, name, declared_type)` triples the concrete-field-under-AD guard
-(#48) must check: `index` into the estimated flat vector, `name` the row's
+ must check: `index` into the estimated flat vector, `name` the row's
 own struct field, `declared_type` that field's concrete type. A row with a
 dotted `name` (a nested structure this generic check does not introspect) or
 a non-concrete declared type is dropped, so a properly generic object gets an

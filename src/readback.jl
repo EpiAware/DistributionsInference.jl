@@ -3,7 +3,7 @@
 # parameter rows' dotted names. `FlexiChains` is a hard dependency, so
 # `draws_to_chain` and its helpers are implemented directly here; the
 # `VarName`-keyed dispatch (a chain sampled from `distribution_to_turing`)
-# lives in the `DistributionsInferenceDynamicPPLFlexiChainsExt` extension,
+# lives in the `DistributionsInferenceDynamicPPLReadbackExt` extension,
 # which needs `DynamicPPL` loaded alongside this package. The chain-to-object
 # readback itself (`inference_to_distribution`/`inference_to_distributions`)
 # is in `src/inference.jl`, and shares `_chain_column`/`_pooled_ndraws`/
@@ -11,7 +11,7 @@
 #
 # `draws_to_chain` (below) is `public`: an engine whose sampler hands back raw
 # draws rather than a chain of its own needs it to satisfy
-# `distribution_to_chain`'s `FlexiChain`-returning contract (#94).
+# `distribution_to_chain`'s `FlexiChain`-returning contract.
 
 # Normalise raw sampler draws to a `dim x niter` matrix, checked against the
 # object's estimated dimension. Samplers hand draws back either as a
@@ -86,7 +86,7 @@ vectors.
 chain-major: the first `niter / nchains` columns are chain 1, the next
 `niter / nchains` are chain 2, and so on. `niter` must be an exact multiple
 of `nchains`, checked here — this is the one place that can catch a chain
-count and a draw count silently disagreeing (#89). Default `nchains = 1`
+count and a draw count silently disagreeing. Default `nchains = 1`
 treats every column as one chain.
 
 `public`, not exported: an ordinary caller reaches
@@ -94,7 +94,7 @@ treats every column as one chain.
 directly on raw draws instead, which build this internally. This function is
 for an engine author whose sampler hands back raw draws rather than a chain
 of its own (e.g. a `LogDensityProblems`-driven sampler) and needs to satisfy
-[`distribution_to_chain`](@ref)'s `FlexiChain`-returning contract (#94).
+[`distribution_to_chain`](@ref)'s `FlexiChain`-returning contract.
 
 # Arguments
 - `obj`: the fittable object the draws were sampled for.

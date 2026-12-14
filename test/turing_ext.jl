@@ -426,7 +426,7 @@ end
 
     @test Base.get_extension(
         DistributionsInference,
-        :DistributionsInferenceDynamicPPLFlexiChainsExt
+        :DistributionsInferenceDynamicPPLReadbackExt
     ) !== nothing
 end
 
@@ -444,7 +444,7 @@ end
 
     Base.get_extension(
         DistributionsInference,
-        :DistributionsInferenceDynamicPPLFlexiChainsExt) !== nothing ||
+        :DistributionsInferenceDynamicPPLReadbackExt) !== nothing ||
         error("the DynamicPPL x FlexiChains extension did not load")
 
     struct AloneLeaf{S <: Real}
