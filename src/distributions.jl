@@ -152,5 +152,8 @@ function reconstruct(d::_FitFamily, x::AbstractVector)
                 "length $(length(x))"
         )
     )
-    return Base.typename(typeof(d)).wrapper(ntuple(i -> x[i], Val(n))...)
+    # Unchecked, so a sampler or optimiser proposal at the support boundary (a
+    # parameter underflowed to zero) scores as a non-finite log-density instead of
+    # throwing from the constructor.
+    return Base.typename(typeof(d)).wrapper(ntuple(i -> x[i], Val(n))...; check_args = false)
 end

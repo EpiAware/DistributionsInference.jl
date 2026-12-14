@@ -54,6 +54,17 @@ end
     end
 end
 
+@testitem "reconstruct: a boundary value rebuilds without throwing" setup = [FamilyFixture] begin
+    # Optimiser and sampler proposals can underflow a positive parameter to
+    # zero; the rebuild must not throw there.
+    for (d, _, _) in families
+        x = collect(Float64, Distributions.params(d))
+        x[1] = 0.0
+        rebuilt = reconstruct(d, x)
+        @test rebuilt isa typeof(d)
+    end
+end
+
 @testitem "reconstruct: rejects a flat vector of the wrong length" setup = [FamilyFixture] begin
     @test_throws DimensionMismatch reconstruct(Gamma(2.0, 1.0), [1.0])
     @test_throws DimensionMismatch reconstruct(Exponential(2.0), [1.0, 2.0])
