@@ -68,6 +68,18 @@ _param_supports(::Distributions.NegativeBinomial) = ((0.0, Inf), (0.0, 1.0))
 _param_supports(::Distributions.Poisson) = ((0.0, Inf),)
 _param_supports(::Distributions.Uniform) = ((-Inf, Inf), (-Inf, Inf))
 
+# The kind of each parameter, which sets its default prior (`:location`,
+# `:positive` or `:probability`), matched to `Distributions.params`.
+_param_kinds(::Distributions.Normal) = (:location, :positive)
+_param_kinds(::Distributions.LogNormal) = (:location, :positive)
+_param_kinds(::Distributions.Gamma) = (:positive, :positive)
+_param_kinds(::Distributions.Weibull) = (:positive, :positive)
+_param_kinds(::Distributions.Exponential) = (:positive,)
+_param_kinds(::Distributions.Beta) = (:positive, :positive)
+_param_kinds(::Distributions.NegativeBinomial) = (:positive, :probability)
+_param_kinds(::Distributions.Poisson) = (:positive,)
+_param_kinds(::Distributions.Uniform) = (:location, :location)
+
 # The parameter rows of a native distribution as a tuple (so the row types
 # are inferred), every row fixed (`prior = nothing`).
 function _distribution_rows(d::Distributions.Distribution)
@@ -125,7 +137,11 @@ rows = parameter_rows(Gamma(2.0, 1.0))
 - [`reconstruct`](@ref): rebuild the distribution from a flat vector.
 "
 function parameter_rows(d::_FitFamily)
-    return map(row -> merge(row, (; prior = default_prior(row))), _distribution_rows(d))
+    rows = _distribution_rows(d)
+    kinds = _param_kinds(d)
+    return ntuple(Val(length(rows))) do i
+        merge(rows[i], (; prior = _kind_prior(kinds[i], rows[i].value)))
+    end
 end
 
 function reconstruct(d::_FitFamily, x::AbstractVector)

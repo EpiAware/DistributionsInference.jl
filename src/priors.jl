@@ -1,7 +1,9 @@
-# Default-prior assembly over the fit protocol: a brms-style,
-# parameter-name-driven heuristic over any object implementing
-# `parameter_rows`. ComposedDistributions carries its own copy of the same
-# heuristic; it cannot delegate here without inverting the dependency edge.
+# Default-prior assembly over the fit protocol: a brms-style default prior per
+# parameter, and `with_priors` to fill a whole row set. A parameter is one of
+# three kinds (a location, a positive scale or shape, or a probability) and
+# its default prior follows the kind. The standard `Distributions.jl` families
+# know the kind of each of their parameters (`src/distributions.jl`); for any
+# other row the kind is read from the row's own name and support below.
 
 # A row's own parameter name, stripping any dotted path prefix
 # (`Symbol("onset.shape")` -> `:shape`): the classification below looks at the
@@ -69,18 +71,31 @@ true
 "
 function default_prior(row)
     lo, hi = row.support
-    scale = max(abs(float(row.value)), one(float(row.value)))
     own = _own_param_name(row.name)
-    if lo == 0 && hi == 1
-        return Distributions.Uniform(0, 1)
+    kind = if lo == 0 && hi == 1
+        :probability
     elseif _is_positive_param(own)
-        return Distributions.truncated(Distributions.Normal(row.value, scale); lower = 0)
+        :positive
     elseif _is_location_param(own)
-        return Distributions.Normal(row.value, scale)
+        :location
     elseif lo >= 0 && isinf(hi)
-        return Distributions.truncated(Distributions.Normal(row.value, scale); lower = 0)
+        :positive
     else
-        return Distributions.Normal(row.value, scale)
+        :location
+    end
+    return _kind_prior(kind, row.value)
+end
+
+# The default prior of a parameter of a given kind, spread by the parameter's
+# own magnitude: a weakly informative width `max(abs(value), 1)`.
+function _kind_prior(kind::Symbol, value)
+    scale = max(abs(float(value)), one(float(value)))
+    return if kind === :probability
+        Distributions.Uniform(0, 1)
+    elseif kind === :positive
+        Distributions.truncated(Distributions.Normal(value, scale); lower = 0)
+    else
+        Distributions.Normal(value, scale)
     end
 end
 
