@@ -34,7 +34,7 @@ DistributionsInferenceModifiedDistributionsExt = "ModifiedDistributions"
 DistributionsInferenceWrenExt = "Wren"
 
 [sources]
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "7e3454fff110317fcc2873c82d50aedee3c3f3f8"}  # pragma: allowlist secret
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "a3e48663eb4ad08adf58926c6a1868e9c385eaaa"}  # pragma: allowlist secret
 
 [compat]
 Bijectors = "0.13, 0.14, 0.15, 0.16"

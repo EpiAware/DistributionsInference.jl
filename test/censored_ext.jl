@@ -7,7 +7,7 @@
 @testsnippet CensoredFixture begin
     using DistributionsInference, Distributions, CensoredDistributions
     using CensoredDistributions: primary_censored, interval_censored,
-        double_interval_censored, get_dist, get_primary_event, boundaries
+        double_interval_censored, get_dist, get_primary_event, interval_width
     import DistributionsInference: reconstruct
 end
 
@@ -26,7 +26,7 @@ end
             primary_censored(Gamma(2.0, 1.0), Uniform(0, 1)),
             interval_censored(Gamma(2.0, 1.0), 1.0),
             double_interval_censored(
-                Gamma(2.0, 1.0); primary_event = Uniform(0, 1), interval = 1.0
+                Gamma(2.0, 1.0), Uniform(0, 1); interval = 1.0
             ),
             truncated(Gamma(2.0, 1.0), 0.0, 8.0),
         )
@@ -50,10 +50,10 @@ end
 
     i = reconstruct(interval_censored(Gamma(2.0, 1.0), 0.5), x)
     @test get_dist(i) == Gamma(3.0, 2.0)
-    @test boundaries(i) == 0.5
+    @test interval_width(i) == 0.5
 
     b = reconstruct(interval_censored(Gamma(2.0, 1.0), [0.0, 1.0, 3.0, 6.0]), x)
-    @test boundaries(b) == [0.0, 1.0, 3.0, 6.0]
+    @test support(b) == [0.0, 1.0, 3.0, 6.0]
 
     t = reconstruct(truncated(Gamma(2.0, 1.0), 0.0, 8.0), x)
     @test t.untruncated == Gamma(3.0, 2.0)
@@ -61,7 +61,7 @@ end
 
     # Nested wrappers resolve by recursion.
     d = double_interval_censored(
-        Gamma(2.0, 1.0); primary_event = Uniform(0, 1), interval = 1.0
+        Gamma(2.0, 1.0), Uniform(0, 1); interval = 1.0
     )
     @test reconstruct(d, [2.0, 1.0]) == d
     @test_throws DimensionMismatch reconstruct(d, [1.0])
@@ -70,10 +70,10 @@ end
 @testitem "end-to-end: a double-interval-censored Gamma is fitted by an unconstrained Optim fit" setup = [CensoredFixture, OptimFit] begin
     using Random
     truth = double_interval_censored(
-        Gamma(2.5, 1.2); primary_event = Uniform(0, 1), interval = 1.0
+        Gamma(2.5, 1.2), Uniform(0, 1); interval = 1.0
     )
     template = double_interval_censored(
-        Gamma(2.0, 1.0); primary_event = Uniform(0, 1), interval = 1.0
+        Gamma(2.0, 1.0), Uniform(0, 1); interval = 1.0
     )
     data = rand(Xoshiro(3), truth, 600)
     fitted = optim_fit(template, data)

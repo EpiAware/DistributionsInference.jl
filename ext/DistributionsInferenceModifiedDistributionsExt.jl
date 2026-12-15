@@ -127,8 +127,10 @@ _new_effect(::Real, layer, x) = only(x)
 _new_effect(::AbstractVector{<:Real}, layer, x) = collect(x)
 function _new_effect(::PiecewiseEffect, layer, x)
     _is_structural(layer) && return nothing
+    # The breaks are copied: a constant array stored beside the active
+    # multipliers needs runtime activity under Enzyme.
     return piecewise_effect(;
-        breaks = get_breaks(layer), multipliers = collect(x)
+        breaks = copy(get_breaks(layer)), multipliers = collect(x)
     )
 end
 
