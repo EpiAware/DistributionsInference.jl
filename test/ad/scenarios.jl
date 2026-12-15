@@ -179,3 +179,87 @@ end
         scenario_kwargs = (; category = :quadrature)
     )
 end
+
+# The DynamicPPL turing model, kept apart because DynamicPPL needs runtime
+# activity under Enzyme (see `_dynamicppl_scenarios` in ADFixtures). The
+# Enzyme entries here are the runtime-activity ones; the strict entries run
+# every other scenario.
+
+@testitem "ForwardDiff gradients (dynamicppl)" tags = [
+    :ad, :forwarddiff,
+] setup = [
+    ADHelpers, ADTolerances,
+] begin
+    EpiAwarePackageTools.test_working_backend(
+        REG, "ForwardDiff"; rtol = AD_RTOL, atol = AD_ATOL,
+        scenario_kwargs = (; category = :dynamicppl)
+    )
+end
+
+@testitem "ReverseDiff (tape) gradients (dynamicppl)" tags = [
+    :ad, :reversediff,
+] setup = [
+    ADHelpers, ADTolerances,
+] begin
+    EpiAwarePackageTools.test_working_backend(
+        REG, "ReverseDiff (tape)"; rtol = AD_RTOL, atol = AD_ATOL,
+        scenario_kwargs = (; category = :dynamicppl)
+    )
+end
+
+@testitem "ReverseDiff (compiled) gradients (dynamicppl)" tags = [
+    :ad, :reversediff_compiled,
+] setup = [
+    ADHelpers, ADTolerances,
+] begin
+    EpiAwarePackageTools.test_working_backend(
+        REG, "ReverseDiff (compiled)"; rtol = AD_RTOL, atol = AD_ATOL,
+        scenario_kwargs = (; category = :dynamicppl)
+    )
+end
+
+@testitem "Enzyme forward (runtime activity) gradients (dynamicppl)" tags = [
+    :ad, :enzyme, :enzyme_forward,
+] setup = [
+    ADHelpers, ADTolerances,
+] begin
+    EpiAwarePackageTools.test_working_backend(
+        REG, "Enzyme forward (runtime activity)";
+        rtol = AD_RTOL, atol = AD_ATOL,
+        scenario_kwargs = (; category = :dynamicppl)
+    )
+end
+
+@testitem "Enzyme reverse (runtime activity) gradients (dynamicppl)" tags = [
+    :ad, :enzyme, :enzyme_reverse,
+] setup = [
+    ADHelpers, ADTolerances,
+] begin
+    EpiAwarePackageTools.test_working_backend(
+        REG, "Enzyme reverse (runtime activity)";
+        rtol = AD_RTOL, atol = AD_ATOL,
+        scenario_kwargs = (; category = :dynamicppl)
+    )
+end
+
+@testitem "Mooncake reverse gradients (dynamicppl)" tags = [
+    :ad, :mooncake, :mooncake_reverse,
+] setup = [
+    ADHelpers, ADTolerances,
+] begin
+    EpiAwarePackageTools.test_working_backend(
+        REG, "Mooncake reverse"; rtol = AD_RTOL, atol = AD_ATOL,
+        scenario_kwargs = (; category = :dynamicppl)
+    )
+end
+
+@testitem "Mooncake forward gradients (dynamicppl)" tags = [
+    :ad, :mooncake, :mooncake_forward,
+] setup = [
+    ADHelpers, ADTolerances,
+] begin
+    EpiAwarePackageTools.test_working_backend(
+        REG, "Mooncake forward"; rtol = AD_RTOL, atol = AD_ATOL,
+        scenario_kwargs = (; category = :dynamicppl)
+    )
+end

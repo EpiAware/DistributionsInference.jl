@@ -307,6 +307,7 @@ scenario here sits in the single `:marginal` group.
 """
 function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     category === :quadrature && return _quadrature_scenarios(; with_reference)
+    category === :dynamicppl && return _dynamicppl_scenarios(; with_reference)
     out = DIT.Scenario{:gradient, :out}[]
     scen(f, θ, contexts, name) = push!(
         out,
@@ -408,18 +409,6 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scen(
         _unconstrained_target, [0.7, 1.1], (Constant(composed_prob),),
         "unconstrained logdensity (ComposedDistributions tree)"
-    )
-
-    # --- The `DynamicPPL` extension's turing model ------------------------
-    turing_ldf = DynamicPPL.LogDensityFunction(
-        DistributionsInference.distribution_to_turing(
-            GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA
-        )
-    )
-    scen(
-        _turing_target, [2.2, 1.3], (Constant(turing_ldf),),
-        "distribution_to_turing model logdensity " *
-            "(Gamma shape and scale estimated)"
     )
 
     # --- The built-in rows for standard Distributions families -------------
@@ -608,6 +597,32 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     return out
 end
 
+# The `DynamicPPL` extension's turing model. It is its own category because
+# DynamicPPL itself needs runtime activity under Enzyme: the store happens in
+# `DynamicPPL._evaluate!!` (the model is stored into the evaluation state) and a
+# plain `@model` with `LogDensityFunction(model; adtype = AutoEnzyme(mode =
+# Enzyme.Forward))` fails the same way, so nothing in this package causes it.
+# The Enzyme entries for this category are the runtime-activity ones; every
+# other scenario runs on the strict Enzyme entries.
+function _dynamicppl_scenarios(; with_reference::Bool)
+    out = DIT.Scenario{:gradient, :out}[]
+    turing_ldf = DynamicPPL.LogDensityFunction(
+        DistributionsInference.distribution_to_turing(
+            GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA
+        )
+    )
+    push!(
+        out,
+        _scenario(
+            _turing_target, [2.2, 1.3], (Constant(turing_ldf),),
+            "distribution_to_turing model logdensity " *
+                "(Gamma shape and scale estimated)";
+            with_reference = with_reference
+        )
+    )
+    return out
+end
+
 # Convolutions with no closed form are integrated numerically, so a backend's
 # gradient carries quadrature noise (about 1e-7 relative) against the
 # ForwardDiff reference. They are their own category, run with a looser
@@ -661,6 +676,18 @@ function backends()
         (
             name = "Enzyme reverse",
             backend = AutoEnzyme(mode = Enzyme.Reverse),
+        ),
+        (
+            name = "Enzyme forward (runtime activity)",
+            backend = AutoEnzyme(
+                mode = Enzyme.set_runtime_activity(Enzyme.Forward)
+            ),
+        ),
+        (
+            name = "Enzyme reverse (runtime activity)",
+            backend = AutoEnzyme(
+                mode = Enzyme.set_runtime_activity(Enzyme.Reverse)
+            ),
         ),
         (name = "Mooncake reverse", backend = AutoMooncake(config = nothing)),
         (name = "Mooncake forward", backend = AutoMooncakeForward()),
