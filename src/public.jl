@@ -16,7 +16,7 @@ public estimated_rows, flat_dimension, reconstruct,
 # that name, so exporting it here would make `using DistributionsInference,
 # ComposedDistributions` ambiguous on first use.
 export with_priors
-public default_prior
+public default_prior, WithPriors
 
 # The PPL-neutral log-density engine. `logdensity` stays unexported: it is a
 # second spelling of `LogDensityProblems.logdensity`, which `FitLogDensity`

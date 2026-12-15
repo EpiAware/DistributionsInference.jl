@@ -291,3 +291,17 @@ end
     @test sampling isa ArgumentError
     @test occursin("Wren.nuts", sampling.msg)
 end
+
+@testitem "distribution_to_wren: a with_priors wrapper builds a model and reads back a Gamma" begin
+    using DistributionsInference, Distributions, Wren, ForwardDiff, Random
+
+    data = rand(Random.Xoshiro(2), Gamma(2.0, 1.0), 50)
+    template = with_priors(Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(log(2.0), 0.3)))
+    model = DistributionsInference.distribution_to_wren(template, data)
+    chain = Wren.nuts(
+        Random.Xoshiro(1), model, 20, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
+    fitted = DistributionsInference.inference_to_distribution(template, chain, mean)
+    @test fitted isa Gamma
+end
