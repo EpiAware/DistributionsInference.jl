@@ -33,9 +33,9 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 [sources]
 DistributionsInference = {path = ".."}
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "a3e48663eb4ad08adf58926c6a1868e9c385eaaa"}  # pragma: allowlist secret
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "223e2f94032387fa35219faf8526b51ef768bafa"}  # pragma: allowlist secret
-CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "5d924b0f47fcfa69690f262532bf23dcb0ea57de"}  # pragma: allowlist secret
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "6f1234fa7c7abc06a2e7c30216f701ea2ae85ecf"}  # pragma: allowlist secret
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "5dd79e9a787b6a995e135b095ea2fdb63ada9305"}  # pragma: allowlist secret
+CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "5d4c9d56dbbf49dee5d1f28255eb4446cf887fa4"}  # pragma: allowlist secret
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "e64add0774dd4fe845ada66cb867a27ce11313ee"}  # pragma: allowlist secret
 ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "bdb1f95203da42363450b845410cbc7768afc3ef"}  # pragma: allowlist secret
 
 [compat]
