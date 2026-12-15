@@ -297,7 +297,7 @@ function _composed_tree()
     )
 end
 
-"""
+@doc raw"""
     scenarios(; with_reference = false, category = :marginal)
 
 The AD gradient scenarios. Each is a `DIT.Scenario{:gradient, :out}` whose
@@ -637,7 +637,7 @@ function _quadrature_scenarios(; with_reference::Bool)
     return out
 end
 
-"""
+@doc raw"""
     backends()
 
 The AD backends to test, as `(; name, backend)` named tuples. One entry per

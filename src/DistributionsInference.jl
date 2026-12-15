@@ -1,4 +1,4 @@
-"""
+@doc raw"""
     DistributionsInference
 
 The inference layer for the EpiAware composable-modelling stack: a
