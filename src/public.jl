@@ -16,12 +16,12 @@ public estimated_rows, flat_dimension, reconstruct,
 # that name, so exporting it here would make `using DistributionsInference,
 # ComposedDistributions` ambiguous on first use.
 export with_priors
+public default_prior, WithPriors
 
 # A negative binomial in its mean and dispersion, fittable as it stands
 # (`src/negbin.jl`). Exported because a caller writes `NegBin(R, k)`; a package
 # with its own `NegBin` imports this one instead of defining a second.
 export NegBin
-public default_prior
 
 # The PPL-neutral log-density engine. `logdensity` stays unexported: it is a
 # second spelling of `LogDensityProblems.logdensity`, which `FitLogDensity`

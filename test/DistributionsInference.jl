@@ -42,6 +42,7 @@ end
     @test public_only == [
         :FitLogDensity,
         :UnconstrainedLogDensity,
+        :WithPriors,
         :default_prior,
         :draws_to_chain,
         :estimated_rows,

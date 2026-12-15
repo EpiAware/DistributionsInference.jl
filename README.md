@@ -93,7 +93,7 @@ inference_to_distribution(template, chain, mean)
 
 A parameter is fitted only when it carries a prior.
 The thinning probability `p` of a `thin` layer, for example, stays fixed at its value unless you give it one.
-An object that estimates nothing is refused by every verb, with a message naming `parameter_rows` and `with_priors`.
+An object that estimates nothing is refused by every verb, with a message naming `parameter_rows`.
 
 The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with a distribution type of your own and sampling through `Wren` or `DynamicPPL`/`Turing`.
 

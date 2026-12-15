@@ -492,6 +492,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [0.6, 0.9, 0.7, 1.0], (Constant(shared_prob),),
         "convolved engine logdensity (shared component)"
     )
+    # A `with_priors` wrapper forwards `reconstruct` to the family it wraps.
+    wrapped_prob = DistributionsInference.distribution_to_logdensity(
+        with_priors(Gamma(2.0, 1.5); priors = Dict(:alpha => LogNormal(log(2.5), 0.3))),
+        _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(wrapped_prob),),
+        "engine logdensity (with_priors wrapper, Gamma)"
+    )
     # `NegBin(R, k)` delegates to the `(r, p)` negative binomial.
     negbin_prob = DistributionsInference.distribution_to_logdensity(
         NegBin(1.5, 0.8), _COUNT_DATA
