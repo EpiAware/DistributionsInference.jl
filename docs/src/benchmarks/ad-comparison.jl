@@ -139,6 +139,8 @@ md"""
 `DifferentiationInterfaceTest.benchmark_differentiation` measures every (backend, scenario) pair the registry supports.
 Where the package's benchmark suite already measures those pairs, this page renders that run's published results.
 Otherwise it measures them itself while the docs build runs.
+The page times a representative subset of the scenarios, one per codec family, so that the docs build stays short.
+The full gradient suite runs per backend in `test/ad`.
 Combinations declared broken or skipped in the registry are excluded from their backend's rows.
 They show up as reduced scenario coverage in the `Scenarios` column below, rather than as timings of gradients that are wrong or crash.
 The figures are the prepared per-call cost.
