@@ -40,6 +40,7 @@ using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme
 using DistributionsInference
+using EpiAwareADTools: EpiAwareADTools
 using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal, Normal,
     Weibull,
     cdf, logpdf, truncated
@@ -609,8 +610,9 @@ end
 # `DynamicPPL._evaluate!!` (the model is stored into the evaluation state) and a
 # plain `@model` with `LogDensityFunction(model; adtype = AutoEnzyme(mode =
 # Enzyme.Forward))` fails the same way, so nothing in this package causes it.
-# The Enzyme entries for this category are the runtime-activity ones; every
-# other scenario runs on the strict Enzyme entries.
+# The Enzyme entries for this category use `EpiAwareADTools`'s shared
+# `dynamicppl_runtime_activity` mode; every other scenario runs on the strict
+# Enzyme entries.
 function _dynamicppl_scenarios(; with_reference::Bool)
     out = DIT.Scenario{:gradient, :out}[]
     turing_ldf = DynamicPPL.LogDensityFunction(
@@ -687,13 +689,17 @@ function backends()
         (
             name = "Enzyme forward (runtime activity)",
             backend = AutoEnzyme(
-                mode = Enzyme.set_runtime_activity(Enzyme.Forward)
+                mode = EpiAwareADTools.dynamicppl_runtime_activity(
+                    Enzyme.Forward
+                )
             ),
         ),
         (
             name = "Enzyme reverse (runtime activity)",
             backend = AutoEnzyme(
-                mode = Enzyme.set_runtime_activity(Enzyme.Reverse)
+                mode = EpiAwareADTools.dynamicppl_runtime_activity(
+                    Enzyme.Reverse
+                )
             ),
         ),
         (name = "Mooncake reverse", backend = AutoMooncake(config = nothing)),
