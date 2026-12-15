@@ -52,7 +52,7 @@ using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal, Normal,
 using Bijectors: Bijectors
 using CensoredDistributions: CensoredDistributions, double_interval_censored,
     interval_censored
-using ModifiedDistributions: ModifiedDistributions, affine, thin
+using ModifiedDistributions: ModifiedDistributions, affine, modify, piecewise_effect, thin
 using ConvolvedDistributions: ConvolvedDistributions, convolved, difference
 using ComposedDistributions: ComposedDistributions, compose, shared, uncertain
 using DynamicPPL: DynamicPPL
@@ -508,6 +508,26 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scen(
         _engine_target, [1.7, 0.9], (Constant(negbin_prob),),
         "engine logdensity (NegBin in mean and dispersion)"
+    )
+    # A hazard effect is fitted with the base law: a scalar effect, and the
+    # multipliers of a piecewise effect (its breakpoints stay fixed).
+    effect_prob = DistributionsInference.distribution_to_logdensity(
+        modify(Weibull(1.5, 2.0), 0.3), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [1.8, 2.2, 0.4], (Constant(effect_prob),),
+        "modified leaf engine logdensity (scalar hazard effect, Weibull)"
+    )
+    piecewise_prob = DistributionsInference.distribution_to_logdensity(
+        modify(
+            Weibull(1.5, 2.0),
+            piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
+        ),
+        _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [1.8, 2.2, 1.1, 2.4, 0.6], (Constant(piecewise_prob),),
+        "modified leaf engine logdensity (piecewise hazard effect, Weibull)"
     )
     truncated_prob = DistributionsInference.distribution_to_logdensity(
         truncated(Gamma(2.0, 1.5), 0.0, 8.0), _GAMMA_DATA
