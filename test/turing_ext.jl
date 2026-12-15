@@ -649,3 +649,18 @@ end
         leaf, default_chain, mean
     )
 end
+
+@testitem "distribution_to_turing: a with_priors wrapper scores the overridden prior" begin
+    using DistributionsInference, Distributions, DynamicPPL
+
+    data = [1.5, 2.0, 3.2, 2.8, 1.9]
+    template = with_priors(Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(log(3.0), 0.1)))
+    model = DistributionsInference.distribution_to_turing(template, data)
+    prob = DistributionsInference.distribution_to_logdensity(template, data)
+    x = [2.4, 1.1]
+    cm = DynamicPPL.condition(
+        model, @varname(d.alpha) => x[1], @varname(d.theta) => x[2]
+    )
+    @test DynamicPPL.logjoint(cm, DynamicPPL.VarInfo(cm)) ≈
+        DistributionsInference.logdensity(prob, x)
+end
