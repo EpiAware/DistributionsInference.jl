@@ -29,9 +29,9 @@ Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [sources]
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "7e3454fff110317fcc2873c82d50aedee3c3f3f8"}  # pragma: allowlist secret
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "f96334561aa1965f98fe86e81f26fd82945a2f49"}  # pragma: allowlist secret
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "b4524480d22bdf1f51bf18fcefe713782def9867"}  # pragma: allowlist secret
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "a3e48663eb4ad08adf58926c6a1868e9c385eaaa"}  # pragma: allowlist secret
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "5dd79e9a787b6a995e135b095ea2fdb63ada9305"}  # pragma: allowlist secret
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "e64add0774dd4fe845ada66cb867a27ce11313ee"}  # pragma: allowlist secret
 ADFixtures = {path = "../test/ADFixtures"}
 DistributionsInference = {path = ".."}
 
