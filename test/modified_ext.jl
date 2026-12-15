@@ -10,7 +10,9 @@
     import DistributionsInference: reconstruct
 end
 
-@testitem "ModifiedDistributions extension loads" setup = [ModifiedFixture] begin
+@testitem "ModifiedDistributions extension loads" setup = [
+    ModifiedFixture,
+] begin
     @test Base.get_extension(
         DistributionsInference,
         :DistributionsInferenceModifiedDistributionsExt
@@ -69,8 +71,11 @@ end
     @test tbl.value[is_param] == [row.value for row in standalone_rows]
 end
 
-@testitem "reconstruct: rebuilds the native law and keeps every layer" setup = [ModifiedFixture] begin
-    using ModifiedDistributions: get_dist, get_scale, get_shift, get_weight, get_factor
+@testitem "reconstruct: rebuilds the native law and keeps every layer" setup = [
+    ModifiedFixture,
+] begin
+    using ModifiedDistributions: get_dist, get_scale, get_shift, get_weight
+    using ModifiedDistributions: get_factor
     x = [3.0, 2.0]
 
     d = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0)
@@ -81,12 +86,16 @@ end
     w = reconstruct(weight(Gamma(2.0, 1.0), 5.0), x)
     @test get_dist(w) == Gamma(3.0, 2.0) && get_weight(w) == 5.0
 
-    t = reconstruct(thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), 0.4), x)
+    t = reconstruct(
+        thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), 0.4), x
+    )
     @test get_factor(t) == 0.4
     @test get_scale(get_dist(t)) == 2.0
     @test get_dist(get_dist(t)) == Gamma(3.0, 2.0)
 
-    m = reconstruct(modify(LogNormal(1.5, 0.5), 0.2; link = identity), [1.0, 0.4, 0.9])
+    m = reconstruct(
+        modify(LogNormal(1.5, 0.5), 0.2; link = identity), [1.0, 0.4, 0.9]
+    )
     @test get_dist(m) == LogNormal(1.0, 0.4)
     @test ModifiedDistributions.get_effect(m) == 0.9
 
@@ -100,7 +109,8 @@ end
     true_shape, true_scale = 3.0, 1.2
     template = affine(Gamma(2.0, 1.0); scale = 1.5, shift = 0.5)
     data = rand(
-        Xoshiro(1), affine(Gamma(true_shape, true_scale); scale = 1.5, shift = 0.5), 800
+        Xoshiro(1),
+        affine(Gamma(true_shape, true_scale); scale = 1.5, shift = 0.5), 800
     )
     fitted = optim_fit(template, data)
     fitted_gamma = ModifiedDistributions.get_dist(fitted)
@@ -128,7 +138,10 @@ end
     )
     rows = parameter_rows(d)
     @test [r.name for r in rows] ==
-        [:alpha, :theta, :multiplier_1, :multiplier_2, :multiplier_3, :break_1, :break_2]
+        [
+        :alpha, :theta, :multiplier_1, :multiplier_2, :multiplier_3,
+        :break_1, :break_2,
+    ]
     @test [r.prior === nothing for r in rows] ==
         [false, false, false, false, false, true, true]
     rebuilt = DistributionsInference.reconstruct(d, [1.8, 2.2, 1.1, 2.5, 0.4])
@@ -174,11 +187,15 @@ end
     using Bijectors, Optim, Random, LogDensityProblems
     truth = modify(Weibull(1.6, 2.0), 0.7)
     data = rand(Random.Xoshiro(4), truth, 400)
-    prob = dist_to_logdensity(modify(Weibull(1.2, 1.5), 0.0), data; unconstrained = true)
+    prob = dist_to_logdensity(
+        modify(Weibull(1.2, 1.5), 0.0), data; unconstrained = true
+    )
     z0 = DistributionsInference.to_unconstrained(prob)
     f(z) = -LogDensityProblems.logdensity(prob, z)
     res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 300))
     @test f(Optim.minimizer(res)) < f(z0)
-    fitted = DistributionsInference.objective_to_distribution(prob, Optim.minimizer(res))
+    fitted = DistributionsInference.objective_to_distribution(
+        prob, Optim.minimizer(res)
+    )
     @test ModifiedDistributions.get_dist(fitted) isa Weibull
 end

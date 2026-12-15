@@ -8,7 +8,9 @@
 # `setup.jl`, which forwards only `category`: these scenarios need a tighter
 # tolerance than the harness default (see `tolerances.jl`).
 
-@testitem "ForwardDiff gradients (marginal)" tags = [:ad, :forwarddiff] setup = [
+@testitem "ForwardDiff gradients (marginal)" tags = [
+    :ad, :forwarddiff,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
@@ -17,7 +19,9 @@
     )
 end
 
-@testitem "ReverseDiff (tape) gradients (marginal)" tags = [:ad, :reversediff] setup = [
+@testitem "ReverseDiff (tape) gradients (marginal)" tags = [
+    :ad, :reversediff,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
@@ -26,7 +30,9 @@ end
     )
 end
 
-@testitem "ReverseDiff (compiled) gradients (marginal)" tags = [:ad, :reversediff_compiled] setup = [
+@testitem "ReverseDiff (compiled) gradients (marginal)" tags = [
+    :ad, :reversediff_compiled,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
@@ -35,7 +41,9 @@ end
     )
 end
 
-@testitem "Enzyme forward gradients (marginal)" tags = [:ad, :enzyme, :enzyme_forward] setup = [
+@testitem "Enzyme forward gradients (marginal)" tags = [
+    :ad, :enzyme, :enzyme_forward,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
@@ -44,7 +52,9 @@ end
     )
 end
 
-@testitem "Enzyme reverse gradients (marginal)" tags = [:ad, :enzyme, :enzyme_reverse] setup = [
+@testitem "Enzyme reverse gradients (marginal)" tags = [
+    :ad, :enzyme, :enzyme_reverse,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
@@ -53,7 +63,9 @@ end
     )
 end
 
-@testitem "Mooncake reverse gradients (marginal)" tags = [:ad, :mooncake, :mooncake_reverse] setup = [
+@testitem "Mooncake reverse gradients (marginal)" tags = [
+    :ad, :mooncake, :mooncake_reverse,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
@@ -62,7 +74,9 @@ end
     )
 end
 
-@testitem "Mooncake forward gradients (marginal)" tags = [:ad, :mooncake, :mooncake_forward] setup = [
+@testitem "Mooncake forward gradients (marginal)" tags = [
+    :ad, :mooncake, :mooncake_forward,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
@@ -82,65 +96,86 @@ end
 # Numerically integrated convolutions, with the looser tolerance their
 # quadrature noise needs (see `_quadrature_scenarios` in ADFixtures).
 
-@testitem "ForwardDiff gradients (quadrature)" tags = [:ad, :forwarddiff] setup = [
+@testitem "ForwardDiff gradients (quadrature)" tags = [
+    :ad, :forwarddiff,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
-        REG, "ForwardDiff"; rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
+        REG, "ForwardDiff";
+        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
         scenario_kwargs = (; category = :quadrature)
     )
 end
 
-@testitem "ReverseDiff (tape) gradients (quadrature)" tags = [:ad, :reversediff] setup = [
+@testitem "ReverseDiff (tape) gradients (quadrature)" tags = [
+    :ad, :reversediff,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
-        REG, "ReverseDiff (tape)"; rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
+        REG, "ReverseDiff (tape)";
+        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
         scenario_kwargs = (; category = :quadrature)
     )
 end
 
-@testitem "ReverseDiff (compiled) gradients (quadrature)" tags = [:ad, :reversediff_compiled] setup = [
+@testitem "ReverseDiff (compiled) gradients (quadrature)" tags = [
+    :ad, :reversediff_compiled,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
-        REG, "ReverseDiff (compiled)"; rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
+        REG, "ReverseDiff (compiled)";
+        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
         scenario_kwargs = (; category = :quadrature)
     )
 end
 
-@testitem "Enzyme forward gradients (quadrature)" tags = [:ad, :enzyme, :enzyme_forward] setup = [
+@testitem "Enzyme forward gradients (quadrature)" tags = [
+    :ad, :enzyme, :enzyme_forward,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
-        REG, "Enzyme forward"; rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
+        REG, "Enzyme forward";
+        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
         scenario_kwargs = (; category = :quadrature)
     )
 end
 
-@testitem "Enzyme reverse gradients (quadrature)" tags = [:ad, :enzyme, :enzyme_reverse] setup = [
+@testitem "Enzyme reverse gradients (quadrature)" tags = [
+    :ad, :enzyme, :enzyme_reverse,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
-        REG, "Enzyme reverse"; rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
+        REG, "Enzyme reverse";
+        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
         scenario_kwargs = (; category = :quadrature)
     )
 end
 
-@testitem "Mooncake reverse gradients (quadrature)" tags = [:ad, :mooncake, :mooncake_reverse] setup = [
+@testitem "Mooncake reverse gradients (quadrature)" tags = [
+    :ad, :mooncake, :mooncake_reverse,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
-        REG, "Mooncake reverse"; rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
+        REG, "Mooncake reverse";
+        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
         scenario_kwargs = (; category = :quadrature)
     )
 end
 
-@testitem "Mooncake forward gradients (quadrature)" tags = [:ad, :mooncake, :mooncake_forward] setup = [
+@testitem "Mooncake forward gradients (quadrature)" tags = [
+    :ad, :mooncake, :mooncake_forward,
+] setup = [
     ADHelpers, ADTolerances,
 ] begin
     EpiAwarePackageTools.test_working_backend(
-        REG, "Mooncake forward"; rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
+        REG, "Mooncake forward";
+        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
         scenario_kwargs = (; category = :quadrature)
     )
 end

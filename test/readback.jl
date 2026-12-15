@@ -8,14 +8,20 @@
 # Chain-to-object readback (`inference_to_distribution`/
 # `each = true`) is covered in `test/inference_to_distribution.jl`.
 
-@testitem "draws_to_chain: matrix and vector-of-vectors input agree" setup = [ToyFixture] begin
+@testitem "draws_to_chain: matrix and vector-of-vectors input agree" setup = [
+    ToyFixture,
+] begin
     using FlexiChains: FlexiChains
 
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values = [2.1, 2.4, 2.0, 2.6]
 
-    chain_mat = DistributionsInference.draws_to_chain(leaf, reshape(values, 1, :))
-    chain_vec = DistributionsInference.draws_to_chain(leaf, [[v] for v in values])
+    chain_mat = DistributionsInference.draws_to_chain(
+        leaf, reshape(values, 1, :)
+    )
+    chain_vec = DistributionsInference.draws_to_chain(
+        leaf, [[v] for v in values]
+    )
 
     @test FlexiChains.niters(chain_mat) == FlexiChains.niters(chain_vec) == 4
     @test Set(FlexiChains.parameters(chain_mat)) == Set([:shape])
@@ -28,7 +34,9 @@ end
 
     rows = [
         (
-            name = Symbol("leaf.shape"), value = 2.0, prior = LogNormal(0.0, 0.2),
+            name = Symbol("leaf.shape"), value = 2.0, prior = LogNormal(
+                0.0, 0.2
+            ),
             support = (0.0, Inf),
         ),
         (
@@ -97,10 +105,10 @@ end
     # Chain 1 all 1.0s, chain 2 all 100.0s: a flat draws vector whose
     # per-chain blocks are disjoint and obviously identifiable, so a layout
     # bug (pooling iteration-major instead of chain-major) fails on the
-    # actual numbers rather than merely on a count. `inference_to_distribution`'s
-    # `draws` selection and a `VarName` chain pooled by a sampler all share
-    # this ordering assumption, so this pins the one place that assumption is
-    # actually built.
+    # actual numbers rather than merely on a count.
+    # `inference_to_distribution`'s `draws` selection and a `VarName` chain
+    # pooled by a sampler all share this ordering assumption, so this pins the
+    # one place that assumption is actually built.
     chain1 = fill(1.0, 3)
     chain2 = fill(100.0, 3)
     flat = vcat(chain1, chain2)
@@ -115,7 +123,9 @@ end
     @test pooled[1:3] == chain1
     @test pooled[4:6] == chain2
 
-    all_fitted = DistributionsInference.inference_to_distribution(leaf, chain; each = true)
+    all_fitted = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
     @test [f.shape for f in all_fitted[1:3]] == chain1
     @test [f.shape for f in all_fitted[4:6]] == chain2
 end

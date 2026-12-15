@@ -1,8 +1,8 @@
-# DistributionsInference × DynamicPPL: `distribution_to_turing(obj, data)` builds a
-# DynamicPPL model over a fittable object's estimated parameters, a light
-# wrapper on the `distribution_to_logdensity` codec. The `VarName`-keyed readback lives in
-# a separate extension over both DynamicPPL and FlexiChains, so the last items
-# here cover that boundary.
+# DistributionsInference × DynamicPPL: `distribution_to_turing(obj, data)`
+# builds a DynamicPPL model over a fittable object's estimated parameters, a
+# light wrapper on the `distribution_to_logdensity` codec. The `VarName`-keyed
+# readback lives in a separate extension over both DynamicPPL and FlexiChains,
+# so the last items here cover that boundary.
 
 @testsnippet TuringFixture begin
     using DistributionsInference, Distributions
@@ -16,7 +16,9 @@
         shape_prior::Distribution
     end
 
-    Distributions.logpdf(d::TuringGammaLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::TuringGammaLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::TuringGammaLeaf)
         return [
@@ -31,19 +33,24 @@
         ]
     end
 
-    function DistributionsInference.reconstruct(d::TuringGammaLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::TuringGammaLeaf, x::AbstractVector
+        )
         return TuringGammaLeaf(x[1], d.scale, d.shape_prior)
     end
 
-    # Two estimated parameters under a dotted row name: `distribution_to_turing` must split
-    # it into DynamicPPL's nested `VarName` segments the same way the readback
-    # rebuilds them. Independently typed for the same AD reason as above.
+    # Two estimated parameters under a dotted row name:
+    # `distribution_to_turing` must split it into DynamicPPL's nested `VarName`
+    # segments the same way the readback rebuilds them. Independently typed for
+    # the same AD reason as above.
     struct TwoParamLeaf{S <: Real, C <: Real}
         shape::S
         scale::C
     end
 
-    Distributions.logpdf(d::TwoParamLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::TwoParamLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::TwoParamLeaf)
         return [
@@ -58,7 +65,9 @@
         ]
     end
 
-    function DistributionsInference.reconstruct(d::TwoParamLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::TwoParamLeaf, x::AbstractVector
+        )
         return TwoParamLeaf(x[1], x[2])
     end
 
@@ -69,7 +78,9 @@
         scale::Float64
     end
 
-    Distributions.logpdf(d::NoPriorLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::NoPriorLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::NoPriorLeaf)
         return [
@@ -87,7 +98,9 @@
         DistributionsInference.parameter_rows(d)[1],
     ]
     DistributionsInference.flat_dimension(::NoPriorLeaf) = 1
-    function DistributionsInference.reconstruct(d::NoPriorLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::NoPriorLeaf, x::AbstractVector
+        )
         return NoPriorLeaf(x[1], d.scale)
     end
     function DistributionsInference.extra_logprior(::NoPriorLeaf, r, x, ::Any)
@@ -98,16 +111,18 @@ end
 @testsnippet ExtraLogpriorFixture begin
     using DistributionsInference, Distributions
 
-    # An object-dependent `extra_logprior` term threaded through `distribution_to_turing`:
-    # `mu` is the one estimated row; `a`/`b` are fixed, but their
-    # `extra_logprior` term depends on the RECONSTRUCTED `mu`.
+    # An object-dependent `extra_logprior` term threaded through
+    # `distribution_to_turing`: `mu` is the one estimated row; `a`/`b` are
+    # fixed, but their `extra_logprior` term depends on the RECONSTRUCTED `mu`.
     struct PooledPairLeaf
         a::Float64
         b::Float64
         mu::Float64
     end
 
-    Distributions.logpdf(p::PooledPairLeaf, y::Real) = logpdf(Normal(p.mu, 1.0), y)
+    Distributions.logpdf(p::PooledPairLeaf, y::Real) = logpdf(
+        Normal(p.mu, 1.0), y
+    )
 
     function DistributionsInference.parameter_rows(p::PooledPairLeaf)
         return [
@@ -120,11 +135,15 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(p::PooledPairLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            p::PooledPairLeaf, x::AbstractVector
+        )
         return PooledPairLeaf(p.a, p.b, x[1])
     end
 
-    function DistributionsInference.extra_logprior(p::PooledPairLeaf, r, x, ::Any)
+    function DistributionsInference.extra_logprior(
+            p::PooledPairLeaf, r, x, ::Any
+        )
         return logpdf(Normal(r.mu, 1.0), r.a) + logpdf(Normal(r.mu, 1.0), r.b)
     end
 end
@@ -169,7 +188,8 @@ end
     # equality guarantee depends on, not just the per-row-prior + likelihood
     # terms the single-site test above covers.
     rebuilt = DistributionsInference.reconstruct(leaf, x)
-    @test DistributionsInference.extra_logprior(leaf, rebuilt, x, nothing) != 0.0
+    @test DistributionsInference.extra_logprior(leaf, rebuilt, x, nothing) !=
+        0.0
 
     cm = DynamicPPL.condition(model, @varname(d.mu) => x[1])
     @test DynamicPPL.logjoint(cm, DynamicPPL.VarInfo(cm)) ≈
@@ -204,8 +224,9 @@ end
     ldf = DynamicPPL.LogDensityFunction(model)
     @test LogDensityProblems.logdensity(ldf, x) ≈
         DistributionsInference.logdensity(prob, x)
-    @test ForwardDiff.gradient(θ -> LogDensityProblems.logdensity(ldf, θ), x) ≈
-        ForwardDiff.gradient(
+    @test ForwardDiff.gradient(
+        θ -> LogDensityProblems.logdensity(ldf, θ), x
+    ) ≈ ForwardDiff.gradient(
         θ -> DistributionsInference.logdensity(prob, θ), x
     )
 end
@@ -235,7 +256,9 @@ end
     @test fitted.scale == scale
     @test fitted.shape ≈ mean(draws)
 
-    all_fitted = DistributionsInference.inference_to_distribution(leaf, chain; each = true)
+    all_fitted = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
     @test length(all_fitted) == 200
     @test mean(f -> f.shape, all_fitted) ≈ fitted.shape
 end
@@ -260,8 +283,12 @@ end
     chain = FlexiChain{VarName}(
         50, 1,
         Dict{FlexiChains.ParameterOrExtra{<:VarName}, Matrix}(
-            FlexiChains.Parameter(@varname(d.leaf.shape)) => reshape(s_draws, 50, 1),
-            FlexiChains.Parameter(@varname(d.leaf.scale)) => reshape(k_draws, 50, 1),
+            FlexiChains.Parameter(@varname(d.leaf.shape)) => reshape(
+                s_draws, 50, 1
+            ),
+            FlexiChains.Parameter(@varname(d.leaf.scale)) => reshape(
+                k_draws, 50, 1
+            ),
         )
     )
 
@@ -269,7 +296,9 @@ end
     @test fitted.shape ≈ mean(s_draws)
     @test fitted.scale ≈ mean(k_draws)
 
-    all_fitted = DistributionsInference.inference_to_distribution(leaf, chain; each = true)
+    all_fitted = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
     @test length(all_fitted) == 50
 
     # A chain read back at the wrong prefix errors rather than silently
@@ -383,7 +412,9 @@ end
 
     leaf = NoPriorLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2]
-    @test_throws ArgumentError DistributionsInference.distribution_to_turing(leaf, data)
+    @test_throws ArgumentError DistributionsInference.distribution_to_turing(
+        leaf, data
+    )
 end
 
 @testitem "inference_to_distribution: the VarName empty-chain shortcut guards on the chain, not obj" setup = [
@@ -501,7 +532,9 @@ end
         shape_prior::Distribution
     end
 
-    Distributions.logpdf(d::TuringGammaDist, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::TuringGammaDist, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::TuringGammaDist)
         return [
@@ -532,7 +565,9 @@ end
         )
     )
 
-    dists = DistributionsInference.inference_to_distribution(leaf, chain; each = true)
+    dists = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
     @test length(dists) == 200
     @test all(d -> d isa Gamma, dists)
 
@@ -545,8 +580,11 @@ end
     @test plugin.α ≈ mean(d -> d.α, dists)
 
     # The aliases dispatch through the same VarName-keyed methods.
-    @test length(DistributionsInference.inference_to_dist(leaf, chain; each = true)) == 200
-    @test mean(DistributionsInference.inference_to_dist(leaf, chain)) ≈ mean(mm)
+    @test length(
+        DistributionsInference.inference_to_dist(leaf, chain; each = true)
+    ) == 200
+    @test mean(DistributionsInference.inference_to_dist(leaf, chain)) ≈
+        mean(mm)
 
     # A chain read back at the wrong prefix errors rather than silently
     # matching nothing.
@@ -569,10 +607,14 @@ end
     @test Set(string.(keys(DynamicPPL.VarInfo(model)))) == Set(["d.shape"])
 
     prefixed = distribution_to_turing(leaf, data; prefix = :custom)
-    @test Set(string.(keys(DynamicPPL.VarInfo(prefixed)))) == Set(["custom.shape"])
+    @test Set(string.(keys(DynamicPPL.VarInfo(prefixed)))) == Set(
+        ["custom.shape"]
+    )
 
     aliased = dist_to_turing(leaf, data; prefix = :custom)
-    @test Set(string.(keys(DynamicPPL.VarInfo(aliased)))) == Set(["custom.shape"])
+    @test Set(string.(keys(DynamicPPL.VarInfo(aliased)))) == Set(
+        ["custom.shape"]
+    )
 
     # Sampling belongs to Turing: a sampler positional or `nchains` keyword is
     # not part of this verb, and the keyword error names the valid set.
@@ -607,7 +649,8 @@ end
     model = distribution_to_turing(leaf, data)
 
     # Fixing one parameter removes it from the sampled VarInfo while keeping
-    # the remaining site and scoring only the unfixed prior + data log-likelihood.
+    # the remaining site and scoring only the unfixed prior + data
+    # log-likelihood.
     fixed_scale = 1.25
     fm = DynamicPPL.fix(model, @varname(d.leaf.scale) => fixed_scale)
     x_shape = 2.4
@@ -640,7 +683,9 @@ end
     @test_throws ArgumentError DistributionsInference.inference_to_distribution(
         leaf, chain
     )
-    each = DistributionsInference.inference_to_distribution(leaf, chain; each = true)
+    each = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
     @test length(each) == 50
 
     # `Turing`'s default chain type is not a `FlexiChain`, and is refused.
@@ -654,7 +699,9 @@ end
     using DistributionsInference, Distributions, DynamicPPL
 
     data = [1.5, 2.0, 3.2, 2.8, 1.9]
-    template = with_priors(Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(log(3.0), 0.1)))
+    template = with_priors(
+        Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(log(3.0), 0.1))
+    )
     model = DistributionsInference.distribution_to_turing(template, data)
     prob = DistributionsInference.distribution_to_logdensity(template, data)
     x = [2.4, 1.1]
