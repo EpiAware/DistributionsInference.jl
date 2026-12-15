@@ -459,7 +459,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     double_prob = DistributionsInference.distribution_to_logdensity(
         double_interval_censored(
-            Gamma(2.0, 1.5); primary_event = Distributions.Uniform(0, 1),
+            Gamma(2.0, 1.5), Distributions.Uniform(0, 1);
             interval = 1.0
         ),
         _CENSORED_DATA

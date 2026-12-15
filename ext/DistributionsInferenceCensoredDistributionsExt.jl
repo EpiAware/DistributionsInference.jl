@@ -12,14 +12,22 @@
 module DistributionsInferenceCensoredDistributionsExt
 
 using CensoredDistributions: CensoredDistributions, IntervalCensored,
-    PrimaryCensored, boundaries, get_dist, get_primary_event,
-    interval_censored, primary_censored, solver_method
+    PrimaryCensored, get_dist, get_primary_event, interval_censored,
+    interval_width, primary_censored, solver_method
+using Distributions: Distributions
 import DistributionsInference: parameter_rows, reconstruct
+
+# The interval specification a wrapper was built with: the width of regular
+# intervals, or the boundary vector of arbitrary ones.
+_boundaries(d::IntervalCensored{<:Any, <:Real}) = interval_width(d)
+function _boundaries(d::IntervalCensored{<:Any, <:AbstractVector})
+    return Distributions.support(d)
+end
 
 parameter_rows(d::IntervalCensored) = parameter_rows(get_dist(d))
 
 function reconstruct(d::IntervalCensored, x::AbstractVector)
-    return interval_censored(reconstruct(get_dist(d), x), boundaries(d))
+    return interval_censored(reconstruct(get_dist(d), x), _boundaries(d))
 end
 
 parameter_rows(d::PrimaryCensored) = parameter_rows(get_dist(d))
