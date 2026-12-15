@@ -3,6 +3,7 @@
 
 @testsnippet LowFixture begin
     using DistributionsInference, LoweredDistributions, Distributions
+    using LoweredDistributions: ctmc
     const LD = LoweredDistributions
 
     # A two-phase chain that starts in phase 1 and absorbs from phase 2.
