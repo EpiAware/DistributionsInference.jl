@@ -18,9 +18,9 @@ function _row_bijector(prior, i)
         ArgumentError(
             "no bijector for estimated row $i: its prior is " *
                 "`nothing` (an object-dependent prior scored through " *
-                "`extra_logprior`, e.g. a hierarchical population term); a type " *
-                "with such a row needs its own `to_constrained`/`to_unconstrained` " *
-                "methods"
+                "`extra_logprior`, e.g. a hierarchical population term); a " *
+                "type with such a row needs its own " *
+                "`to_constrained`/`to_unconstrained` methods"
         )
     )
     return bijector(prior)
@@ -43,8 +43,9 @@ function DistributionsInference.to_constrained(
     priors = flat_priors(prob)
     length(z) == length(priors) || throw(
         DimensionMismatch(
-            "unconstrained vector has length $(length(z)) but $(template(prob)) " *
-                "has $(length(priors)) estimated parameter(s)"
+            "unconstrained vector has length $(length(z)) but " *
+                "$(template(prob)) has $(length(priors)) estimated " *
+                "parameter(s)"
         )
     )
     xs_and_logj = map(i -> _row_transform(priors[i], i, z[i]), eachindex(z))
@@ -61,8 +62,9 @@ function DistributionsInference.to_unconstrained(
     priors = flat_priors(prob)
     length(x) == length(priors) || throw(
         DimensionMismatch(
-            "constrained vector has length $(length(x)) but $(template(prob)) " *
-                "has $(length(priors)) estimated parameter(s)"
+            "constrained vector has length $(length(x)) but " *
+                "$(template(prob)) has $(length(priors)) estimated " *
+                "parameter(s)"
         )
     )
     return [_row_bijector(priors[i], i)(x[i]) for i in eachindex(x)]
@@ -135,7 +137,9 @@ function DistributionsInference.inference_to_parameter_distribution(
         obj, chain::FlexiChains.FlexiChain;
         draws = nothing, rng = Random.default_rng(), kwargs...
     )
-    _check_keywords(:inference_to_parameter_distribution, kwargs, (:draws, :rng))
+    _check_keywords(
+        :inference_to_parameter_distribution, kwargs, (:draws, :rng)
+    )
     nt = DistributionsInference.inference_to_parameters(
         obj, chain; draws = draws, rng = rng
     )
@@ -161,8 +165,8 @@ function DistributionsInference.inference_to_parameter_distribution(
     n > dim || throw(
         ArgumentError(
             "`inference_to_parameter_distribution` needs more selected draws " *
-                "than estimated parameters to fit a non-singular covariance: got " *
-                "$n draw(s) for $dim parameter(s)"
+                "than estimated parameters to fit a non-singular " *
+                "covariance: got $n draw(s) for $dim parameter(s)"
         )
     )
     T = promote_type(map(eltype, cols)...)
@@ -189,8 +193,8 @@ function DistributionsInference.inference_to_parameter_distribution(
                 "the covariance of the unconstrained draws is not positive " *
                 "definite. That happens when two estimated parameters are " *
                 "collinear on the unconstrained scale (one a deterministic " *
-                "function of another), or when a parameter does not vary across " *
-                "the selected draws. Estimated parameters: " *
+                "function of another), or when a parameter does not vary " *
+                "across the selected draws. Estimated parameters: " *
                 "$(collect(keys(nt))); selected draws: $n."
         )
     )

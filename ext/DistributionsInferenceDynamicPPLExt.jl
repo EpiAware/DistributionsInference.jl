@@ -42,13 +42,14 @@ end
 # Uses the shared `_validate_sampled_rows` guard from `src/engine.jl`.
 
 # Dispatch one runtime-named prior site directly through DynamicPPL's
-# tilde pipeline, mirroring `DynamicPPL.compiler.jl` (`NamedDist` was removed
-# in DynamicPPL 0.42.13). Handling `contextual_isfixed` and
-# `contextual_isassumption` preserves `DynamicPPL.fix` and
-# `DynamicPPL.condition` semantics alongside ordinary sampling.
+# tilde pipeline, mirroring `DynamicPPL.compiler.jl`. Handling
+# `contextual_isfixed` and `contextual_isassumption` preserves `DynamicPPL.fix`
+# and `DynamicPPL.condition` semantics alongside ordinary sampling.
 function _assume_or_observe!!(context, dist, vn, vi)
     if DynamicPPL.contextual_isfixed(context, vn)
-        val = DynamicPPL.getfixed_nested(context, DynamicPPL.prefix(context, vn))
+        val = DynamicPPL.getfixed_nested(
+            context, DynamicPPL.prefix(context, vn)
+        )
         return val, vi
     elseif DynamicPPL.contextual_isassumption(context, vn)
         return DynamicPPL.tilde_assume!!(
@@ -83,7 +84,9 @@ end
     obj_template = template(prob)
     _check_generic_fields(typeof(obj_template), prob.concrete_fields, θ)
     obj = reconstruct(obj_template, θ)
-    DynamicPPL.@addlogprob! extra_logprior(obj_template, obj, θ, prob.extra_state)
+    DynamicPPL.@addlogprob! extra_logprior(
+        obj_template, obj, θ, prob.extra_state
+    )
     DynamicPPL.@addlogprob! prob.loglik(obj, observations(prob))
     return obj
 end

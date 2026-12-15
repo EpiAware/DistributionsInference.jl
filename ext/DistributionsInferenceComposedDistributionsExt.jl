@@ -12,8 +12,8 @@
 # belongs upstream, not here.
 module DistributionsInferenceComposedDistributionsExt
 
-using ComposedDistributions: ComposedDistributions, AbstractComposedDistribution,
-    Sequential, Parallel
+using ComposedDistributions: ComposedDistributions,
+    AbstractComposedDistribution, Sequential, Parallel
 using DistributionsInference: DistributionsInference
 import DistributionsInference: parameter_rows, estimated_rows, flat_dimension,
     reconstruct, extra_logprior, extra_prior_state,
@@ -22,9 +22,13 @@ import DistributionsInference: parameter_rows, estimated_rows, flat_dimension,
 # A `Shared` leaf on its own (outside a tree) delegates to the leaf it tags, and
 # reports its tag so a convolution holding it in several places estimates its
 # parameters once.
-_share_tag(d::ComposedDistributions.Shared) = ComposedDistributions.shared_tag(d)
+function _share_tag(d::ComposedDistributions.Shared)
+    return ComposedDistributions.shared_tag(d)
+end
 parameter_rows(d::ComposedDistributions.Shared) = parameter_rows(d.dist)
-function reconstruct(d::ComposedDistributions.Shared{tag}, x::AbstractVector) where {tag}
+function reconstruct(
+        d::ComposedDistributions.Shared{tag}, x::AbstractVector
+    ) where {tag}
     return ComposedDistributions.Shared{tag}(reconstruct(d.dist, x))
 end
 
@@ -32,7 +36,9 @@ end
 # distribution: it is scored against the reconstructed hyperparameters, so it
 # takes the protocol's object-dependent-prior path (`prior = nothing` at the
 # row level, scored through `extra_logprior`).
-_di_prior(prior) = prior isa ComposedDistributions.CentredPoolPrior ? nothing : prior
+function _di_prior(prior)
+    return prior isa ComposedDistributions.CentredPoolPrior ? nothing : prior
+end
 
 # A parameter marked `no_prior()` is free with no prior chosen yet, so it takes
 # the package's default prior for its name, value and support.
@@ -49,7 +55,7 @@ end
 # checks, and these entry points are the only place a DI caller
 # touches the tree before `reconstruct`, so run them here to fail early on a
 # malformed tree. The parameter rows are the `:param`-role rows of CD's full
-# table (CD's replacement for the removed `params_table`).
+# table.
 function _validated_param_rows(d::AbstractComposedDistribution)
     ComposedDistributions.validate_pool_groups(d)
     ComposedDistributions.validate_tree_names(d)
@@ -72,7 +78,9 @@ end
 
 # The same must-override as above, and CD's own count rather than a re-derived
 # one, so the two cannot drift.
-flat_dimension(d::AbstractComposedDistribution) = ComposedDistributions.flat_dimension(d)
+function flat_dimension(d::AbstractComposedDistribution)
+    return ComposedDistributions.flat_dimension(d)
+end
 
 function reconstruct(d::AbstractComposedDistribution, x::AbstractVector)
     return ComposedDistributions.reconstruct(d, x)

@@ -15,7 +15,9 @@
 
     ToyGammaLeaf(shape::Real, scale::Real) = ToyGammaLeaf(shape, scale, nothing)
 
-    Distributions.logpdf(d::ToyGammaLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::ToyGammaLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::ToyGammaLeaf)
         return [
@@ -30,7 +32,9 @@
         ]
     end
 
-    function DistributionsInference.reconstruct(d::ToyGammaLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::ToyGammaLeaf, x::AbstractVector
+        )
         n = DistributionsInference.flat_dimension(d)
         length(x) == n || throw(
             DimensionMismatch(
@@ -75,7 +79,9 @@ end
     @test_throws ArgumentError DistributionsInference.flat_dimension(1)
 end
 
-@testitem "parameter_rows: bare row vector is its own identity" setup = [ToyFixture] begin
+@testitem "parameter_rows: bare row vector is its own identity" setup = [
+    ToyFixture,
+] begin
     rows = [
         (
             name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
@@ -86,7 +92,9 @@ end
     @test DistributionsInference.parameter_rows(rows) === rows
 end
 
-@testitem "estimated_rows: filters to the prior-carrying rows" setup = [ToyFixture] begin
+@testitem "estimated_rows: filters to the prior-carrying rows" setup = [
+    ToyFixture,
+] begin
     rows = [
         (
             name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
@@ -123,13 +131,19 @@ end
     @test rebuilt.shape_prior === leaf.shape_prior
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
-    @test DistributionsInference.reconstruct(fixed_leaf, Float64[]) == fixed_leaf
+    @test DistributionsInference.reconstruct(fixed_leaf, Float64[]) ==
+        fixed_leaf
 
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(leaf, Float64[])
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(leaf, [1.0, 2.0])
+    @test_throws DimensionMismatch DistributionsInference.reconstruct(
+        leaf, Float64[]
+    )
+    @test_throws DimensionMismatch DistributionsInference.reconstruct(
+        leaf, [1.0, 2.0]
+    )
 end
 
-@testitem "reconstruct: a bare row vector is a minimal fittable object" setup = [ToyFixture] begin
+@testitem "reconstruct: a bare row vector is a minimal fittable object" setup =
+    [ToyFixture] begin
     rows = [
         (
             name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
@@ -144,8 +158,12 @@ end
     @test rebuilt[1].prior == rows[1].prior
     @test rebuilt[2] == rows[2]
 
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(rows, Float64[])
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(rows, [1.0, 2.0])
+    @test_throws DimensionMismatch DistributionsInference.reconstruct(
+        rows, Float64[]
+    )
+    @test_throws DimensionMismatch DistributionsInference.reconstruct(
+        rows, [1.0, 2.0]
+    )
 
     fixed_rows = [
         (
@@ -153,15 +171,17 @@ end
             support = (0.0, Inf),
         ),
     ]
-    @test DistributionsInference.reconstruct(fixed_rows, Float64[]) == fixed_rows
+    @test DistributionsInference.reconstruct(fixed_rows, Float64[]) ==
+        fixed_rows
 end
 
 @testitem "extra_logprior: neutral by default, wired for an overriding type" setup = [ToyFixture] begin
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     rebuilt = DistributionsInference.reconstruct(leaf, [3.5])
     @test DistributionsInference.extra_prior_state(leaf) === nothing
-    @test DistributionsInference.extra_logprior(leaf, rebuilt, [3.5], nothing) ==
-        0.0
+    @test DistributionsInference.extra_logprior(
+        leaf, rebuilt, [3.5], nothing
+    ) == 0.0
 
     # A type overriding it: an object-dependent penalty scored against the
     # reconstructed object rather than a per-row prior.
@@ -188,7 +208,9 @@ end
         DistributionsInference.parameter_rows(d)[1],
     ]
     DistributionsInference.flat_dimension(::PenalisedLeaf) = 1
-    function DistributionsInference.reconstruct(d::PenalisedLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::PenalisedLeaf, x::AbstractVector
+        )
         return PenalisedLeaf(x[1], d.scale)
     end
     function DistributionsInference.extra_logprior(
@@ -196,7 +218,9 @@ end
         )
         return -0.5 * rebuilt.shape^2
     end
-    Distributions.logpdf(d::PenalisedLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::PenalisedLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     template = PenalisedLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2]
@@ -217,7 +241,9 @@ end
         scale::Float64
     end
 
-    Distributions.logpdf(d::ConcreteFitLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::ConcreteFitLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::ConcreteFitLeaf)
         return [
@@ -232,7 +258,9 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(d::ConcreteFitLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::ConcreteFitLeaf, x::AbstractVector
+        )
         return ConcreteFitLeaf(x[1], d.scale)
     end
 
@@ -265,7 +293,9 @@ end
         scale::Float64
     end
 
-    Distributions.logpdf(d::GenericFitLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::GenericFitLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::GenericFitLeaf)
         return [
@@ -280,12 +310,16 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(d::GenericFitLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::GenericFitLeaf, x::AbstractVector
+        )
         return GenericFitLeaf(x[1], d.scale)
     end
 
     generic_leaf = GenericFitLeaf(2.0, 1.0)
-    generic_prob = DistributionsInference.distribution_to_logdensity(generic_leaf, data)
+    generic_prob = DistributionsInference.distribution_to_logdensity(
+        generic_leaf, data
+    )
     @test DistributionsInference.logdensity(generic_prob, dual_x) isa
         ForwardDiff.Dual
 end

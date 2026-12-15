@@ -85,7 +85,8 @@ end
     @test priored[1].support == rows[1].support
 
     # The result is directly usable as a fittable object.
-    @test DistributionsInference.flat_dimension(priored) == 3   # all now priored
+    # All now priored.
+    @test DistributionsInference.flat_dimension(priored) == 3
 end
 
 @testitem "with_priors: a custom default function is honoured" begin

@@ -14,10 +14,10 @@
 # `-logdensity_to_objective(prob)`), covering the `Bijectors` extension's
 # log, identity and logit links; both paths over a `ComposedDistributions`
 # tree; and `distribution_to_turing`'s model through `LogDensityProblems`, the
-# `DynamicPPL` extension's `Vector{Real}` path into `reconstruct`. `point_estimate`
-# and friends are absent: they map an already-sampled chain onto a
-# reconstructed object, so there is no parameter vector to differentiate
-# (their coverage is in `test/readback.jl`).
+# `DynamicPPL` extension's `Vector{Real}` path into `reconstruct`.
+# `point_estimate` and friends are absent: they map an already-sampled chain
+# onto a reconstructed object, so there is no parameter vector to
+# differentiate (their coverage is in `test/readback.jl`).
 #
 # `Mooncake` is deliberately not a dependency here even though `backends()`
 # lists both its configurations: this registry loads `ComposedDistributions`,
@@ -52,7 +52,8 @@ using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal, Normal,
 using Bijectors: Bijectors
 using CensoredDistributions: CensoredDistributions, double_interval_censored,
     interval_censored
-using ModifiedDistributions: ModifiedDistributions, affine, modify, piecewise_effect, thin
+using ModifiedDistributions: ModifiedDistributions, affine, modify
+using ModifiedDistributions: piecewise_effect, thin
 using ConvolvedDistributions: ConvolvedDistributions, convolved, difference
 using ComposedDistributions: ComposedDistributions, compose, shared, uncertain
 using DynamicPPL: DynamicPPL
@@ -244,10 +245,11 @@ function _unconstrained_target(z, prob)
     return DistributionsInference.logdensity(prob, x) + logjac
 end
 
-# The turing model `distribution_to_turing` builds (the `DynamicPPL` extension), reached
-# through the same `LogDensityProblems` interface a gradient-based sampler
-# uses. The model threads the draw through an abstractly-typed
-# `Vector{Real}` before `reconstruct`, a path no other scenario takes.
+# The turing model `distribution_to_turing` builds (the `DynamicPPL`
+# extension), reached through the same `LogDensityProblems` interface a
+# gradient-based sampler uses. The model threads the draw through an
+# abstractly-typed `Vector{Real}` before `reconstruct`, a path no other
+# scenario takes.
 #
 # Its reference gradient is ForwardDiff over this target, like every other
 # scenario, so the matrix only checks that the six backends agree on the
@@ -416,7 +418,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     scen(
         _turing_target, [2.2, 1.3], (Constant(turing_ldf),),
-        "distribution_to_turing model logdensity (Gamma shape and scale estimated)"
+        "distribution_to_turing model logdensity " *
+            "(Gamma shape and scale estimated)"
     )
 
     # --- The built-in rows for standard Distributions families -------------
@@ -465,7 +468,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     double_prob = DistributionsInference.distribution_to_logdensity(
         double_interval_censored(
-            Gamma(2.0, 1.5); primary_event = Distributions.Uniform(0, 1), interval = 1.0
+            Gamma(2.0, 1.5); primary_event = Distributions.Uniform(0, 1),
+            interval = 1.0
         ),
         _CENSORED_DATA
     )
@@ -503,7 +507,9 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     # A `with_priors` wrapper forwards `reconstruct` to the family it wraps.
     wrapped_prob = DistributionsInference.distribution_to_logdensity(
-        with_priors(Gamma(2.0, 1.5); priors = Dict(:alpha => LogNormal(log(2.5), 0.3))),
+        with_priors(
+            Gamma(2.0, 1.5); priors = Dict(:alpha => LogNormal(log(2.5), 0.3))
+        ),
         _GAMMA_DATA
     )
     scen(
@@ -530,7 +536,9 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     piecewise_prob = DistributionsInference.distribution_to_logdensity(
         modify(
             Weibull(1.5, 2.0),
-            piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
+            piecewise_effect(
+                ; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]
+            )
         ),
         _GAMMA_DATA
     )
@@ -572,7 +580,9 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         (
             a = uncertain(
                 interval_censored(Gamma(2.0, 1.5), 1.0);
-                alpha = LogNormal(log(2.0), 0.2), theta = LogNormal(log(1.5), 0.2)
+                alpha = LogNormal(log(2.0), 0.2), theta = LogNormal(
+                    log(1.5), 0.2
+                )
             ),
             b = LogNormal(0.8, 0.4),
         )
@@ -636,15 +646,25 @@ testitem in `test/ad/scenarios.jl`.
 function backends()
     return [
         (name = "ForwardDiff", backend = AutoForwardDiff()),
-        (name = "ReverseDiff (tape)", backend = AutoReverseDiff(compile = false)),
-        (name = "ReverseDiff (compiled)", backend = AutoReverseDiff(compile = true)),
+        (
+            name = "ReverseDiff (tape)",
+            backend = AutoReverseDiff(compile = false),
+        ),
+        (
+            name = "ReverseDiff (compiled)",
+            backend = AutoReverseDiff(compile = true),
+        ),
         (
             name = "Enzyme forward",
-            backend = AutoEnzyme(mode = Enzyme.set_runtime_activity(Enzyme.Forward)),
+            backend = AutoEnzyme(
+                mode = Enzyme.set_runtime_activity(Enzyme.Forward)
+            ),
         ),
         (
             name = "Enzyme reverse",
-            backend = AutoEnzyme(mode = Enzyme.set_runtime_activity(Enzyme.Reverse)),
+            backend = AutoEnzyme(
+                mode = Enzyme.set_runtime_activity(Enzyme.Reverse)
+            ),
         ),
         (name = "Mooncake reverse", backend = AutoMooncake(config = nothing)),
         (name = "Mooncake forward", backend = AutoMooncakeForward()),

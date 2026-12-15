@@ -12,10 +12,10 @@ function _extension_required(
     )
     throw(
         ArgumentError(
-            "`$f` needs `$pkg`: its implementation lives in the `$ext` package " *
-                "extension, which loads only once `$pkg` is in the session. Run " *
-                "`using $pkg` first (and `Pkg.add(\"$pkg\")` if it is not installed " *
-                "yet)."
+            "`$f` needs `$pkg`: its implementation lives in the `$ext` " *
+                "package extension, which loads only once `$pkg` is in the " *
+                "session. Run `using $pkg` first (and `Pkg.add(\"$pkg\")` if " *
+                "it is not installed yet)."
         )
     )
 end

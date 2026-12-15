@@ -14,7 +14,10 @@ end
     d = convolved(Gamma(2.0, 1.5), LogNormal(0.5, 0.4))
     rows = parameter_rows(d)
     @test [row.name for row in rows] ==
-        [Symbol("c1.alpha"), Symbol("c1.theta"), Symbol("c2.mu"), Symbol("c2.sigma")]
+        [
+        Symbol("c1.alpha"), Symbol("c1.theta"), Symbol("c2.mu"),
+        Symbol("c2.sigma"),
+    ]
     @test [row.value for row in rows] == [2.0, 1.5, 0.5, 0.4]
     @test all(row -> row.prior isa Distribution, rows)
     @test DistributionsInference.flat_dimension(d) == 4
@@ -22,7 +25,9 @@ end
 
 @testitem "Convolved reconstruct rebuilds each component and keeps the solver" begin
     using DistributionsInference, ConvolvedDistributions, Distributions
-    d = convolved(Gamma(2.0, 1.5), LogNormal(0.5, 0.4); method = NumericSolver())
+    d = convolved(
+        Gamma(2.0, 1.5), LogNormal(0.5, 0.4); method = NumericSolver()
+    )
     x = [3.0, 1.0, 0.2, 0.7]
     rebuilt = DistributionsInference.reconstruct(d, x)
     @test rebuilt isa ConvolvedDistributions.Convolved
@@ -47,7 +52,10 @@ end
     d = difference(Gamma(2.0, 1.5), Gamma(3.0, 0.5))
     rows = parameter_rows(d)
     @test [row.name for row in rows] ==
-        [Symbol("x.alpha"), Symbol("x.theta"), Symbol("y.alpha"), Symbol("y.theta")]
+        [
+        Symbol("x.alpha"), Symbol("x.theta"), Symbol("y.alpha"),
+        Symbol("y.theta"),
+    ]
     rebuilt = DistributionsInference.reconstruct(d, [2.2, 1.4, 3.3, 0.4])
     @test rebuilt isa ConvolvedDistributions.Difference
     @test rebuilt.x == Gamma(2.2, 1.4)
@@ -88,13 +96,16 @@ end
 end
 
 @testitem "a shared component is one parameter set across nesting levels" begin
-    using DistributionsInference, ConvolvedDistributions, ComposedDistributions, Distributions
+    using DistributionsInference, ConvolvedDistributions
+    using ComposedDistributions, Distributions
     inc = shared(:inc, LogNormal(1.6, 0.5))
     si = convolved(Gamma(2.0, 2.0), difference(inc, inc))
     rows = parameter_rows(si)
     names = [row.name for row in rows]
     @test names == [
-        Symbol("c1.alpha"), Symbol("c1.theta"), Symbol("inc.mu"), Symbol("inc.sigma"),
+        Symbol("c1.alpha"), Symbol("c1.theta"), Symbol("inc.mu"), Symbol(
+            "inc.sigma"
+        ),
     ]
     @test DistributionsInference.flat_dimension(si) == 4
 
@@ -103,16 +114,22 @@ end
     diff = rebuilt.components[2]
     @test diff.x == diff.y
     @test diff.x == shared(:inc, LogNormal(1.2, 0.4))
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(si, [2.5, 1.5, 1.2])
+    @test_throws DimensionMismatch DistributionsInference.reconstruct(
+        si, [2.5, 1.5, 1.2]
+    )
 end
 
 @testitem "two different tags are two parameter sets, an untagged repeat is not merged" begin
-    using DistributionsInference, ConvolvedDistributions, ComposedDistributions, Distributions
+    using DistributionsInference, ConvolvedDistributions
+    using ComposedDistributions, Distributions
     a = shared(:a, Gamma(2.0, 1.0))
     b = shared(:b, Gamma(3.0, 0.5))
     d = convolved(a, b, a)
     names = [row.name for row in parameter_rows(d)]
-    @test names == [Symbol("a.alpha"), Symbol("a.theta"), Symbol("b.alpha"), Symbol("b.theta")]
+    @test names == [
+        Symbol("a.alpha"), Symbol("a.theta"), Symbol("b.alpha"),
+        Symbol("b.theta"),
+    ]
     plain = convolved(Gamma(2.0, 1.0), Gamma(2.0, 1.0))
     @test length(parameter_rows(plain)) == 4
     rebuilt = DistributionsInference.reconstruct(d, [2.5, 1.2, 3.5, 0.6])
@@ -121,7 +138,8 @@ end
 end
 
 @testitem "a serial interval with a shared incubation fits end to end" begin
-    using DistributionsInference, ConvolvedDistributions, ComposedDistributions, Distributions
+    using DistributionsInference, ConvolvedDistributions
+    using ComposedDistributions, Distributions
     using Bijectors, Optim, Random, LogDensityProblems
 
     truth_inc = Normal(2.0, 0.7)
@@ -136,6 +154,8 @@ end
     f(z) = -LogDensityProblems.logdensity(prob, z)
     res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 15))
     @test f(Optim.minimizer(res)) < f(z0)
-    fitted = DistributionsInference.objective_to_distribution(prob, Optim.minimizer(res))
+    fitted = DistributionsInference.objective_to_distribution(
+        prob, Optim.minimizer(res)
+    )
     @test fitted.components[2].x == fitted.components[2].y
 end

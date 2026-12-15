@@ -21,7 +21,8 @@
     ]
 end
 
-@testitem "parameter_rows: field names, values and supports per family" setup = [FamilyFixture] begin
+@testitem "parameter_rows: field names, values and supports per family" setup =
+    [FamilyFixture] begin
     for (d, names, supports) in families
         rows = parameter_rows(d)
         @test Tuple(row.name for row in rows) == names
@@ -43,7 +44,9 @@ end
     @test parameter_rows(Normal(1.0, 2.0))[1].prior isa Normal
 end
 
-@testitem "reconstruct: round-trips every family and is type stable" setup = [FamilyFixture] begin
+@testitem "reconstruct: round-trips every family and is type stable" setup = [
+    FamilyFixture,
+] begin
     using Test
     for (d, _, _) in families
         x = collect(Float64, Distributions.params(d))
@@ -54,7 +57,9 @@ end
     end
 end
 
-@testitem "reconstruct: a boundary value rebuilds without throwing" setup = [FamilyFixture] begin
+@testitem "reconstruct: a boundary value rebuilds without throwing" setup = [
+    FamilyFixture,
+] begin
     # Optimiser and sampler proposals can underflow a positive parameter to
     # zero; the rebuild must not throw there.
     for (d, _, _) in families
@@ -65,13 +70,17 @@ end
     end
 end
 
-@testitem "reconstruct: rejects a flat vector of the wrong length" setup = [FamilyFixture] begin
+@testitem "reconstruct: rejects a flat vector of the wrong length" setup = [
+    FamilyFixture,
+] begin
     @test_throws DimensionMismatch reconstruct(Gamma(2.0, 1.0), [1.0])
     @test_throws DimensionMismatch reconstruct(Exponential(2.0), [1.0, 2.0])
 end
 
 @testitem "with_priors: a wrapper overrides a built-in prior and reconstructs the family" setup = [FamilyFixture] begin
-    template = with_priors(Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(0.0, 0.5)))
+    template = with_priors(
+        Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(0.0, 0.5))
+    )
     @test template isa DistributionsInference.WithPriors
     rows = parameter_rows(template)
     @test rows[1].prior == LogNormal(0.0, 0.5)
@@ -83,7 +92,9 @@ end
 @testitem "with_priors: the wrapper goes through every verb and reads back a Gamma" setup = [FamilyFixture] begin
     using LogDensityProblems, FlexiChains
     data = rand(Xoshiro(1), Gamma(2.0, 1.0), 100)
-    tight = with_priors(Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(log(5.0), 0.05)))
+    tight = with_priors(
+        Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(log(5.0), 0.05))
+    )
     loose = Gamma(2.0, 1.0)
     p_tight = distribution_to_logdensity(tight, data)
     p_loose = distribution_to_logdensity(loose, data)
@@ -101,22 +112,30 @@ end
     fitted = inference_to_distribution(tight, chain, mean)
     @test fitted isa Gamma
     @test fitted.α ≈ 2.2
-    @test inference_to_distribution(tight, chain; each = true) isa Vector{<:Gamma}
+    @test inference_to_distribution(tight, chain; each = true) isa Vector{
+        <:Gamma,
+    }
 end
 
 @testitem "with_priors: refuses an unknown row, a fixed row and a stray default" setup = [FamilyFixture] begin
     err = try
-        with_priors(Gamma(2.0, 1.0); priors = Dict(:shape => LogNormal(0.0, 1.0)))
+        with_priors(
+            Gamma(2.0, 1.0); priors = Dict(:shape => LogNormal(0.0, 1.0))
+        )
     catch e
         e
     end
     @test err isa ArgumentError
     @test occursin("shape", err.msg)
     @test occursin("alpha", err.msg)
-    @test_throws ArgumentError with_priors(Gamma(2.0, 1.0); default = DistributionsInference.default_prior)
+    @test_throws ArgumentError with_priors(
+        Gamma(2.0, 1.0); default = DistributionsInference.default_prior
+    )
 end
 
-@testitem "a plain Gamma is fittable without hand-written methods" setup = [FamilyFixture] begin
+@testitem "a plain Gamma is fittable without hand-written methods" setup = [
+    FamilyFixture,
+] begin
     using LogDensityProblems
     template = Gamma(2.0, 1.0)
     data = rand(Xoshiro(1), Gamma(2.0, 1.0), 200)
@@ -128,7 +147,8 @@ end
         LogDensityProblems.logdensity(prob, [8.0, 0.2])
 end
 
-@testitem "the rows of an unlisted family fall back to its own support" setup = [FamilyFixture] begin
+@testitem "the rows of an unlisted family fall back to its own support" setup =
+    [FamilyFixture] begin
     rows = DistributionsInference._distribution_rows(Chisq(3.0))
     @test only(rows).name == :nu
     @test only(rows).support == (0.0, Inf)

@@ -3,7 +3,9 @@
 # (unnormalised) log-posterior over the estimated flat parameter vector.
 # Ported from ComposedDistributions.
 
-_default_loglik(obj, data) = sum(record -> Distributions.logpdf(obj, record), data)
+function _default_loglik(obj, data)
+    return sum(record -> Distributions.logpdf(obj, record), data)
+end
 
 # The batch a `FitLogDensity` actually scores `loglik` against, prepared once
 # at construction rather than re-derived on every `logdensity` call.
@@ -368,7 +370,6 @@ identical, so every method, keyword and result is the same.
 # Keyword Arguments
 - `kwargs...`: the keywords of [`distribution_to_logdensity`](@ref), unchanged.
 
-
 # Examples
 ```jldoctest
 using DistributionsInference
@@ -390,9 +391,9 @@ A [`FitLogDensity`](@ref) on the unconstrained scale.
 [`distribution_to_logdensity`](@ref)`(obj, data; unconstrained = true)` returns.
 It wraps the constrained problem and implements `LogDensityProblems` over the
 unconstrained flat vector `z`: its [`logdensity`](@ref) is
-`logdensity(prob, x) + logjac` at `(x, logjac) = `[`to_constrained`](@ref)`(prob,
-z)`, so an optimiser or a sampler works on the whole real line with no further
-setup.
+`logdensity(prob, x) + logjac` at
+`(x, logjac) = `[`to_constrained`](@ref)`(prob, z)`, so an optimiser or a
+sampler works on the whole real line with no further setup.
 [`to_unconstrained`](@ref)`(prob)` gives a start point from the template's own
 values, and [`objective_to_distribution`](@ref)`(prob, z)` rebuilds the fitted
 object from a minimiser.
@@ -519,7 +520,9 @@ end
 
 # A `nothing` prior (a fixed row, or an estimated one scored through
 # `extra_logprior`) contributes nothing here.
-_row_logprior(prior, xi) = prior === nothing ? zero(xi) : Distributions.logpdf(prior, xi)
+function _row_logprior(prior, xi)
+    return prior === nothing ? zero(xi) : Distributions.logpdf(prior, xi)
+end
 
 # --- LogDensityProblems interface ------------------------------------------
 
