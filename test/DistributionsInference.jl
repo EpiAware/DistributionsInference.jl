@@ -23,6 +23,7 @@ end
 
     @test exported == [
         :DistributionsInference,
+        :NegBin,
         :dist_to_logdensity,
         :dist_to_turing,
         :dist_to_wren,
@@ -41,6 +42,7 @@ end
     @test public_only == [
         :FitLogDensity,
         :UnconstrainedLogDensity,
+        :WithPriors,
         :default_prior,
         :draws_to_chain,
         :estimated_rows,

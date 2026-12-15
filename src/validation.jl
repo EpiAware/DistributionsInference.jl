@@ -28,10 +28,9 @@ function _throw_nothing_estimated(fn::Symbol, obj)
         ArgumentError(
             "`$fn` needs at least one estimated parameter, but `$(typeof(obj))` " *
                 "estimates nothing: every row of `parameter_rows(obj)` has " *
-                "`prior = nothing`. Give a parameter a prior (for example " *
-                "`with_priors(obj; ...)`, or `uncertain(...)` on a composed " *
-                "tree), or call `parameter_rows(obj)` to see which rows are " *
-                "fixed."
+                "`prior = nothing`. Give a parameter a prior in the object's own " *
+                "`parameter_rows` (for a composed tree, `uncertain(...)`), or " *
+                "call `parameter_rows(obj)` to see which rows are fixed."
         )
     )
 end
