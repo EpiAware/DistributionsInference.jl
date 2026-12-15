@@ -21,8 +21,8 @@ module DistributionsInferenceModifiedDistributionsExt
 
 using DistributionsInference: DistributionsInference
 using ModifiedDistributions: ModifiedDistributions, AbstractModifiedDistribution,
-    Affine, Modified, Transformed, Weighted, ThinOp,
-    affine, get_dist, get_effect, get_factor, get_link, get_op, get_scale,
+    Affine, Modified, Transformed, Weighted,
+    affine, get_dist, get_effect, get_factor, get_link, get_scale,
     get_shift, get_weight, modify, thin, thin_factors, thin_layer_key, weight
 import DistributionsInference: parameter_rows, reconstruct
 
@@ -41,9 +41,11 @@ _rewrap(d::Affine, inner) = affine(
     _rewrap(get_dist(d), inner); scale = get_scale(d), shift = get_shift(d)
 )
 _rewrap(d::Weighted, inner) = weight(_rewrap(get_dist(d), inner), get_weight(d))
-_rewrap(d::Transformed{<:Any, <:ThinOp}, inner) = thin(
-    _rewrap(get_dist(d), inner), get_factor(get_op(d))
-)
+function _rewrap(d::Transformed, inner)
+    factor = get_factor(d)
+    factor === nothing && return inner
+    return thin(_rewrap(get_dist(d), inner), factor)
+end
 _rewrap(d::Modified, inner) = modify(
     _rewrap(get_dist(d), inner), get_effect(d); link = get_link(d)
 )
