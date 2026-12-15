@@ -43,8 +43,8 @@ function _to_symbol_chain(
     return FlexiChains.map_parameters(chain) do vn
         haskey(lookup, vn) || throw(
             ArgumentError(
-                "chain parameter $vn is not one of $(typeof(obj))'s estimated " *
-                    "rows at prefix $(repr(prefix))"
+                "chain parameter $vn is not one of $(typeof(obj))'s " *
+                    "estimated rows at prefix $(repr(prefix))"
             )
         )
         lookup[vn]

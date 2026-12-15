@@ -3,7 +3,8 @@
 # (`affine(Gamma(...))`, `thin(...)`, `weight(...)`, `gate(...)`, ...), not as a
 # leaf inside a composed tree, which the ComposedDistributions extension
 # already covers (it drives CD's codec, which peels a modifier leaf through
-# CD's own leaf-protocol hooks in `ModifiedDistributionsComposedDistributionsExt`).
+# CD's own leaf-protocol hooks in
+# `ModifiedDistributionsComposedDistributionsExt`).
 #
 # A modifier delegates to the law it wraps. The wrapped (native) law's rows are
 # the modifier's rows, so the native parameters are estimated under their
@@ -20,11 +21,12 @@
 module DistributionsInferenceModifiedDistributionsExt
 
 using DistributionsInference: DistributionsInference
-using ModifiedDistributions: ModifiedDistributions, AbstractModifiedDistribution,
+using ModifiedDistributions: ModifiedDistributions,
+    AbstractModifiedDistribution,
     Affine, Modified, Transformed, Weighted,
-    PiecewiseEffect, affine, get_breaks, get_dist, get_effect, get_factor, get_link,
-    get_multipliers, get_scale, get_shift, get_weight, modify, piecewise_effect, thin,
-    thin_factors, thin_layer_key, weight
+    PiecewiseEffect, affine, get_breaks, get_dist, get_effect, get_factor,
+    get_link, get_multipliers, get_scale, get_shift, get_weight, modify,
+    piecewise_effect, thin, thin_factors, thin_layer_key, weight
 import DistributionsInference: parameter_rows, reconstruct
 
 # The innermost non-modifier distribution, peeled with `get_dist`.
@@ -41,7 +43,8 @@ end
 # parameters), and with its own effect otherwise.
 _rewrap(d, inner, effect) = inner
 _rewrap(d::Affine, inner, effect) = affine(
-    _rewrap(get_dist(d), inner, effect); scale = get_scale(d), shift = get_shift(d)
+    _rewrap(get_dist(d), inner, effect);
+    scale = get_scale(d), shift = get_shift(d)
 )
 function _rewrap(d::Weighted, inner, effect)
     return weight(_rewrap(get_dist(d), inner, effect), get_weight(d))
@@ -64,8 +67,8 @@ function _effect_layer(d)
     layers = filter(l -> l isa Modified, _layers(d))
     length(layers) <= 1 || throw(
         ArgumentError(
-            "$(typeof(d)) has $(length(layers)) hazard-effect layers; fitting " *
-                "effect parameters supports one `Modified` layer"
+            "$(typeof(d)) has $(length(layers)) hazard-effect layers; " *
+                "fitting effect parameters supports one `Modified` layer"
         )
     )
     return isempty(layers) ? nothing : only(layers)
@@ -87,11 +90,17 @@ _effect_rows(layer) = _effect_rows(get_effect(layer), layer)
 _effect_rows(::Any, layer) = NamedTuple[]
 _effect_rows(effect::Real, layer) = [_estimated(:effect, effect, (-Inf, Inf))]
 function _effect_rows(effect::AbstractVector{<:Real}, layer)
-    return [_estimated(Symbol(:effect_, i), v, (-Inf, Inf)) for (i, v) in enumerate(effect)]
+    return [
+        _estimated(Symbol(:effect_, i), v, (-Inf, Inf))
+            for (i, v) in enumerate(effect)
+    ]
 end
 function _effect_rows(::PiecewiseEffect, layer)
     breaks = [
-        (name = Symbol(:break_, i), value = b, prior = nothing, support = (-Inf, Inf))
+        (
+            name = Symbol(:break_, i), value = b, prior = nothing,
+            support = (-Inf, Inf),
+        )
             for (i, b) in enumerate(get_breaks(layer))
     ]
     _is_structural(layer) && return breaks
@@ -118,7 +127,9 @@ _new_effect(::Real, layer, x) = only(x)
 _new_effect(::AbstractVector{<:Real}, layer, x) = collect(x)
 function _new_effect(::PiecewiseEffect, layer, x)
     _is_structural(layer) && return nothing
-    return piecewise_effect(; breaks = get_breaks(layer), multipliers = collect(x))
+    return piecewise_effect(;
+        breaks = get_breaks(layer), multipliers = collect(x)
+    )
 end
 
 # The rows a layer adds itself (currently the thinning factors, outermost

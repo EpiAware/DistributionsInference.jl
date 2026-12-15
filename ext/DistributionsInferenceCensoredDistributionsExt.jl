@@ -11,9 +11,9 @@
 # resolve by recursion.
 module DistributionsInferenceCensoredDistributionsExt
 
-using CensoredDistributions: CensoredDistributions, IntervalCensored, PrimaryCensored,
-    boundaries, get_dist, get_primary_event, interval_censored, primary_censored,
-    solver_method
+using CensoredDistributions: CensoredDistributions, IntervalCensored,
+    PrimaryCensored, boundaries, get_dist, get_primary_event,
+    interval_censored, primary_censored, solver_method
 import DistributionsInference: parameter_rows, reconstruct
 
 parameter_rows(d::IntervalCensored) = parameter_rows(get_dist(d))
@@ -26,7 +26,8 @@ parameter_rows(d::PrimaryCensored) = parameter_rows(get_dist(d))
 
 function reconstruct(d::PrimaryCensored, x::AbstractVector)
     return primary_censored(
-        reconstruct(get_dist(d), x), get_primary_event(d); method = solver_method(d)
+        reconstruct(get_dist(d), x), get_primary_event(d);
+        method = solver_method(d),
     )
 end
 

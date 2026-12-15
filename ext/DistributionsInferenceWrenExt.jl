@@ -67,7 +67,9 @@ function _wren_to_symbol_chain(obj, chain::FlexiChains.FlexiChain{<:VarName})
     θ_mat = Matrix(chain[vn])
     if !isempty(θ_mat)
         sample_names = propertynames(first(θ_mat))
-        missing_names = [row.name for row in rows if !(row.name in sample_names)]
+        missing_names = [
+            row.name for row in rows if !(row.name in sample_names)
+        ]
         isempty(missing_names) || throw(
             ArgumentError(
                 "Wren chain parameter `$vn` is missing $(typeof(obj))'s " *
@@ -105,7 +107,9 @@ function inference_to_parameters(
         obj, chain::FlexiChains.FlexiChain{<:VarName};
         kwargs...
     )
-    return inference_to_parameters(obj, _wren_to_symbol_chain(obj, chain); kwargs...)
+    return inference_to_parameters(
+        obj, _wren_to_symbol_chain(obj, chain); kwargs...
+    )
 end
 
 end # module DistributionsInferenceWrenExt

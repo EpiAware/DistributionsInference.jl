@@ -62,7 +62,9 @@ end
 # The `(r, p)` law this is, built without argument checks so a sampler or
 # optimiser proposal at the boundary scores as a non-finite log-density.
 function _nb(d::NegBin)
-    return Distributions.NegativeBinomial(d.k, d.k / (d.k + d.R); check_args = false)
+    return Distributions.NegativeBinomial(
+        d.k, d.k / (d.k + d.R); check_args = false
+    )
 end
 
 Distributions.params(d::NegBin) = (d.R, d.k)
@@ -95,7 +97,8 @@ end
 function reconstruct(d::NegBin, x::AbstractVector)
     length(x) == 2 || throw(
         DimensionMismatch(
-            "NegBin has 2 estimated parameters, got a flat vector of length $(length(x))"
+            "NegBin has 2 estimated parameters, got a flat vector of " *
+                "length $(length(x))"
         )
     )
     T = float(promote_type(typeof(x[1]), typeof(x[2])))

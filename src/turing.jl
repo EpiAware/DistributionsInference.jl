@@ -34,8 +34,8 @@ an estimated row's dotted `name` (e.g. `Symbol(\"onset.shape\")`) becomes the
 through [`inference_to_distribution`](@ref) and
 [`inference_to_parameters`](@ref) unchanged.
 That `VarName`-keyed dispatch lives in the
-`DistributionsInferenceDynamicPPLReadbackExt` extension; `distribution_to_turing`
-itself needs only `DynamicPPL`.
+`DistributionsInferenceDynamicPPLReadbackExt` extension;
+`distribution_to_turing` itself needs only `DynamicPPL`.
 
 An object that estimates nothing is an `ArgumentError`, as is an estimated row
 with no fixed `prior` (`prior === nothing`, scored instead through
@@ -74,7 +74,9 @@ struct TuringGammaLeaf{S <: Real}
     scale::Float64
 end
 
-Distributions.logpdf(d::TuringGammaLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+function Distributions.logpdf(d::TuringGammaLeaf, y::Real)
+    return logpdf(Gamma(d.shape, d.scale), y)
+end
 
 function DistributionsInference.parameter_rows(d::TuringGammaLeaf)
     return [(name = :shape, value = d.shape,
@@ -83,7 +85,9 @@ function DistributionsInference.parameter_rows(d::TuringGammaLeaf)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(d::TuringGammaLeaf, x::AbstractVector)
+function DistributionsInference.reconstruct(
+        d::TuringGammaLeaf, x::AbstractVector
+    )
     return TuringGammaLeaf(x[1], d.scale)
 end
 
@@ -108,7 +112,7 @@ function distribution_to_turing end
 # function binding above, so it is declared separately; the extension's method
 # takes exactly `(obj, data)`, so this trails a `Vararg` to stay strictly less
 # specific than it. With the extension loaded it is reached only by a call with
-# extra positional arguments, which this verb no longer takes.
+# extra positional arguments, which this verb does not take.
 function distribution_to_turing(obj, data, rest...; kwargs...)
     isempty(rest) && return _extension_required(
         :distribution_to_turing, "DynamicPPL",
@@ -129,7 +133,6 @@ identical, so every method, keyword and result is the same.
 
 # Keyword Arguments
 - `kwargs...`: the keywords of [`distribution_to_turing`](@ref), unchanged.
-
 
 # Examples
 ```jldoctest
