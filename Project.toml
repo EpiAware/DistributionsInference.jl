@@ -1,6 +1,7 @@
 name = "DistributionsInference"
 uuid = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 authors = ["Sam Abbott", "EpiAware contributors"]
+license = "MIT"
 version = "0.2.0"
 
 [deps]
@@ -36,7 +37,7 @@ DistributionsInferenceModifiedDistributionsExt = "ModifiedDistributions"
 DistributionsInferenceWrenExt = "Wren"
 
 [sources]
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "a3e48663eb4ad08adf58926c6a1868e9c385eaaa"}  # pragma: allowlist secret
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "a3e48663eb4ad08adf58926c6a1868e9c385eaaa"}
 
 [compat]
 Bijectors = "0.13, 0.14, 0.15, 0.16"
