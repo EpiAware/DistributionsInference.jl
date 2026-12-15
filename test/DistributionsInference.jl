@@ -23,6 +23,7 @@ end
 
     @test exported == [
         :DistributionsInference,
+        :NegBin,
         :dist_to_logdensity,
         :dist_to_turing,
         :dist_to_wren,

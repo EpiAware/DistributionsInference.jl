@@ -18,6 +18,11 @@ public estimated_rows, flat_dimension, reconstruct,
 export with_priors
 public default_prior, WithPriors
 
+# A negative binomial in its mean and dispersion, fittable as it stands
+# (`src/negbin.jl`). Exported because a caller writes `NegBin(R, k)`; a package
+# with its own `NegBin` imports this one instead of defining a second.
+export NegBin
+
 # The PPL-neutral log-density engine. `logdensity` stays unexported: it is a
 # second spelling of `LogDensityProblems.logdensity`, which `FitLogDensity`
 # implements already, and a session with either `LogDensityProblems` or
