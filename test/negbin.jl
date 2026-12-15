@@ -28,15 +28,19 @@ end
     @test all(r -> r.support == (0.0, Inf), rows)
     @test all(r -> r.prior isa Distribution, rows)
     @test DistributionsInference.flat_dimension(NegBin(1.0, 0.5)) == 2
-    @test DistributionsInference.reconstruct(NegBin(1.0, 0.5), [2.0, 3.0]) === NegBin(2.0, 3.0)
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(NegBin(1.0, 0.5), [2.0])
+    @test DistributionsInference.reconstruct(NegBin(1.0, 0.5), [2.0, 3.0]) ===
+        NegBin(2.0, 3.0)
+    @test_throws DimensionMismatch DistributionsInference.reconstruct(
+        NegBin(1.0, 0.5), [2.0]
+    )
     # A boundary proposal scores as non-finite rather than throwing.
     edge = DistributionsInference.reconstruct(NegBin(1.0, 0.5), [1.0, 0.0])
     @test !isfinite(logpdf(edge, 1))
 end
 
 @testitem "NegBin fits offspring counts and reads back a NegBin in R and k" begin
-    using DistributionsInference, Distributions, Bijectors, Optim, LogDensityProblems, Random
+    using DistributionsInference, Distributions, Bijectors, Optim
+    using LogDensityProblems, Random
     truth = NegBin(1.8, 0.6)
     counts = rand(Random.Xoshiro(7), truth, 2000)
     template = NegBin(1.0, 1.0)
@@ -44,7 +48,9 @@ end
     z0 = DistributionsInference.to_unconstrained(prob)
     f(z) = -LogDensityProblems.logdensity(prob, z)
     res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 300))
-    fitted = DistributionsInference.objective_to_distribution(prob, Optim.minimizer(res))
+    fitted = DistributionsInference.objective_to_distribution(
+        prob, Optim.minimizer(res)
+    )
     @test fitted isa NegBin
     @test fitted.R ≈ 1.8 rtol = 0.15
     @test fitted.k ≈ 0.6 rtol = 0.3

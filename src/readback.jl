@@ -48,8 +48,8 @@ function _malformed_draws(draws)
     throw(
         ArgumentError(
             "draws must be an AbstractMatrix (dim x niter) or an " *
-                "AbstractVector of AbstractVectors (niter draws of dim-length " *
-                "vectors); got $(typeof(draws))"
+                "AbstractVector of AbstractVectors (niter draws of " *
+                "dim-length vectors); got $(typeof(draws))"
         )
     )
 end
@@ -59,10 +59,10 @@ end
 function _wrong_chain_type(f::Symbol, chain)
     throw(
         ArgumentError(
-            "`$f` has no method for a chain of type $(typeof(chain)): it reads " *
-                "a `FlexiChains.FlexiChain` keyed by the estimated rows' dotted " *
-                "names, or a `VarName`-keyed chain once `DynamicPPL` is loaded " *
-                "alongside it."
+            "`$f` has no method for a chain of type $(typeof(chain)): it " *
+                "reads a `FlexiChains.FlexiChain` keyed by the estimated " *
+                "rows' dotted names, or a `VarName`-keyed chain once " *
+                "`DynamicPPL` is loaded alongside it."
         )
     )
 end
@@ -150,8 +150,8 @@ function draws_to_chain(obj, draws; nchains::Int = 1)
     remainder == 0 || throw(
         ArgumentError(
             "draws_to_chain: $total pooled draw(s) is not an exact multiple " *
-                "of nchains=$nchains; pass a draws count divisible by nchains, or " *
-                "omit nchains to treat every column as one chain"
+                "of nchains=$nchains; pass a draws count divisible by " *
+                "nchains, or omit nchains to treat every column as one chain"
         )
     )
     data = Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()

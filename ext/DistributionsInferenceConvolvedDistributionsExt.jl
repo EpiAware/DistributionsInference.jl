@@ -37,7 +37,9 @@ _children(d::Difference) = [(:x, d.x), (:y, d.y)]
 
 # Build the convolution again from rebuilt components, with the same solver.
 _assemble(d::Convolved, parts::Tuple) = convolved(parts; method = d.method)
-_assemble(d::Difference, parts::Tuple) = difference(parts[1], parts[2]; method = d.method)
+function _assemble(d::Difference, parts::Tuple)
+    return difference(parts[1], parts[2]; method = d.method)
+end
 
 _join(::Nothing, key::Symbol) = key
 _join(path::Symbol, key::Symbol) = Symbol(path, ".", key)
@@ -92,7 +94,9 @@ function _rebuild_all(components::Tuple, x, pos, memo)
     return ((first_part, rest...), pos, memo)
 end
 
-_rebuild(leaf, x, pos, memo) = _rebuild_leaf(Val(_share_tag(leaf)), leaf, x, pos, memo)
+function _rebuild(leaf, x, pos, memo)
+    return _rebuild_leaf(Val(_share_tag(leaf)), leaf, x, pos, memo)
+end
 
 function _take(leaf, x, pos)
     n = length(estimated_rows(leaf))

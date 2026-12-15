@@ -11,14 +11,17 @@
     import DistributionsInference: reconstruct
 end
 
-@testitem "CensoredDistributions extension loads" setup = [CensoredFixture] begin
+@testitem "CensoredDistributions extension loads" setup = [
+    CensoredFixture,
+] begin
     @test Base.get_extension(
         DistributionsInference,
         :DistributionsInferenceCensoredDistributionsExt
     ) !== nothing
 end
 
-@testitem "parameter_rows: a censoring wrapper reports the delay's rows" setup = [CensoredFixture] begin
+@testitem "parameter_rows: a censoring wrapper reports the delay's rows" setup =
+    [CensoredFixture] begin
     for d in (
             primary_censored(Gamma(2.0, 1.0), Uniform(0, 1)),
             interval_censored(Gamma(2.0, 1.0), 1.0),
@@ -35,7 +38,9 @@ end
     end
 end
 
-@testitem "reconstruct: rebuilds the delay and keeps the censoring" setup = [CensoredFixture] begin
+@testitem "reconstruct: rebuilds the delay and keeps the censoring" setup = [
+    CensoredFixture,
+] begin
     x = [3.0, 2.0]
 
     p = reconstruct(primary_censored(Gamma(2.0, 1.0), Uniform(0, 2)), x)
@@ -78,7 +83,8 @@ end
     @test abs(mean(fitted_gamma) - mean(Gamma(2.5, 1.2))) < 0.5
 end
 
-@testitem "end-to-end: a censored leaf inside a composed tree is fitted" setup = [CensoredFixture, OptimFit] begin
+@testitem "end-to-end: a censored leaf inside a composed tree is fitted" setup =
+    [CensoredFixture, OptimFit] begin
     using Random, ComposedDistributions
     using ComposedDistributions: sequential, uncertain, event
     mk(a, t) = sequential(

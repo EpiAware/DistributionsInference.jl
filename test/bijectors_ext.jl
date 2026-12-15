@@ -37,7 +37,9 @@ end
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(mu, sigma))
     data = Float64[]
     zero_lik(d, ds) = 0.0
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data; loglik = zero_lik)
+    prob = DistributionsInference.distribution_to_logdensity(
+        leaf, data; loglik = zero_lik
+    )
 
     for z0 in (-0.6, 0.0, 1.1)
         x, logjac = DistributionsInference.to_constrained(prob, [z0])
@@ -53,7 +55,9 @@ end
     leaf = TwoParamLeaf(2.0, 1.0)
     data = Float64[]
     zero_lik(d, ds) = 0.0
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data; loglik = zero_lik)
+    prob = DistributionsInference.distribution_to_logdensity(
+        leaf, data; loglik = zero_lik
+    )
     n = DistributionsInference.flat_dimension(leaf)
     @test n == 2 == length(prob.flat_priors)
 
@@ -179,7 +183,9 @@ end
     leaf = TwoParamLeaf(2.0, 1.0)
     data = Float64[]
     zero_lik(d, ds) = 0.0
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data; loglik = zero_lik)
+    prob = DistributionsInference.distribution_to_logdensity(
+        leaf, data; loglik = zero_lik
+    )
     n = DistributionsInference.flat_dimension(leaf)
     z = [-0.3, 0.5]
     x, logjac = DistributionsInference.to_constrained(prob, z)
@@ -199,7 +205,9 @@ end
     leaf = ToyGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
     data = Float64[]
     zero_lik(d, ds) = 0.0
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data; loglik = zero_lik)
+    prob = DistributionsInference.distribution_to_logdensity(
+        leaf, data; loglik = zero_lik
+    )
 
     z0 = 0.35
     x, _ = DistributionsInference.to_constrained(prob, [z0])
@@ -215,13 +223,18 @@ end
     leaf = NoPriorLeaf(2.0, 1.0)
     data = Float64[]
     zero_lik(d, ds) = 0.0
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data; loglik = zero_lik)
+    prob = DistributionsInference.distribution_to_logdensity(
+        leaf, data; loglik = zero_lik
+    )
     @test DistributionsInference.flat_dimension(leaf) == 1
 
-    @test_throws ArgumentError DistributionsInference.to_constrained(prob, [0.1])
+    @test_throws ArgumentError DistributionsInference.to_constrained(
+        prob, [0.1]
+    )
 end
 
-@testitem "gradient: ForwardDiff through to_constrained ∘ logdensity" setup = [TuringFixture] begin
+@testitem "gradient: ForwardDiff through to_constrained ∘ logdensity" setup =
+    [TuringFixture] begin
     using Bijectors
     using ForwardDiff
 
@@ -301,7 +314,9 @@ end
     @test fitted.scale == leaf.scale
 end
 
-@testitem "logdensity_to_objective: a diffuse prior tracks the MLE" setup = [ToyFixture] begin
+@testitem "logdensity_to_objective: a diffuse prior tracks the MLE" setup = [
+    ToyFixture,
+] begin
     using Bijectors, Optim, Distributions
 
     # `logdensity` always scores an estimated row's own prior, so an MLE point
@@ -397,7 +412,9 @@ end
     )
 end
 
-@testitem "objective_to_distribution: to_constrained then reconstruct" setup = [ToyFixture] begin
+@testitem "objective_to_distribution: to_constrained then reconstruct" setup = [
+    ToyFixture,
+] begin
     using Bijectors
 
     leaf = ToyGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
@@ -492,7 +509,9 @@ end
         objective_to_distribution(plain, z)
 end
 
-@testitem "unconstrained = true: an Optim fit with no wrapper verb" setup = [ToyFixture] begin
+@testitem "unconstrained = true: an Optim fit with no wrapper verb" setup = [
+    ToyFixture,
+] begin
     using Bijectors, Optim, LogDensityProblems
 
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
@@ -511,7 +530,9 @@ end
     @test fitted.scale == leaf.scale
 end
 
-@testitem "nothing estimated: every verb refuses with the same advice" setup = [ToyFixture] begin
+@testitem "nothing estimated: every verb refuses with the same advice" setup = [
+    ToyFixture,
+] begin
     using Bijectors
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)

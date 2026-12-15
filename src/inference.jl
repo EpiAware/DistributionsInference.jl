@@ -39,8 +39,7 @@ end
 # `AbstractVector{<:Integer}` of exact pooled indices, or an `Integer` number
 # of draws sampled at random from the pooled set (without replacement).
 # Deliberately no predicate form: `findall` expresses that over the pooled
-# range directly, and the old predicate branch in `_draw_indices` is exactly
-# where a pooled-range bug once lived.
+# range directly.
 _resolve_pooled_draws(n::Int, ::Nothing, ::Any) = 1:n
 
 function _resolve_pooled_draws(n::Int, draws::AbstractRange{<:Integer}, ::Any)
@@ -59,8 +58,8 @@ function _resolve_pooled_draws(n::Int, k::Integer, rng)
     0 <= k <= n || throw(
         ArgumentError(
             "draws=$k requests more draws than the $n pooled across every " *
-                "chain; pass an Integer no greater than the pooled draw count, or " *
-                "an explicit index selection"
+                "chain; pass an Integer no greater than the pooled draw " *
+                "count, or an explicit index selection"
         )
     )
     # `randperm` allocates a length-n permutation regardless of k, rather
@@ -122,9 +121,10 @@ function _require_distribution_eltype(f::Symbol, dists::AbstractVector)
     eltype(dists) <: Distributions.Distribution && return dists
     throw(
         ArgumentError(
-            "`$f` needs `reconstruct(obj, x)` to return a `Distribution`; got " *
-                "element type $(eltype(dists)). Use `each = true` " *
-                "instead when the reconstructed object is not a `Distribution`."
+            "`$f` needs `reconstruct(obj, x)` to return a `Distribution`; " *
+                "got element type $(eltype(dists)). Use `each = true` " *
+                "instead when the reconstructed object is not a " *
+                "`Distribution`."
         )
     )
 end
@@ -331,8 +331,8 @@ function _require_unique_parameter_names(f::Symbol, names::Tuple)
     dupes = [n for (n, c) in counts if c > 1]
     throw(
         ArgumentError(
-            "`$f` needs unique estimated parameter names; parameter_rows(obj) " *
-                "gives duplicate dotted name(s) $(dupes)"
+            "`$f` needs unique estimated parameter names; " *
+                "parameter_rows(obj) gives duplicate dotted name(s) $(dupes)"
         )
     )
 end

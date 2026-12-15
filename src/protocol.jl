@@ -60,8 +60,8 @@ true
 function parameter_rows(obj)
     throw(
         ArgumentError(
-            "no `parameter_rows` method for $(typeof(obj)); implement the fit " *
-                "protocol's `parameter_rows(obj)` for this type"
+            "no `parameter_rows` method for $(typeof(obj)); implement the " *
+                "fit protocol's `parameter_rows(obj)` for this type"
         )
     )
 end
@@ -144,8 +144,8 @@ vector.
 `reconstruct(obj, x)` returns a new object of the same kind as `obj` with each
 estimated parameter (an [`estimated_rows`](@ref)`(obj)` row, in
 [`parameter_rows`](@ref) order) taken from `x`, and every fixed parameter held
-at its value in `obj`. `x` is [`flat_dimension`](@ref)`(obj)` long — empty when
-`obj` estimates nothing, in which case `reconstruct(obj, x) == obj`.
+at its value in `obj`. `x` is [`flat_dimension`](@ref)`(obj)` long — empty
+when `obj` estimates nothing, in which case `reconstruct(obj, x) == obj`.
 
 This is the companion hook every fittable object implements with its own
 method, alongside [`parameter_rows`](@ref). The engine's
@@ -247,9 +247,10 @@ _is_plain_scalar(::Type{T}) where {T} = isconcretetype(T) && fieldcount(T) == 0
     throw(
         ArgumentError(
             "reconstruct(::$objtype, x) would assign estimated parameter " *
-                "`$name` into a field concretely typed $declared, which cannot " *
-                "hold a value of type $xi_type; leave the field generically typed " *
-                "(e.g. `$name::S`) so gradient dual numbers can flow through it"
+                "`$name` into a field concretely typed $declared, which " *
+                "cannot hold a value of type $xi_type; leave the field " *
+                "generically typed (e.g. `$name::S`) so gradient dual " *
+                "numbers can flow through it"
         )
     )
 end

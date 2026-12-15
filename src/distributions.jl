@@ -87,7 +87,10 @@ function _distribution_rows(d::Distributions.Distribution)
     names = _native_param_names(typeof(d), typeof(vals))
     supports = _param_supports(d)
     return ntuple(Val(length(vals))) do i
-        (name = names[i], value = vals[i], prior = nothing, support = supports[i])
+        (
+            name = names[i], value = vals[i], prior = nothing,
+            support = supports[i],
+        )
     end
 end
 
@@ -95,7 +98,8 @@ end
 const _FitFamily = Union{
     Distributions.Normal, Distributions.LogNormal, Distributions.Gamma,
     Distributions.Weibull, Distributions.Exponential, Distributions.Beta,
-    Distributions.NegativeBinomial, Distributions.Poisson, Distributions.Uniform,
+    Distributions.NegativeBinomial, Distributions.Poisson,
+    Distributions.Uniform,
 }
 
 @doc "
@@ -153,9 +157,11 @@ function reconstruct(d::_FitFamily, x::AbstractVector)
         )
     )
     # Unchecked, so a sampler or optimiser proposal at the support boundary (a
-    # parameter underflowed to zero) scores as a non-finite log-density instead of
-    # throwing from the constructor.
-    return Base.typename(typeof(d)).wrapper(ntuple(i -> x[i], Val(n))...; check_args = false)
+    # parameter underflowed to zero) scores as a non-finite log-density
+    # instead of throwing from the constructor.
+    return Base.typename(typeof(d)).wrapper(
+        ntuple(i -> x[i], Val(n))...; check_args = false
+    )
 end
 
 # A truncated family delegates to the law it truncates: its rows are the
@@ -165,7 +171,9 @@ function parameter_rows(d::Distributions.Truncated{<:_FitFamily})
     return parameter_rows(d.untruncated)
 end
 
-function reconstruct(d::Distributions.Truncated{<:_FitFamily}, x::AbstractVector)
+function reconstruct(
+        d::Distributions.Truncated{<:_FitFamily}, x::AbstractVector
+    )
     return _truncate(reconstruct(d.untruncated, x), d.lower, d.upper)
 end
 
@@ -187,7 +195,11 @@ function _truncate(d::_FitFamily, lower, upper)
     at_floor = isnothing(lower) || lower <= Distributions.minimum(d)
     at_ceiling = isnothing(upper) || upper >= Distributions.maximum(d)
     loglcdf = at_floor ? float(-Inf) : EpiAwareADTools.logcdf_ad_safe(d, lower)
-    logucdf = at_ceiling ? zero(loglcdf) : EpiAwareADTools.logcdf_ad_safe(d, upper)
+    logucdf = if at_ceiling
+        zero(loglcdf)
+    else
+        EpiAwareADTools.logcdf_ad_safe(d, upper)
+    end
     logtp = LogExpFunctions.logsubexp(logucdf, loglcdf)
     bound_type(b) = isnothing(b) ? typeof(logtp) : typeof(b)
     T = promote_type(
@@ -195,7 +207,8 @@ function _truncate(d::_FitFamily, lower, upper)
         bound_type(upper)
     )
     return Distributions.Truncated(
-        d, isnothing(lower) ? nothing : T(lower), isnothing(upper) ? nothing : T(upper),
+        d, isnothing(lower) ? nothing : T(lower),
+        isnothing(upper) ? nothing : T(upper),
         T(loglcdf), exp(T(loglcdf)), exp(T(logucdf)), exp(T(logtp)), T(logtp)
     )
 end

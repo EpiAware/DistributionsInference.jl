@@ -58,7 +58,9 @@ struct WrenGammaLeaf{S <: Real}
     scale::Float64
 end
 
-Distributions.logpdf(d::WrenGammaLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+function Distributions.logpdf(d::WrenGammaLeaf, y::Real)
+    return logpdf(Gamma(d.shape, d.scale), y)
+end
 
 function DistributionsInference.parameter_rows(d::WrenGammaLeaf)
     return [(name = :shape, value = d.shape,
@@ -112,7 +114,6 @@ identical, so every method, keyword and result is the same.
 
 # Keyword Arguments
 - `kwargs...`: the keywords of [`distribution_to_wren`](@ref), unchanged.
-
 
 # Examples
 ```jldoctest

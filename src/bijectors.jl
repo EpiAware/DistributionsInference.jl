@@ -42,7 +42,9 @@ struct ConstrainedLeaf
     scale::Float64
 end
 
-Distributions.logpdf(d::ConstrainedLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+function Distributions.logpdf(d::ConstrainedLeaf, y::Real)
+    return logpdf(Gamma(d.shape, d.scale), y)
+end
 
 function DistributionsInference.parameter_rows(d::ConstrainedLeaf)
     return [(name = :shape, value = d.shape,
@@ -51,7 +53,9 @@ function DistributionsInference.parameter_rows(d::ConstrainedLeaf)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(d::ConstrainedLeaf, x::AbstractVector)
+function DistributionsInference.reconstruct(
+        d::ConstrainedLeaf, x::AbstractVector
+    )
     return ConstrainedLeaf(x[1], d.scale)
 end
 

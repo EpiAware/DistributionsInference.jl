@@ -102,7 +102,9 @@ end
 
     # The alias validates identically.
     @test_throws ArgumentError dist_to_logdensity(rows, [1.5]; bogus = 1)
-    @test_throws ArgumentError inference_to_parameters(rows, [2.0 2.1]; bogus = 1)
+    @test_throws ArgumentError inference_to_parameters(
+        rows, [2.0 2.1]; bogus = 1
+    )
     @test_throws ArgumentError inference_to_distribution(
         rows, [2.0 2.1]; bogus = 1
     )
@@ -116,7 +118,9 @@ end
     ]
     for call in (
             () -> distribution_to_logdensity(fixed, [1.5]),
-            () -> distribution_to_logdensity(fixed, [1.5]; unconstrained = true),
+            () -> distribution_to_logdensity(
+                fixed, [1.5]; unconstrained = true
+            ),
             () -> inference_to_parameters(fixed, zeros(0, 3)),
             () -> inference_to_distribution(fixed, zeros(0, 3)),
             () -> inference_to_distribution(fixed, zeros(0, 3); each = true),

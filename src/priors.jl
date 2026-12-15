@@ -59,7 +59,8 @@ using DistributionsInference, Distributions
 
 row = (name = Symbol(\"onset.shape\"), value = 2.0, prior = nothing,
     support = (0.0, Inf))
-DistributionsInference.default_prior(row) == truncated(Normal(2.0, 2.0); lower = 0)
+DistributionsInference.default_prior(row) ==
+    truncated(Normal(2.0, 2.0); lower = 0)
 
 # output
 
@@ -140,7 +141,9 @@ refuses to invent one).
 ```jldoctest
 using DistributionsInference, Distributions
 
-template = with_priors(Gamma(2.0, 2.0); priors = Dict(:alpha => LogNormal(log(2.5), 0.3)))
+template = with_priors(
+    Gamma(2.0, 2.0); priors = Dict(:alpha => LogNormal(log(2.5), 0.3))
+)
 fitted = DistributionsInference.reconstruct(template, [3.0, 1.5])
 (fitted isa Gamma, fitted.α, fitted.θ)
 
@@ -179,7 +182,11 @@ function with_priors(obj; priors = Dict{Symbol, Any}(), default = missing)
         )
     end
     overridden = map(rows) do row
-        haskey(priors, row.name) ? merge(row, (; prior = priors[row.name])) : row
+        if haskey(priors, row.name)
+            merge(row, (; prior = priors[row.name]))
+        else
+            row
+        end
     end
     return WithPriors(obj, overridden)
 end
@@ -226,7 +233,9 @@ extra_prior_state(w::WithPriors) = extra_prior_state(w.obj)
 function extra_logprior(w::WithPriors, reconstructed, x, state)
     return extra_logprior(w.obj, reconstructed, x, state)
 end
-_prepare_default_loglik_data(w::WithPriors, data) = _prepare_default_loglik_data(w.obj, data)
+function _prepare_default_loglik_data(w::WithPriors, data)
+    return _prepare_default_loglik_data(w.obj, data)
+end
 function _concrete_field_candidates(::Type{<:WithPriors{O}}, rows) where {O}
     return _concrete_field_candidates(O, rows)
 end

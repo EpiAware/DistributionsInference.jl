@@ -50,7 +50,9 @@ end
         6, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 6, 1))
     )
 
-    dists = DistributionsInference.inference_to_distribution(leaf, chain; each = true)
+    dists = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
 
     @test length(dists) == 6
     @test all(d -> d isa Gamma, dists)
@@ -114,7 +116,8 @@ end
         leaf, chain; draws = 2:3
     )
     @test Distributions.ncomponents(mm_subset) == 2
-    @test mean(mm_subset) ≈ mean([mean(Gamma(2.0, 1.0)), mean(Gamma(3.0, 1.0))])
+    @test mean(mm_subset) ≈
+        mean([mean(Gamma(2.0, 1.0)), mean(Gamma(3.0, 1.0))])
 end
 
 @testitem "aliases: inference_to_dist is the same function" begin
@@ -149,7 +152,9 @@ end
     @test occursin("has no method for a chain of type", thrown.msg)
 end
 
-@testitem "a chain missing an estimated parameter errors" setup = [GammaLeafFixture] begin
+@testitem "a chain missing an estimated parameter errors" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
     using Statistics: mean
 
@@ -183,8 +188,10 @@ end
     )
 
     # `nothing`: every draw.
-    @test [d.α for d in DistributionsInference.inference_to_distribution(leaf, chain; each = true)] ==
-        values
+    all_dists = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
+    @test [d.α for d in all_dists] == values
 
     # An `AbstractRange` of pooled indices.
     ranged = DistributionsInference.inference_to_distribution(
@@ -331,9 +338,8 @@ end
     end
 end
 
-@testitem "the Integer draws form spans every chain, not just the first" setup = [
-    GammaLeafFixture,
-] begin
+@testitem "the Integer draws form spans every chain, not just the first" setup =
+    [GammaLeafFixture] begin
     using FlexiChains: FlexiChains
     using Random
 
@@ -407,7 +413,9 @@ end
 
     # The vectorised plural form is unaffected: it does not require a
     # `Distribution` element type.
-    dists = DistributionsInference.inference_to_distribution(leaf, chain; each = true)
+    dists = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
     @test length(dists) == 4
     @test all(d -> d isa ToyGammaLeaf, dists)
 
@@ -488,7 +496,9 @@ end
         fixed_leaf, chain
     )
     err = try
-        DistributionsInference.inference_to_distribution(fixed_leaf, chain, mean)
+        DistributionsInference.inference_to_distribution(
+            fixed_leaf, chain, mean
+        )
         nothing
     catch e
         e
@@ -516,7 +526,9 @@ end
     )
     @test [d.α for d in chain2_only] == [10.0, 20.0, 30.0]
 
-    mm = DistributionsInference.inference_to_distribution(leaf, raw; nchains = 2)
+    mm = DistributionsInference.inference_to_distribution(
+        leaf, raw; nchains = 2
+    )
     @test mm isa MixtureModel
     @test Distributions.ncomponents(mm) == 6
 
@@ -534,7 +546,9 @@ end
 
     # A draw count not divisible by nchains errors, naming both numbers.
     err = try
-        DistributionsInference.inference_to_distribution(leaf, raw; nchains = 4, each = true)
+        DistributionsInference.inference_to_distribution(
+            leaf, raw; nchains = 4, each = true
+        )
         nothing
     catch e
         e

@@ -1,6 +1,6 @@
-# The PPL-neutral log-density engine: `distribution_to_logdensity`/`logdensity` over a
-# fit-protocol object, its direct `LogDensityProblems` implementation (a hard
-# dep, no glue extension), and the acceptance criterion for #2.
+# The PPL-neutral log-density engine: `distribution_to_logdensity`/`logdensity`
+# over a fit-protocol object, its direct `LogDensityProblems` implementation
+# (a hard dep, no glue extension), and the acceptance criterion for #2.
 
 @testitem "engine: distribution_to_logdensity/logdensity evaluate the estimated posterior" setup = [ToyFixture] begin
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
@@ -16,8 +16,9 @@
     # An object that estimates nothing is refused by the verb; the engine
     # struct itself still evaluates it, as just the data likelihood.
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
-    @test_throws ArgumentError DistributionsInference.distribution_to_logdensity(
-        fixed_leaf, data
+    @test_throws(
+        ArgumentError,
+        DistributionsInference.distribution_to_logdensity(fixed_leaf, data),
     )
     fixed_prob = DistributionsInference.FitLogDensity(
         fixed_leaf, data, DistributionsInference._default_loglik
@@ -26,8 +27,12 @@
     @test DistributionsInference.logdensity(fixed_prob, Float64[]) ≈
         sum(y -> logpdf(Gamma(2.0, 1.0), y), data)
 
-    @test_throws DimensionMismatch DistributionsInference.logdensity(prob, Float64[])
-    @test_throws DimensionMismatch DistributionsInference.logdensity(prob, [1.0, 2.0])
+    @test_throws DimensionMismatch DistributionsInference.logdensity(
+        prob, Float64[]
+    )
+    @test_throws DimensionMismatch DistributionsInference.logdensity(
+        prob, [1.0, 2.0]
+    )
 end
 
 @testitem "engine: a bare row vector is fully fittable end-to-end" begin
@@ -48,18 +53,24 @@ end
     )
 
     data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.distribution_to_logdensity(rows, data; loglik = loglik)
+    prob = DistributionsInference.distribution_to_logdensity(
+        rows, data; loglik = loglik
+    )
     x = [2.5]
     expected = logpdf(LogNormal(0.0, 0.2), 2.5) +
         sum(y -> logpdf(Gamma(2.5, 1.0), y), data)
     @test DistributionsInference.logdensity(prob, x) ≈ expected
 end
 
-@testitem "engine: a custom loglik reducer is honoured" setup = [ToyFixture] begin
+@testitem "engine: a custom loglik reducer is honoured" setup = [
+    ToyFixture,
+] begin
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     data = [1.5, 2.0, 3.2]
     double_count = (obj, d) -> 2 * sum(y -> logpdf(obj, y), d)
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data; loglik = double_count)
+    prob = DistributionsInference.distribution_to_logdensity(
+        leaf, data; loglik = double_count
+    )
 
     x = [2.5]
     expected = logpdf(LogNormal(log(2.0), 0.2), 2.5) +
@@ -67,7 +78,9 @@ end
     @test DistributionsInference.logdensity(prob, x) ≈ expected
 end
 
-@testitem "engine: LogDensityProblems interface conformance" setup = [ToyFixture] begin
+@testitem "engine: LogDensityProblems interface conformance" setup = [
+    ToyFixture,
+] begin
     using LogDensityProblems
 
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
@@ -95,8 +108,9 @@ end
 @testitem "engine: extra_prior_state is computed once at construction, not per logdensity call" begin
     using DistributionsInference, Distributions
 
-    # The counter pins that `extra_prior_state` runs once at `distribution_to_logdensity`
-    # construction, not per `logdensity` evaluation (DI#28).
+    # The counter pins that `extra_prior_state` runs once at
+    # `distribution_to_logdensity` construction, not per `logdensity`
+    # evaluation (DI#28).
     calls = Ref(0)
 
     struct CountedLeaf
@@ -104,7 +118,9 @@ end
         scale::Float64
     end
 
-    Distributions.logpdf(d::CountedLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::CountedLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::CountedLeaf)
         return [
@@ -119,11 +135,15 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(d::CountedLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::CountedLeaf, x::AbstractVector
+        )
         return CountedLeaf(x[1], d.scale)
     end
 
-    DistributionsInference.extra_prior_state(::CountedLeaf) = (calls[] += 1; nothing)
+    DistributionsInference.extra_prior_state(::CountedLeaf) = (
+        calls[] += 1; nothing
+    )
 
     leaf = CountedLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2]
@@ -150,7 +170,9 @@ end
         scale::Float64
     end
 
-    Distributions.logpdf(d::GuardCountedLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::GuardCountedLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::GuardCountedLeaf)
         calls[] += 1
@@ -166,7 +188,9 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(d::GuardCountedLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::GuardCountedLeaf, x::AbstractVector
+        )
         return GuardCountedLeaf(x[1], d.scale)
     end
 

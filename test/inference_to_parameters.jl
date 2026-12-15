@@ -28,8 +28,8 @@
 
     nt = DistributionsInference.inference_to_parameters(leaf, chain)
     @test keys(nt) == (Symbol("leaf.shape"), Symbol("leaf.scale"))
-    @test length(nt[Symbol("leaf.shape")]) == length(nt[Symbol("leaf.scale")]) ==
-        n
+    @test length(nt[Symbol("leaf.shape")]) ==
+        length(nt[Symbol("leaf.scale")]) == n
 
     sub = DistributionsInference.inference_to_parameters(
         leaf, chain; draws = 2:4
@@ -330,7 +330,8 @@ end
 
     # The explicit pooled range is chain 1 only — the same chain-major
     # pooling trap every other verb in this family documents.
-    mvn_chain1_only = DistributionsInference.inference_to_parameter_distribution(
+    mvn_chain1_only =
+        DistributionsInference.inference_to_parameter_distribution(
         leaf, chain; draws = 1:4
     )
     @test mean(mvn_chain1_only)[1] ≈ mean(log.(chain1))

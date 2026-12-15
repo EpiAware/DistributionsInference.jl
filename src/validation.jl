@@ -26,18 +26,19 @@ end
 function _throw_nothing_estimated(fn::Symbol, obj)
     throw(
         ArgumentError(
-            "`$fn` needs at least one estimated parameter, but `$(typeof(obj))` " *
-                "estimates nothing: every row of `parameter_rows(obj)` has " *
-                "`prior = nothing`. Give a parameter a prior in the object's own " *
-                "`parameter_rows` (for a composed tree, `uncertain(...)`), or " *
-                "call `parameter_rows(obj)` to see which rows are fixed."
+            "`$fn` needs at least one estimated parameter, but " *
+                "`$(typeof(obj))` estimates nothing: every row of " *
+                "`parameter_rows(obj)` has `prior = nothing`. Give a " *
+                "parameter a prior in the object's own `parameter_rows` (for " *
+                "a composed tree, `uncertain(...)`), or call " *
+                "`parameter_rows(obj)` to see which rows are fixed."
         )
     )
 end
 
 # The model-building verbs return a model and nothing else. A positional
-# sampler or draw count (the old sampling form) lands here, and the message
-# says where sampling lives now.
+# sampler or draw count lands here, and the message says where sampling
+# lives.
 function _model_only(fn::Symbol, sampler::AbstractString)
     throw(
         ArgumentError(
