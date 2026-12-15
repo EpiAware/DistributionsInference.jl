@@ -19,11 +19,12 @@
 # constructors.
 module DistributionsInferenceModifiedDistributionsExt
 
-using DistributionsInference: DistributionsInference
+using DistributionsInference: DistributionsInference, estimated_rows
 using ModifiedDistributions: ModifiedDistributions, AbstractModifiedDistribution,
     Affine, Modified, Transformed, Weighted,
-    affine, get_dist, get_effect, get_factor, get_link, get_scale,
-    get_shift, get_weight, modify, thin, thin_factors, thin_layer_key, weight
+    PiecewiseEffect, affine, get_breaks, get_dist, get_effect, get_factor, get_link,
+    get_multipliers, get_scale, get_shift, get_weight, modify, piecewise_effect, thin,
+    thin_factors, thin_layer_key, weight
 import DistributionsInference: parameter_rows, reconstruct
 
 # The innermost non-modifier distribution, peeled with `get_dist`.
@@ -35,20 +36,90 @@ function _native(d)
     return native
 end
 
-# Rebuild `d`'s modifier layers, outermost last, around a new native law.
-_rewrap(d, inner) = inner
-_rewrap(d::Affine, inner) = affine(
-    _rewrap(get_dist(d), inner); scale = get_scale(d), shift = get_shift(d)
+# Rebuild `d`'s modifier layers, outermost last, around a new native law. The
+# `Modified` layer is rebuilt with `effect` when one is given (the fitted effect
+# parameters), and with its own effect otherwise.
+_rewrap(d, inner, effect) = inner
+_rewrap(d::Affine, inner, effect) = affine(
+    _rewrap(get_dist(d), inner, effect); scale = get_scale(d), shift = get_shift(d)
 )
-_rewrap(d::Weighted, inner) = weight(_rewrap(get_dist(d), inner), get_weight(d))
-function _rewrap(d::Transformed, inner)
+function _rewrap(d::Weighted, inner, effect)
+    return weight(_rewrap(get_dist(d), inner, effect), get_weight(d))
+end
+function _rewrap(d::Transformed, inner, effect)
     factor = get_factor(d)
     factor === nothing && return inner
-    return thin(_rewrap(get_dist(d), inner), factor)
+    return thin(_rewrap(get_dist(d), inner, effect), factor)
 end
-_rewrap(d::Modified, inner) = modify(
-    _rewrap(get_dist(d), inner), get_effect(d); link = get_link(d)
-)
+function _rewrap(d::Modified, inner, effect)
+    return modify(
+        _rewrap(get_dist(d), inner, effect), something(effect, get_effect(d));
+        link = get_link(d)
+    )
+end
+
+# The hazard effect of the one `Modified` layer, or `nothing`. Two layers with
+# effects have no row names that tell them apart, so they are refused.
+function _effect_layer(d)
+    layers = filter(l -> l isa Modified, _layers(d))
+    length(layers) <= 1 || throw(
+        ArgumentError(
+            "$(typeof(d)) has $(length(layers)) hazard-effect layers; fitting " *
+                "effect parameters supports one `Modified` layer"
+        )
+    )
+    return isempty(layers) ? nothing : only(layers)
+end
+
+_layers(d) = ()
+_layers(d::AbstractModifiedDistribution) = (d, _layers(get_dist(d))...)
+
+# The effect parameters of a layer as rows. A scalar effect is the row `effect`
+# and a per-bin vector effect is `effect_1`, `effect_2`, ... (any real number,
+# the log hazard multiplier under the log link). A piecewise effect has one row
+# `multiplier_i` per segment and fixed `break_i` rows, since an ordering
+# constraint is not a per-row support; a piecewise effect with a zero multiplier
+# (a `gate`) is structure, so its multipliers are not parameters either. A
+# callable effect carries no parameters. Only the estimated rows are read back
+# by `reconstruct`.
+_effect_rows(layer::Nothing) = NamedTuple[]
+_effect_rows(layer) = _effect_rows(get_effect(layer), layer)
+_effect_rows(::Any, layer) = NamedTuple[]
+_effect_rows(effect::Real, layer) = [_estimated(:effect, effect, (-Inf, Inf))]
+function _effect_rows(effect::AbstractVector{<:Real}, layer)
+    return [_estimated(Symbol(:effect_, i), v, (-Inf, Inf)) for (i, v) in enumerate(effect)]
+end
+function _effect_rows(::PiecewiseEffect, layer)
+    breaks = [
+        (name = Symbol(:break_, i), value = b, prior = nothing, support = (-Inf, Inf))
+            for (i, b) in enumerate(get_breaks(layer))
+    ]
+    _is_structural(layer) && return breaks
+    multipliers = [
+        _estimated(Symbol(:multiplier_, i), m, (0.0, Inf))
+            for (i, m) in enumerate(get_multipliers(layer))
+    ]
+    return vcat(multipliers, breaks)
+end
+
+_is_structural(layer) = any(iszero, get_multipliers(layer))
+
+function _estimated(name, value, support)
+    row = (name = name, value = value, prior = nothing, support = support)
+    return merge(row, (; prior = DistributionsInference.default_prior(row)))
+end
+
+# The effect rebuilt from the effect part of the flat vector `x`, or `nothing`
+# to keep the layer's own effect (a callable, or a structural piecewise effect).
+_new_effect(layer::Nothing, x) = nothing
+_new_effect(layer, x) = _new_effect(get_effect(layer), layer, x)
+_new_effect(::Any, layer, x) = nothing
+_new_effect(::Real, layer, x) = only(x)
+_new_effect(::AbstractVector{<:Real}, layer, x) = collect(x)
+function _new_effect(::PiecewiseEffect, layer, x)
+    _is_structural(layer) && return nothing
+    return piecewise_effect(; breaks = get_breaks(layer), multipliers = collect(x))
+end
 
 # The rows a layer adds itself (currently the thinning factors, outermost
 # first), named by `ModifiedDistributions.thin_layer_key` (`:thin` for one
@@ -66,15 +137,30 @@ function _extra_rows(d)
 end
 
 # `parameter_rows`: the native law's rows (estimated under their default
-# priors), then each layer's own fixed rows.
+# priors), then the hazard-effect rows, then each layer's own fixed rows.
 function parameter_rows(d::AbstractModifiedDistribution)
-    return vcat(collect(parameter_rows(_native(d))), _extra_rows(d))
+    return vcat(
+        collect(parameter_rows(_native(d))), _effect_rows(_effect_layer(d)),
+        _extra_rows(d)
+    )
 end
 
-# `reconstruct`: the flat vector spans the native law's estimated rows, so it is
-# handed to the native law and the layers are put back around the result.
+# `reconstruct`: the flat vector spans the native law's estimated rows, then the
+# estimated effect rows. The native law and the effect are rebuilt from their
+# slices and the layers are put back around them.
 function reconstruct(d::AbstractModifiedDistribution, x::AbstractVector)
-    return _rewrap(d, reconstruct(_native(d), x))
+    native = _native(d)
+    layer = _effect_layer(d)
+    expected = length(estimated_rows(d))
+    length(x) == expected || throw(
+        DimensionMismatch(
+            "$(typeof(d)) has $expected estimated parameters, got a flat vector of " *
+                "length $(length(x))"
+        )
+    )
+    n = length(estimated_rows(native))
+    effect = _new_effect(layer, view(x, (n + 1):length(x)))
+    return _rewrap(d, reconstruct(native, view(x, 1:n)), effect)
 end
 
 end # module DistributionsInferenceModifiedDistributionsExt

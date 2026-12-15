@@ -23,14 +23,13 @@ end
             weight(Gamma(2.0, 1.0), 5.0),
             gate(Gamma(2.0, 1.0), 1.0, 3.0),
         )
-        rows = parameter_rows(d)
+        rows = DistributionsInference.estimated_rows(d)
         @test [row.name for row in rows] == [:alpha, :theta]
         @test [row.value for row in rows] == [2.0, 1.0]
-        @test all(row -> row.prior !== nothing, rows)
         @test DistributionsInference.flat_dimension(d) == 2
     end
     rows = parameter_rows(modify(LogNormal(1.5, 0.5), 0.2; link = identity))
-    @test [row.name for row in rows] == [:mu, :sigma]
+    @test [row.name for row in rows] == [:mu, :sigma, :effect]
 end
 
 @testitem "parameter_rows: thin adds a fixed :thin row after the native rows" setup = [ModifiedFixture] begin
@@ -87,8 +86,9 @@ end
     @test get_scale(get_dist(t)) == 2.0
     @test get_dist(get_dist(t)) == Gamma(3.0, 2.0)
 
-    m = reconstruct(modify(LogNormal(1.5, 0.5), 0.2; link = identity), [1.0, 0.4])
+    m = reconstruct(modify(LogNormal(1.5, 0.5), 0.2; link = identity), [1.0, 0.4, 0.9])
     @test get_dist(m) == LogNormal(1.0, 0.4)
+    @test ModifiedDistributions.get_effect(m) == 0.9
 
     # An unchanged vector gives back the same law.
     @test reconstruct(d, [2.0, 1.0]) == d
@@ -107,4 +107,78 @@ end
     @test abs(shape(fitted_gamma) - true_shape) < 0.6
     @test abs(scale(fitted_gamma) - true_scale) < 0.6
     @test ModifiedDistributions.get_scale(fitted) == 1.5
+end
+
+@testitem "a scalar hazard effect is an estimated row and is rebuilt" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = modify(Weibull(1.5, 2.0), 0.3)
+    rows = parameter_rows(d)
+    @test [r.name for r in rows] == [:alpha, :theta, :effect]
+    @test all(r -> r.prior isa Distribution, rows)
+    rebuilt = DistributionsInference.reconstruct(d, [1.8, 2.2, 0.6])
+    @test ModifiedDistributions.get_effect(rebuilt) == 0.6
+    @test ModifiedDistributions.get_dist(rebuilt) == Weibull(1.8, 2.2)
+end
+
+@testitem "a piecewise effect fits its positive multipliers and fixes its breaks" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = modify(
+        Weibull(1.5, 2.0),
+        piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
+    )
+    rows = parameter_rows(d)
+    @test [r.name for r in rows] ==
+        [:alpha, :theta, :multiplier_1, :multiplier_2, :multiplier_3, :break_1, :break_2]
+    @test [r.prior === nothing for r in rows] ==
+        [false, false, false, false, false, true, true]
+    rebuilt = DistributionsInference.reconstruct(d, [1.8, 2.2, 1.1, 2.5, 0.4])
+    @test ModifiedDistributions.get_multipliers(rebuilt) == [1.1, 2.5, 0.4]
+    @test ModifiedDistributions.get_breaks(rebuilt) == [1.0, 3.0]
+end
+
+@testitem "a gate keeps its window and structural multipliers fixed" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = gate(Weibull(1.5, 2.0), 1.0, 3.0)
+    rows = parameter_rows(d)
+    @test [r.name for r in rows] == [:alpha, :theta, :break_1, :break_2]
+    rebuilt = DistributionsInference.reconstruct(d, [1.8, 2.2])
+    @test ModifiedDistributions.get_breaks(rebuilt) == [1.0, 3.0]
+    @test ModifiedDistributions.get_multipliers(rebuilt) == [0.0, 1.0, 0.0]
+end
+
+@testitem "a per-bin vector effect has one row per bin; a function effect has none" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = modify(Poisson(3.0), [0.1, 0.2, 0.3])
+    @test [r.name for r in parameter_rows(d)] ==
+        [:lambda, :effect_1, :effect_2, :effect_3]
+    rebuilt = DistributionsInference.reconstruct(d, [3.5, 0.5, 0.6, 0.7])
+    @test ModifiedDistributions.get_effect(rebuilt) == [0.5, 0.6, 0.7]
+    callable = modify(Weibull(1.5, 2.0), t -> 0.2)
+    @test [r.name for r in parameter_rows(callable)] == [:alpha, :theta]
+end
+
+@testitem "two hazard-effect layers are refused with a clear error" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = modify(modify(Weibull(1.5, 2.0), 0.3), 0.1)
+    err = try
+        parameter_rows(d)
+    catch e
+        e
+    end
+    @test err isa ArgumentError
+    @test occursin("one `Modified` layer", err.msg)
+end
+
+@testitem "a hazard effect is fitted end to end" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    using Bijectors, Optim, Random, LogDensityProblems
+    truth = modify(Weibull(1.6, 2.0), 0.7)
+    data = rand(Random.Xoshiro(4), truth, 400)
+    prob = dist_to_logdensity(modify(Weibull(1.2, 1.5), 0.0), data; unconstrained = true)
+    z0 = DistributionsInference.to_unconstrained(prob)
+    f(z) = -LogDensityProblems.logdensity(prob, z)
+    res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 300))
+    @test f(Optim.minimizer(res)) < f(z0)
+    fitted = DistributionsInference.objective_to_distribution(prob, Optim.minimizer(res))
+    @test ModifiedDistributions.get_dist(fitted) isa Weibull
 end
