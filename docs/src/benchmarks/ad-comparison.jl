@@ -96,8 +96,27 @@ function markdown_table(df)
     return MarkdownOutput(String(take!(io)))
 end
 
-backend_entries = ADFixtures.backends()
-scenario_list = ADFixtures.scenarios();
+## The strict backends only: the "(runtime activity)" entries exist for one
+## scenario that this page does not time.
+backend_entries = filter(
+    e -> !occursin("runtime activity", e.name), ADFixtures.backends()
+)
+## A representative subset, one scenario per codec family. Preparing every
+## backend's rule for the whole gradient suite takes longer than the docs
+## build allows, and the suite itself is what the per-backend CI covers.
+benchmark_scenarios = [
+    "engine logdensity (Gamma shape and scale estimated)",
+    "built-in rows engine logdensity (Weibull)",
+    "unconstrained wrapper logdensity (Gamma shape and scale)",
+    "engine logdensity (ComposedDistributions tree)",
+    "censored leaf engine logdensity (interval-censored Gamma)",
+    "modified leaf engine logdensity (affine Gamma)",
+    "convolved engine logdensity (Normal + Normal)",
+    "engine logdensity (NegBin in mean and dispersion)",
+]
+scenario_list = filter(
+    s -> s.name in benchmark_scenarios, ADFixtures.scenarios()
+);
 
 md"""
 ```@raw html
@@ -111,6 +130,8 @@ md"""
 `DifferentiationInterfaceTest.benchmark_differentiation` measures every (backend, scenario) pair the registry supports.
 Where the package's benchmark suite already measures those pairs, this page renders that run's published results.
 Otherwise it measures them itself while the docs build runs.
+The page times a representative subset of the scenarios, one per codec family, so that the docs build stays short.
+The full gradient suite runs per backend in `test/ad`.
 Combinations declared broken or skipped in the registry are excluded from their backend's rows.
 They show up as reduced scenario coverage in the `Scenarios` column below, rather than as timings of gradients that are wrong or crash.
 The figures are the prepared per-call cost.
