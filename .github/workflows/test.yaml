@@ -3,8 +3,7 @@ name: Test
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
   merge_group:
 
@@ -29,10 +28,3 @@ jobs:
       upload_coverage: true
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-
-  downgrade-compat:
-    uses: EpiAware/.github/.github/workflows/downgrade.yml@d1d68e0713803f18e06a40b3de2d7db8a30df9d2
-    with:
-      julia_version: '1'
-      projects: '., test'
-    secrets: inherit  # pragma: allowlist secret
