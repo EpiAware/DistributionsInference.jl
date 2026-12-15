@@ -42,7 +42,7 @@ import ForwardDiff, ReverseDiff, Enzyme
 using DistributionsInference
 using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal, Normal,
     Weibull,
-    logpdf, truncated
+    cdf, logpdf, truncated
 # Loading `Bijectors`, `ComposedDistributions` and `DynamicPPL` here is what
 # puts `DistributionsInferenceBijectorsExt`,
 # `DistributionsInferenceComposedDistributionsExt` and
@@ -57,6 +57,7 @@ using ModifiedDistributions: piecewise_effect, thin
 using ConvolvedDistributions: ConvolvedDistributions, convolved, difference
 using ComposedDistributions: ComposedDistributions, compose, shared, uncertain
 using DynamicPPL: DynamicPPL
+using LoweredDistributions: LoweredDistributions, PhaseType, PhaseTypeDist
 using LogDensityProblems: LogDensityProblems
 
 export scenarios, backends, broken_scenario_names,
@@ -227,6 +228,14 @@ end
 # through the per-row prior sum, `reconstruct`, and the data likelihood.
 _engine_target(x, prob) = DistributionsInference.logdensity(prob, x)
 
+# A lowered phase-type law rebuilt from the flat vector, scored at one time.
+function _phase_type_logpdf(x, template, t)
+    return logpdf(DistributionsInference.reconstruct(template, x), t)
+end
+function _phase_type_cdf(x, template, t)
+    return cdf(DistributionsInference.reconstruct(template, x), t)
+end
+
 # The unconstrained-scale target a sampler or optimiser differentiates:
 # `to_constrained` (the `Bijectors` extension) composed with the core
 # `logdensity`, plus the transform's log-Jacobian. Identical to
@@ -288,7 +297,7 @@ function _composed_tree()
     )
 end
 
-"""
+@doc raw"""
     scenarios(; with_reference = false, category = :marginal)
 
 The AD gradient scenarios. Each is a `DIT.Scenario{:gradient, :out}` whose
@@ -537,6 +546,27 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [1.8, 2.2, 1.1, 2.4, 0.6], (Constant(piecewise_prob),),
         "modified leaf engine logdensity (piecewise hazard effect, Weibull)"
     )
+    # --- A lowered phase-type leaf: rates rebuilt into a sub-generator ------
+    phase_type = PhaseTypeDist(PhaseType([1.0, 0.0], [-2.0 2.0; 0.0 -2.0]), 1.0)
+    phase_type_prob = DistributionsInference.distribution_to_logdensity(
+        phase_type, _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(phase_type_prob),),
+        "lowered phase-type engine logdensity (two phases)"
+    )
+    scen(
+        _phase_type_logpdf, [2.2, 1.3], (Constant(phase_type), Constant(1.7)),
+        "lowered phase-type logpdf at 1.7 (two phases)"
+    )
+    scen(
+        _phase_type_cdf, [2.2, 1.3], (Constant(phase_type), Constant(1.7)),
+        "lowered phase-type cdf at 1.7 (two phases)"
+    )
+    scen(
+        _phase_type_cdf, [2.2, 1.3], (Constant(phase_type), Constant(0.1)),
+        "lowered phase-type cdf at 0.1 (two phases)"
+    )
     truncated_prob = DistributionsInference.distribution_to_logdensity(
         truncated(Gamma(2.0, 1.5), 0.0, 8.0), _GAMMA_DATA
     )
@@ -607,7 +637,7 @@ function _quadrature_scenarios(; with_reference::Bool)
     return out
 end
 
-"""
+@doc raw"""
     backends()
 
 The AD backends to test, as `(; name, backend)` named tuples. One entry per

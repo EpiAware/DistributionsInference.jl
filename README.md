@@ -106,6 +106,8 @@ The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/
 - [ReparameterisedDistributions.jl](https://reparameteriseddistributions.epiaware.org/dev/) switches a family between parameter conventions, so a distribution can be fitted in the coordinates its priors were elicited in rather than the family's native ones.
 - [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/dev/) applies primary event censoring, interval censoring and right truncation to a delay, and returns a `Distributions.jl` distribution.
 - [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/dev/) builds the distribution of a sum, difference or product of independent delays, again as a `Distributions.jl` distribution.
+- [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) lowers a delay to a phase-type or Markov chain representation.
+  A package extension here makes the rates of an `ErlangChain`, `Coxian`, `CTMC` or `PhaseType` fittable.
 
 The standard `Distributions.jl` families are covered by the package itself, and ComposedDistributions and ModifiedDistributions by extensions.
 For the rest, the two protocol methods are yours to write.

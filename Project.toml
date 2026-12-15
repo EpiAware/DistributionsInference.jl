@@ -1,6 +1,7 @@
 name = "DistributionsInference"
 uuid = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 authors = ["Sam Abbott", "EpiAware contributors"]
+license = "MIT"
 version = "0.2.0"
 
 [deps]
@@ -20,6 +21,7 @@ CensoredDistributions = "b2eeebe4-5992-4301-9193-7ebc9f62c855"
 ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
 ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 DynamicPPL = "366bfd00-2699-11ea-058f-f148b4cae6d8"
+LoweredDistributions = "8539b7eb-0b85-40d0-a8a6-65093c3d0137"
 ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
@@ -30,11 +32,12 @@ DistributionsInferenceComposedDistributionsExt = "ComposedDistributions"
 DistributionsInferenceConvolvedDistributionsExt = "ConvolvedDistributions"
 DistributionsInferenceDynamicPPLExt = "DynamicPPL"
 DistributionsInferenceDynamicPPLReadbackExt = "DynamicPPL"
+DistributionsInferenceLoweredDistributionsExt = "LoweredDistributions"
 DistributionsInferenceModifiedDistributionsExt = "ModifiedDistributions"
 DistributionsInferenceWrenExt = "Wren"
 
 [sources]
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "a3e48663eb4ad08adf58926c6a1868e9c385eaaa"}  # pragma: allowlist secret
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "a3e48663eb4ad08adf58926c6a1868e9c385eaaa"}
 
 [compat]
 Bijectors = "0.13, 0.14, 0.15, 0.16"
@@ -48,6 +51,7 @@ EpiAwareADTools = "0.2.5"
 FlexiChains = "0.7"
 LogDensityProblems = "2"
 LogExpFunctions = "0.3, 1"
+LoweredDistributions = "0.2"
 ModifiedDistributions = "0.2"
 Random = "1"
 LinearAlgebra = "1"
