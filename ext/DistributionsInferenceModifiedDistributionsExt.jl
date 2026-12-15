@@ -19,7 +19,7 @@
 # constructors.
 module DistributionsInferenceModifiedDistributionsExt
 
-using DistributionsInference: DistributionsInference, estimated_rows
+using DistributionsInference: DistributionsInference
 using ModifiedDistributions: ModifiedDistributions, AbstractModifiedDistribution,
     Affine, Modified, Transformed, Weighted,
     PiecewiseEffect, affine, get_breaks, get_dist, get_effect, get_factor, get_link,
@@ -145,20 +145,30 @@ function parameter_rows(d::AbstractModifiedDistribution)
     )
 end
 
+# The number of estimated effect parameters, counted without building rows so
+# that `reconstruct` stays free of name and prior construction.
+_effect_count(layer::Nothing) = 0
+_effect_count(layer) = _effect_count(get_effect(layer), layer)
+_effect_count(::Any, layer) = 0
+_effect_count(::Real, layer) = 1
+_effect_count(effect::AbstractVector{<:Real}, layer) = length(effect)
+function _effect_count(::PiecewiseEffect, layer)
+    return _is_structural(layer) ? 0 : length(get_multipliers(layer))
+end
+
 # `reconstruct`: the flat vector spans the native law's estimated rows, then the
 # estimated effect rows. The native law and the effect are rebuilt from their
 # slices and the layers are put back around them.
 function reconstruct(d::AbstractModifiedDistribution, x::AbstractVector)
     native = _native(d)
     layer = _effect_layer(d)
-    expected = length(estimated_rows(d))
-    length(x) == expected || throw(
+    n = length(x) - _effect_count(layer)
+    n >= 0 || throw(
         DimensionMismatch(
-            "$(typeof(d)) has $expected estimated parameters, got a flat vector of " *
-                "length $(length(x))"
+            "$(typeof(d)) needs at least $(_effect_count(layer)) effect " *
+                "parameters, got a flat vector of length $(length(x))"
         )
     )
-    n = length(estimated_rows(native))
     effect = _new_effect(layer, view(x, (n + 1):length(x)))
     return _rewrap(d, reconstruct(native, view(x, 1:n)), effect)
 end
