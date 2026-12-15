@@ -80,7 +80,7 @@ _layers(d::AbstractModifiedDistribution) = (d, _layers(get_dist(d))...)
 # The effect parameters of a layer as rows. A scalar effect is the row `effect`
 # and a per-bin vector effect is `effect_1`, `effect_2`, ... (any real number,
 # the log hazard multiplier under the log link). A piecewise effect has one row
-# `multiplier_i` per segment and fixed `break_i` rows, since an ordering
+# `multiplier_m` per segment and fixed `breaks_k` rows, since an ordering
 # constraint is not a per-row support; a piecewise effect with a zero multiplier
 # (a `gate`) is structure, so its multipliers are not parameters either. A
 # callable effect carries no parameters. Only the estimated rows are read back
@@ -98,7 +98,7 @@ end
 function _effect_rows(::PiecewiseEffect, layer)
     breaks = [
         (
-            name = Symbol(:break_, i), value = b, prior = nothing,
+            name = Symbol(:breaks_, i), value = b, prior = nothing,
             support = (-Inf, Inf),
         )
             for (i, b) in enumerate(get_breaks(layer))

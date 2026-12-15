@@ -140,7 +140,7 @@ end
     @test [r.name for r in rows] ==
         [
         :alpha, :theta, :multiplier_1, :multiplier_2, :multiplier_3,
-        :break_1, :break_2,
+        :breaks_1, :breaks_2,
     ]
     @test [r.prior === nothing for r in rows] ==
         [false, false, false, false, false, true, true]
@@ -153,7 +153,7 @@ end
     using DistributionsInference, ModifiedDistributions, Distributions
     d = gate(Weibull(1.5, 2.0), 1.0, 3.0)
     rows = parameter_rows(d)
-    @test [r.name for r in rows] == [:alpha, :theta, :break_1, :break_2]
+    @test [r.name for r in rows] == [:alpha, :theta, :breaks_1, :breaks_2]
     rebuilt = DistributionsInference.reconstruct(d, [1.8, 2.2])
     @test ModifiedDistributions.get_breaks(rebuilt) == [1.0, 3.0]
     @test ModifiedDistributions.get_multipliers(rebuilt) == [0.0, 1.0, 0.0]
