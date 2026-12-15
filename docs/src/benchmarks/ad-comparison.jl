@@ -97,7 +97,22 @@ function markdown_table(df)
 end
 
 backend_entries = ADFixtures.backends()
-scenario_list = ADFixtures.scenarios()
+## A representative subset, one scenario per codec family. Preparing every
+## backend's rule for the whole gradient suite takes longer than the docs
+## build allows, and the suite itself is what the per-backend CI covers.
+benchmark_scenarios = [
+    "engine logdensity (Gamma shape and scale estimated)",
+    "built-in rows engine logdensity (Weibull)",
+    "unconstrained wrapper logdensity (Gamma shape and scale)",
+    "engine logdensity (ComposedDistributions tree)",
+    "censored leaf engine logdensity (interval-censored Gamma)",
+    "modified leaf engine logdensity (affine Gamma)",
+    "convolved engine logdensity (Normal + Normal)",
+    "engine logdensity (NegBin in mean and dispersion)",
+]
+scenario_list = filter(
+    s -> s.name in benchmark_scenarios, ADFixtures.scenarios()
+)
 
 ## The registry's optional bookkeeping accessors (see the ADRegistry
 ## contract): a missing accessor means no broken or skipped scenarios.
