@@ -24,7 +24,7 @@ end
     @test ext isa Module
 end
 
-@testitem "rate-based lowerings report one positive row per rate" setup = [LowFixture] begin
+@testitem "rate lowerings report one row per rate" setup = [LowFixture] begin
     erlang = lower(Gamma(3.0, 2.0))
     rows = parameter_rows(erlang)
     @test [row.name for row in rows] == [:rate_delay]
@@ -46,7 +46,7 @@ end
     end
 end
 
-@testitem "rate-based lowerings rebuild from a flat vector" setup = [LowFixture] begin
+@testitem "rate lowerings rebuild from a flat vector" setup = [LowFixture] begin
     chain = ctmc(
         :well => (:ill => 0.2), :ill => (:well => 0.3, :dead => 0.1)
     )
@@ -74,7 +74,7 @@ end
         [:rate_1_2, :exit_2]
 end
 
-@testitem "a PhaseType rebuilds a sub-generator and weights" setup = [LowFixture] begin
+@testitem "a PhaseType rebuilds its sub-generator" setup = [LowFixture] begin
     for pt in (two_phase(), three_phase())
         rebuilt = DistributionsInference.reconstruct(pt, flat(pt))
         @test rebuilt.α ≈ pt.α
@@ -105,7 +105,7 @@ end
     @test logpdf(rebuilt, 1.7) == logpdf(expected, 1.7)
 end
 
-@testitem "end-to-end: a PhaseTypeDist is fitted by Optim" setup = [LowFixture] begin
+@testitem "a PhaseTypeDist is fitted end to end" setup = [LowFixture] begin
     using Bijectors, Optim, Random, LogDensityProblems
     rng = Random.Xoshiro(3)
     data = [
