@@ -228,12 +228,16 @@ end
 # through the per-row prior sum, `reconstruct`, and the data likelihood.
 _engine_target(x, prob) = DistributionsInference.logdensity(prob, x)
 
-# A lowered phase-type law rebuilt from the flat vector, scored at one time.
+# A lowered phase type rebuilt from the flat vector and scored at one time. The
+# template is the `PhaseType` itself: reading it out of a constant
+# `PhaseTypeDist` argument needs runtime activity under Enzyme.
 function _phase_type_logpdf(x, template, t)
-    return logpdf(DistributionsInference.reconstruct(template, x), t)
+    law = PhaseTypeDist(DistributionsInference.reconstruct(template, x), 1.0)
+    return logpdf(law, t)
 end
 function _phase_type_cdf(x, template, t)
-    return cdf(DistributionsInference.reconstruct(template, x), t)
+    law = PhaseTypeDist(DistributionsInference.reconstruct(template, x), 1.0)
+    return cdf(law, t)
 end
 
 # The unconstrained-scale target a sampler or optimiser differentiates:
@@ -545,15 +549,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "lowered phase-type engine logdensity (two phases)"
     )
     scen(
-        _phase_type_logpdf, [2.2, 1.3], (Constant(phase_type), Constant(1.7)),
+        _phase_type_logpdf, [2.2, 1.3],
+        (Constant(phase_type.pt), Constant(1.7)),
         "lowered phase-type logpdf at 1.7 (two phases)"
     )
     scen(
-        _phase_type_cdf, [2.2, 1.3], (Constant(phase_type), Constant(1.7)),
+        _phase_type_cdf, [2.2, 1.3],
+        (Constant(phase_type.pt), Constant(1.7)),
         "lowered phase-type cdf at 1.7 (two phases)"
     )
     scen(
-        _phase_type_cdf, [2.2, 1.3], (Constant(phase_type), Constant(0.1)),
+        _phase_type_cdf, [2.2, 1.3],
+        (Constant(phase_type.pt), Constant(0.1)),
         "lowered phase-type cdf at 0.1 (two phases)"
     )
     truncated_prob = DistributionsInference.distribution_to_logdensity(
