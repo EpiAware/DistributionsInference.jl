@@ -71,7 +71,7 @@ end
 end
 
 @testitem "reconstruct: rebuilds the native law and keeps every layer" setup = [ModifiedFixture] begin
-    using ModifiedDistributions: get_dist, get_scale, get_shift, get_weight, get_factor, get_op
+    using ModifiedDistributions: get_dist, get_scale, get_shift, get_weight, get_factor
     x = [3.0, 2.0]
 
     d = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0)
@@ -83,7 +83,7 @@ end
     @test get_dist(w) == Gamma(3.0, 2.0) && get_weight(w) == 5.0
 
     t = reconstruct(thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), 0.4), x)
-    @test get_factor(get_op(t)) == 0.4
+    @test get_factor(t) == 0.4
     @test get_scale(get_dist(t)) == 2.0
     @test get_dist(get_dist(t)) == Gamma(3.0, 2.0)
 

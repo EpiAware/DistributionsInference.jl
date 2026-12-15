@@ -35,8 +35,8 @@ DistributionsInference = {path = ".."}
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "7e3454fff110317fcc2873c82d50aedee3c3f3f8"}  # pragma: allowlist secret
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "f96334561aa1965f98fe86e81f26fd82945a2f49"}  # pragma: allowlist secret
 CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "8e24fb68e516b58ae5a3123c5d14aa1eb077f483"}  # pragma: allowlist secret
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "81d1ae9b8c1a504164942b62b678703f834bb1e0"}  # pragma: allowlist secret
-ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "f2a56d697591fb78b454f79a964317b5231d3501"}  # pragma: allowlist secret
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "b4524480d22bdf1f51bf18fcefe713782def9867"}  # pragma: allowlist secret
+ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "251095d6892c4c48e9c71eb30417db295502e51d"}  # pragma: allowlist secret
 
 [compat]
 ADTypes = "1"
