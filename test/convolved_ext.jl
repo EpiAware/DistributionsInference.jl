@@ -86,3 +86,56 @@ end
     @test fitted isa ConvolvedDistributions.Convolved
     @test Distributions.mean(fitted) ≈ Distributions.mean(truth) rtol = 0.2
 end
+
+@testitem "a shared component is one parameter set across nesting levels" begin
+    using DistributionsInference, ConvolvedDistributions, ComposedDistributions, Distributions
+    inc = shared(:inc, LogNormal(1.6, 0.5))
+    si = convolved(Gamma(2.0, 2.0), difference(inc, inc))
+    rows = parameter_rows(si)
+    names = [row.name for row in rows]
+    @test names == [
+        Symbol("c1.alpha"), Symbol("c1.theta"), Symbol("inc.mu"), Symbol("inc.sigma"),
+    ]
+    @test DistributionsInference.flat_dimension(si) == 4
+
+    rebuilt = DistributionsInference.reconstruct(si, [2.5, 1.5, 1.2, 0.4])
+    @test rebuilt.components[1] == Gamma(2.5, 1.5)
+    diff = rebuilt.components[2]
+    @test diff.x == diff.y
+    @test diff.x == shared(:inc, LogNormal(1.2, 0.4))
+    @test_throws DimensionMismatch DistributionsInference.reconstruct(si, [2.5, 1.5, 1.2])
+end
+
+@testitem "two different tags are two parameter sets, an untagged repeat is not merged" begin
+    using DistributionsInference, ConvolvedDistributions, ComposedDistributions, Distributions
+    a = shared(:a, Gamma(2.0, 1.0))
+    b = shared(:b, Gamma(3.0, 0.5))
+    d = convolved(a, b, a)
+    names = [row.name for row in parameter_rows(d)]
+    @test names == [Symbol("a.alpha"), Symbol("a.theta"), Symbol("b.alpha"), Symbol("b.theta")]
+    plain = convolved(Gamma(2.0, 1.0), Gamma(2.0, 1.0))
+    @test length(parameter_rows(plain)) == 4
+    rebuilt = DistributionsInference.reconstruct(d, [2.5, 1.2, 3.5, 0.6])
+    @test rebuilt.components[1] == rebuilt.components[3]
+    @test rebuilt.components[2] == shared(:b, Gamma(3.5, 0.6))
+end
+
+@testitem "a serial interval with a shared incubation fits end to end" begin
+    using DistributionsInference, ConvolvedDistributions, ComposedDistributions, Distributions
+    using Bijectors, Optim, Random, LogDensityProblems
+
+    truth_inc = Normal(2.0, 0.7)
+    truth = convolved(Normal(1.0, 0.5), difference(truth_inc, truth_inc))
+    data = rand(Random.Xoshiro(5), truth, 20)
+    inc = shared(:inc, Normal(1.5, 1.0))
+    template = convolved(Normal(0.5, 0.8), difference(inc, inc))
+
+    prob = dist_to_logdensity(template, data; unconstrained = true)
+    @test LogDensityProblems.dimension(prob) == 4
+    z0 = DistributionsInference.to_unconstrained(prob)
+    f(z) = -LogDensityProblems.logdensity(prob, z)
+    res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 15))
+    @test f(Optim.minimizer(res)) < f(z0)
+    fitted = DistributionsInference.objective_to_distribution(prob, Optim.minimizer(res))
+    @test fitted.components[2].x == fitted.components[2].y
+end

@@ -19,4 +19,8 @@
 @testsnippet ADTolerances begin
     const AD_RTOL = 1.0e-8
     const AD_ATOL = 1.0e-10
+    # Numerically integrated convolutions: quadrature noise of about 1e-7
+    # relative separates a backend from the ForwardDiff reference.
+    const AD_QUADRATURE_RTOL = 1.0e-6
+    const AD_QUADRATURE_ATOL = 1.0e-8
 end

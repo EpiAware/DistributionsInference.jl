@@ -17,7 +17,16 @@ using ComposedDistributions: ComposedDistributions, AbstractComposedDistribution
 using DistributionsInference: DistributionsInference
 import DistributionsInference: parameter_rows, estimated_rows, flat_dimension,
     reconstruct, extra_logprior, extra_prior_state,
-    _prepare_default_loglik_data
+    _prepare_default_loglik_data, _share_tag
+
+# A `Shared` leaf on its own (outside a tree) delegates to the leaf it tags, and
+# reports its tag so a convolution holding it in several places estimates its
+# parameters once.
+_share_tag(d::ComposedDistributions.Shared) = ComposedDistributions.shared_tag(d)
+parameter_rows(d::ComposedDistributions.Shared) = parameter_rows(d.dist)
+function reconstruct(d::ComposedDistributions.Shared{tag}, x::AbstractVector) where {tag}
+    return ComposedDistributions.Shared{tag}(reconstruct(d.dist, x))
+end
 
 # A centred pooled row's prior is a `CentredPoolPrior` marker, not a fixed
 # distribution: it is scored against the reconstructed hyperparameters, so it
