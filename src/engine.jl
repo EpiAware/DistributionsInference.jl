@@ -491,8 +491,7 @@ function logdensity(prob::FitLogDensity, x::AbstractVector)
     flat_priors = prob.flat_priors
     length(x) == length(flat_priors) ||
         _throw_logdensity_dimmismatch(x, flat_priors, prob.obj)
-    lp = isempty(x) ? 0.0 :
-        sum(_row_logprior(flat_priors[i], x[i]) for i in eachindex(x))
+    lp = _logprior_sum(flat_priors, x)
     _check_generic_fields(typeof(prob.obj), prob.concrete_fields, x)
     obj = reconstruct(prob.obj, x)
     lp += extra_logprior(prob.obj, obj, x, prob.extra_state)
@@ -522,6 +521,16 @@ end
 # `extra_logprior`) contributes nothing here.
 function _row_logprior(prior, xi)
     return prior === nothing ? zero(xi) : Distributions.logpdf(prior, xi)
+end
+
+# The summed row priors, in an explicit loop: a `sum` over a generator of
+# loaded priors needs runtime activity under Enzyme, a plain loop does not.
+function _logprior_sum(priors, x::AbstractVector)
+    lp = zero(float(eltype(x)))
+    for i in eachindex(x)
+        lp += _row_logprior(priors[i], x[i])
+    end
+    return lp
 end
 
 # --- LogDensityProblems interface ------------------------------------------

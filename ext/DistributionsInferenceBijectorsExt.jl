@@ -13,8 +13,8 @@ using LinearAlgebra: isposdef
 using Random: Random
 using Statistics: mean, cov
 
-function _row_bijector(prior, i)
-    prior === nothing && throw(
+@noinline function _throw_no_bijector(i)
+    throw(
         ArgumentError(
             "no bijector for estimated row $i: its prior is " *
                 "`nothing` (an object-dependent prior scored through " *
@@ -23,6 +23,10 @@ function _row_bijector(prior, i)
                 "`to_constrained`/`to_unconstrained` methods"
         )
     )
+end
+
+function _row_bijector(prior, i)
+    prior === nothing && _throw_no_bijector(i)
     return bijector(prior)
 end
 
@@ -35,22 +39,31 @@ function _row_transform(prior, i, zi)
     return with_logabsdet_jacobian(inverse(_row_bijector(prior, i)), zi)
 end
 
+# The failure path stays out of line so the hot path carries no string
+# building (Enzyme treats the throw's captured values as live).
+@noinline function _throw_length_mismatch(kind, n, prob)
+    throw(
+        DimensionMismatch(
+            "$kind vector has length $n but $(template(prob)) has " *
+                "$(length(flat_priors(prob))) estimated parameter(s)"
+        )
+    )
+end
+
 # Every transform is univariate (one scalar prior per row), so the map is
 # element-wise and the log-Jacobian is the sum of the per-row terms.
 function DistributionsInference.to_constrained(
         prob::FitLogDensity, z::AbstractVector
     )
     priors = flat_priors(prob)
-    length(z) == length(priors) || throw(
-        DimensionMismatch(
-            "unconstrained vector has length $(length(z)) but " *
-                "$(template(prob)) has $(length(priors)) estimated " *
-                "parameter(s)"
-        )
-    )
-    xs_and_logj = map(i -> _row_transform(priors[i], i, z[i]), eachindex(z))
-    x = [xi for (xi, _) in xs_and_logj]
-    logjac = isempty(xs_and_logj) ? zero(eltype(z)) : sum(last, xs_and_logj)
+    length(z) == length(priors) ||
+        _throw_length_mismatch("unconstrained", length(z), prob)
+    x = Vector{eltype(z)}(undef, length(z))
+    logjac = zero(eltype(z))
+    for i in eachindex(z)
+        x[i], logj = _row_transform(priors[i], i, z[i])
+        logjac += logj
+    end
     return x, logjac
 end
 
@@ -60,13 +73,8 @@ function DistributionsInference.to_unconstrained(
         prob::FitLogDensity, x::AbstractVector
     )
     priors = flat_priors(prob)
-    length(x) == length(priors) || throw(
-        DimensionMismatch(
-            "constrained vector has length $(length(x)) but " *
-                "$(template(prob)) has $(length(priors)) estimated " *
-                "parameter(s)"
-        )
-    )
+    length(x) == length(priors) ||
+        _throw_length_mismatch("constrained", length(x), prob)
     return [_row_bijector(priors[i], i)(x[i]) for i in eachindex(x)]
 end
 

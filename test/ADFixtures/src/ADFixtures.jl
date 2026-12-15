@@ -228,12 +228,16 @@ end
 # through the per-row prior sum, `reconstruct`, and the data likelihood.
 _engine_target(x, prob) = DistributionsInference.logdensity(prob, x)
 
-# A lowered phase-type law rebuilt from the flat vector, scored at one time.
+# A lowered phase type rebuilt from the flat vector and scored at one time. The
+# template is the `PhaseType` itself: reading it out of a constant
+# `PhaseTypeDist` argument needs runtime activity under Enzyme.
 function _phase_type_logpdf(x, template, t)
-    return logpdf(DistributionsInference.reconstruct(template, x), t)
+    law = PhaseTypeDist(DistributionsInference.reconstruct(template, x), 1.0)
+    return logpdf(law, t)
 end
 function _phase_type_cdf(x, template, t)
-    return cdf(DistributionsInference.reconstruct(template, x), t)
+    law = PhaseTypeDist(DistributionsInference.reconstruct(template, x), 1.0)
+    return cdf(law, t)
 end
 
 # The unconstrained-scale target a sampler or optimiser differentiates:
@@ -307,6 +311,7 @@ scenario here sits in the single `:marginal` group.
 """
 function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     category === :quadrature && return _quadrature_scenarios(; with_reference)
+    category === :dynamicppl && return _dynamicppl_scenarios(; with_reference)
     out = DIT.Scenario{:gradient, :out}[]
     scen(f, θ, contexts, name) = push!(
         out,
@@ -408,18 +413,6 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scen(
         _unconstrained_target, [0.7, 1.1], (Constant(composed_prob),),
         "unconstrained logdensity (ComposedDistributions tree)"
-    )
-
-    # --- The `DynamicPPL` extension's turing model ------------------------
-    turing_ldf = DynamicPPL.LogDensityFunction(
-        DistributionsInference.distribution_to_turing(
-            GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA
-        )
-    )
-    scen(
-        _turing_target, [2.2, 1.3], (Constant(turing_ldf),),
-        "distribution_to_turing model logdensity " *
-            "(Gamma shape and scale estimated)"
     )
 
     # --- The built-in rows for standard Distributions families -------------
@@ -556,15 +549,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "lowered phase-type engine logdensity (two phases)"
     )
     scen(
-        _phase_type_logpdf, [2.2, 1.3], (Constant(phase_type), Constant(1.7)),
+        _phase_type_logpdf, [2.2, 1.3],
+        (Constant(phase_type.pt), Constant(1.7)),
         "lowered phase-type logpdf at 1.7 (two phases)"
     )
     scen(
-        _phase_type_cdf, [2.2, 1.3], (Constant(phase_type), Constant(1.7)),
+        _phase_type_cdf, [2.2, 1.3],
+        (Constant(phase_type.pt), Constant(1.7)),
         "lowered phase-type cdf at 1.7 (two phases)"
     )
     scen(
-        _phase_type_cdf, [2.2, 1.3], (Constant(phase_type), Constant(0.1)),
+        _phase_type_cdf, [2.2, 1.3],
+        (Constant(phase_type.pt), Constant(0.1)),
         "lowered phase-type cdf at 0.1 (two phases)"
     )
     truncated_prob = DistributionsInference.distribution_to_logdensity(
@@ -605,6 +601,32 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "engine logdensity (uncertain tree, default priors)"
     )
 
+    return out
+end
+
+# The `DynamicPPL` extension's turing model. It is its own category because
+# DynamicPPL itself needs runtime activity under Enzyme: the store happens in
+# `DynamicPPL._evaluate!!` (the model is stored into the evaluation state) and a
+# plain `@model` with `LogDensityFunction(model; adtype = AutoEnzyme(mode =
+# Enzyme.Forward))` fails the same way, so nothing in this package causes it.
+# The Enzyme entries for this category are the runtime-activity ones; every
+# other scenario runs on the strict Enzyme entries.
+function _dynamicppl_scenarios(; with_reference::Bool)
+    out = DIT.Scenario{:gradient, :out}[]
+    turing_ldf = DynamicPPL.LogDensityFunction(
+        DistributionsInference.distribution_to_turing(
+            GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA
+        )
+    )
+    push!(
+        out,
+        _scenario(
+            _turing_target, [2.2, 1.3], (Constant(turing_ldf),),
+            "distribution_to_turing model logdensity " *
+                "(Gamma shape and scale estimated)";
+            with_reference = with_reference
+        )
+    )
     return out
 end
 
@@ -656,12 +678,20 @@ function backends()
         ),
         (
             name = "Enzyme forward",
+            backend = AutoEnzyme(mode = Enzyme.Forward),
+        ),
+        (
+            name = "Enzyme reverse",
+            backend = AutoEnzyme(mode = Enzyme.Reverse),
+        ),
+        (
+            name = "Enzyme forward (runtime activity)",
             backend = AutoEnzyme(
                 mode = Enzyme.set_runtime_activity(Enzyme.Forward)
             ),
         ),
         (
-            name = "Enzyme reverse",
+            name = "Enzyme reverse (runtime activity)",
             backend = AutoEnzyme(
                 mode = Enzyme.set_runtime_activity(Enzyme.Reverse)
             ),

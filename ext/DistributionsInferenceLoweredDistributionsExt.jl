@@ -85,6 +85,25 @@ function _value_at(keys, values::AbstractVector, key)
     return e === nothing ? zero(eltype(values)) : values[e]
 end
 
+# The failure path stays out of line so the rebuild carries no string building
+# (Enzyme treats the throw's captured values as live).
+@noinline function _throw_length_mismatch(phases, expected, got)
+    throw(
+        DimensionMismatch(
+            "a PhaseType with $phases phase(s) has $expected estimated " *
+                "parameters, got a flat vector of length $got"
+        )
+    )
+end
+
+# The initial weight of phase `i`: zero when it cannot start, one when it is the
+# only starting phase, else its fitted weight over the total.
+function _initial_weight(start, weights::AbstractVector, total, i)
+    e = findfirst(==(i), start)
+    e === nothing && return zero(total)
+    return isempty(weights) ? one(total) : weights[e] / total
+end
+
 function reconstruct(p::PhaseType, x::AbstractVector)
     k = length(p.α)
     start = _starting(p.α)
@@ -92,19 +111,13 @@ function reconstruct(p::PhaseType, x::AbstractVector)
     out = _exiting(p.S)
     na = length(start) == 1 ? 0 : length(start)
     n = na + length(off) + length(out)
-    length(x) == n || throw(
-        DimensionMismatch(
-            "a PhaseType with $k phase(s) has $n estimated parameters, " *
-                "got a flat vector of length $(length(x))"
-        )
-    )
+    length(x) == n || _throw_length_mismatch(k, n, length(x))
     T = eltype(x)
-    weights = na == 0 ? T[one(T)] : x[1:na]
+    weights = x[1:na]
+    total = na == 0 ? one(T) : sum(weights)
     rates = view(x, (na + 1):(na + length(off)))
     exits = view(x, (na + length(off) + 1):n)
-    α = T[
-        _value_at(start, weights ./ sum(weights), i) for i in 1:k
-    ]
+    α = T[_initial_weight(start, weights, total, i) for i in 1:k]
     offdiag = T[
         i == j ? zero(T) : _value_at(off, rates, (i, j))
             for i in 1:k, j in 1:k
