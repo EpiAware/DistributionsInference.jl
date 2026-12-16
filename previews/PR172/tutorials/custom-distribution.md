@@ -86,24 +86,66 @@ DistributionsInference.logdensity(prob, [2.0])
 
 ## Sampling the log-density directly
 
-`prob` implements the `LogDensityProblems` interface, so any consumer of that interface can drive it. [`distribution_to_advancedmh`](/lib/public#DistributionsInference.distribution_to_advancedmh) is a ready-made one: it drives `AdvancedMH`'s random-walk Metropolis, the smallest sampler to reach for, and hands back a `FlexiChain` keyed by the estimated rows' dotted names, the naming contract every readback verb here uses. A gradient backend added through `LogDensityProblemsAD` opens up AdvancedHMC the same way.
-
-It samples on the _unconstrained_ scale (via [`to_constrained`](/lib/public#DistributionsInference.to_constrained), so `Bijectors` is loaded alongside `AdvancedMH`), so a random-walk proposal can never land outside `shape`'s positive support in the first place — no hand-written `-Inf` guard needed. The proposal is sized to the estimated dimension, one row here.
+`prob` implements the `LogDensityProblems` interface, so any consumer of that interface can drive it. `distribution_to_logdensity(...; unconstrained = true)` gives the same problem on the unconstrained scale, with the transform's log-Jacobian included, so a random-walk proposal can never land outside `shape`'s positive support in the first place, with no hand-written `-Inf` guard. It needs `Bijectors`. The sampler is yours: a short random-walk Metropolis loop is enough here.
 
 ```julia
-using AdvancedMH, Bijectors
-using LinearAlgebra: I
+using Bijectors, LogDensityProblems
 
-dim = DistributionsInference.flat_dimension(delay)
-sampler = RWMH(MvNormal(zeros(dim), 0.05^2 * I))
+uprob = distribution_to_logdensity(delay, data; unconstrained = true)
 
-Random.seed!(1)
-chain = distribution_to_advancedmh(delay, data, sampler, 2000; burnin = 1000)
+function random_walk(rng, prob, z, niters; stepsize = 0.2)
+    lp = LogDensityProblems.logdensity(prob, z)
+    draws = Vector{Vector{Float64}}(undef, niters)
+    for i in 1:niters
+        proposal = z .+ stepsize .* randn(rng, length(z))
+        lp_new = LogDensityProblems.logdensity(prob, proposal)
+        if log(rand(rng)) < lp_new - lp
+            z, lp = proposal, lp_new
+        end
+        draws[i] = copy(z)
+    end
+    return draws
+end
+
+z_draws = random_walk(
+    Random.Xoshiro(1), uprob, DistributionsInference.to_unconstrained(uprob), 3000
+)
 ```
 
 ```ansi
-[90m╭─[39m[0m[1mFlexiChain (1000 iterations, 1 chain)[22m[90m ───────────────────────────────────────[39m[90m╮[39m
-[90m│[39m [38;5;209m↓ iter  = 1:1000[39m                                                             [90m│[39m
+3000-element Vector{Vector{Float64}}:
+ [0.6790305527691657]
+ [0.6790305527691657]
+ [0.9120053674746696]
+ [0.9120053674746696]
+ [0.7034548838964503]
+ [0.6070045008146272]
+ [0.7031427837236232]
+ [0.9900652940664065]
+ [1.038835028771177]
+ [0.9681432167339667]
+ ⋮
+ [0.6607134353078289]
+ [0.7026935820577349]
+ [0.8736793537078246]
+ [0.8332507863702754]
+ [0.8332507863702754]
+ [0.8332507863702754]
+ [0.8694570956824709]
+ [0.8990492910651466]
+ [0.9310372090839248]
+```
+
+The draws are on the unconstrained scale. `to_constrained` maps them back, and `draws_to_chain` keys them by the estimated rows' dotted names, the naming contract every readback verb here uses.
+
+```julia
+constrained_draws = [first(DistributionsInference.to_constrained(uprob, z)) for z in z_draws[1001:end]]
+chain = DistributionsInference.draws_to_chain(delay, constrained_draws)
+```
+
+```ansi
+[90m╭─[39m[0m[1mFlexiChain (2000 iterations, 1 chain)[22m[90m ───────────────────────────────────────[39m[90m╮[39m
+[90m│[39m [38;5;209m↓ iter  = 1:2000[39m                                                             [90m│[39m
 [90m│[39m [38;5;32m→ chain = 1:1[39m                                                                [90m│[39m
 [90m│[39m                                                                              [90m│[39m
 [90m│[39m [0m[1mParameters (1)[22m[90m ── Symbol[39m                                                     [90m│[39m
@@ -113,6 +155,8 @@ chain = distribution_to_advancedmh(delay, data, sampler, 2000; burnin = 1000)
 [90m│[39m [90m (none)[39m                                                                      [90m│[39m
 [90m╰──────────────────────────────────────────────────────────────────────────────╯[39m
 ```
+
+A gradient-based sampler such as `Wren.nuts` or `Turing` samples the model from [`distribution_to_wren`](/lib/public#DistributionsInference.distribution_to_wren) or [`distribution_to_turing`](/lib/public#DistributionsInference.distribution_to_turing) instead, as the next two tutorials show.
 
 ## Reading the fit back onto the distribution
 
@@ -124,7 +168,7 @@ fitted.shape
 ```
 
 ```ansi
-2.1900427054667624
+2.2667300871074847
 ```
 
 The fixed row came back at its template value.
@@ -137,17 +181,17 @@ fitted.scale
 2.5
 ```
 
-[`inference_to_distributions`](/lib/public#DistributionsInference.inference_to_distributions) keeps every draw instead of reducing them, for a per-draw posterior-predictive summary.
+`each = true` keeps every draw instead of reducing them, for a per-draw posterior-predictive summary.
 
 ```julia
-all_fitted = inference_to_distributions(delay, chain)
+all_fitted = inference_to_distribution(delay, chain; each = true)
 quantile([mean(Weibull(d.shape, d.scale)) for d in all_fitted], [0.025, 0.975])
 ```
 
 ```ansi
 2-element Vector{Float64}:
- 2.2140114704768803
- 2.252113721425234
+ 2.214017293167714
+ 2.2500504833601456
 ```
 
 ## Swapping the likelihood
@@ -170,31 +214,41 @@ DistributionsInference.logdensity(survival_prob, [2.0])
 -1.162647801330518
 ```
 
-The parameter inventory, the priors and the readback never see the reducer, so everything above works unchanged: `distribution_to_advancedmh` takes the same `loglik` keyword `distribution_to_logdensity` does.
+The parameter inventory, the priors and the readback never see the reducer, so everything above works unchanged.
 
 ```julia
-Random.seed!(1)
-survival_chain = distribution_to_advancedmh(
-    delay, bounds, sampler, 2000;
-    burnin = 1000, loglik = survival_loglik
+survival_uprob = distribution_to_logdensity(
+    delay, bounds; loglik = survival_loglik, unconstrained = true
+)
+survival_draws = random_walk(
+    Random.Xoshiro(1), survival_uprob,
+    DistributionsInference.to_unconstrained(survival_uprob), 3000
+)
+survival_chain = DistributionsInference.draws_to_chain(
+    delay,
+    [first(DistributionsInference.to_constrained(survival_uprob, z)) for z in survival_draws[1001:end]]
 )
 inference_to_distribution(delay, survival_chain, mean).shape
 ```
 
 ```ansi
-1.998080449142201
+2.0828390973465427
 ```
 
 `logccdf` for a `Weibull` differentiates, so [Sampling with Wren](/tutorials/wren#wren-sampling) hands this same reducer to `Wren.nuts`. A reducer that draws random replicates internally to marginalise a latent variable is noisy as well as usually non-differentiable, so keep it on a gradient-free sampler and raise its replicate count until the posterior summary stops moving.
 
 ## A point estimate instead of a posterior
 
-The objective is an unnormalised log-density, so an optimiser can find its mode directly. [`optimise_distribution`](/lib/public#DistributionsInference.optimise_distribution) runs that round trip in one call and hands back a `ToyDelay`, once `Bijectors` and an optimiser package are loaded. The optimiser itself stays the caller's choice.
+The unconstrained log-density is an unnormalised target, so an optimiser can find its mode directly. [`to_unconstrained`](/lib/public#DistributionsInference.to_unconstrained)`(prob)` gives the start point from the template's own parameter values, the optimiser minimises the negative log-density, and [`objective_to_distribution`](/lib/public#DistributionsInference.objective_to_distribution) maps the minimiser back onto a `ToyDelay`. The optimiser is the caller's choice; `Optim` is used here.
 
 ```julia
-using Bijectors, Optim
+using Optim
 
-map_fit = optimise_distribution(delay, data, LBFGS())
+z0 = DistributionsInference.to_unconstrained(uprob)
+result = Optim.optimize(
+    z -> -LogDensityProblems.logdensity(uprob, z), z0, LBFGS()
+)
+map_fit = objective_to_distribution(uprob, Optim.minimizer(result))
 map_fit.shape
 ```
 
@@ -202,30 +256,15 @@ map_fit.shape
 2.2712643851493333
 ```
 
-The fit starts at the template's own parameter values rather than at an arbitrary zero; `init` takes a starting point on the same (constrained) scale `delay`'s own fields are in — no manual transform needed to try a different start — and `loglik` swaps the reducer as it does for [`distribution_to_logdensity`](/lib/public#DistributionsInference.distribution_to_logdensity).
+[`logdensity_to_objective`](/lib/public#DistributionsInference.logdensity_to_objective) wraps the same negation as a callable when that reads better.
 
 ```julia
-optimise_distribution(delay, data, LBFGS(); init = [1.5]).shape
+f = logdensity_to_objective(uprob)
+f(z0) == -LogDensityProblems.logdensity(uprob, z0)
 ```
 
 ```ansi
-2.271264385144874
-```
-
-The steps are still individually available. [`logdensity_to_objective`](/lib/public#DistributionsInference.logdensity_to_objective) gives the callable, [`to_unconstrained`](/lib/public#DistributionsInference.to_unconstrained) maps a constrained starting point onto the scale the optimiser actually searches, [`minimise`](/lib/public#DistributionsInference.minimise) runs it, and [`objective_to_distribution`](/lib/public#DistributionsInference.objective_to_distribution) maps the minimiser back onto the distribution — the same round trip `optimise_distribution` composes above, from the same starting point.
-
-```julia
-f = logdensity_to_objective(prob)
-z0 = DistributionsInference.to_unconstrained(prob, [1.5])
-objective_to_distribution(
-    prob, DistributionsInference.minimise(
-        f, z0, LBFGS()
-    )
-).shape
-```
-
-```ansi
-2.271264385144874
+true
 ```
 
 That is the maximum-a-posteriori point, because `logdensity` always adds an estimated row's own prior. Maximum likelihood needs a prior flat enough to leave the likelihood alone.
@@ -254,8 +293,14 @@ function DistributionsInference.reconstruct(d::ToyDelayML, x::AbstractVector)
     return ToyDelayML(x[1], oftype(x[1], d.scale))
 end
 
-ml_delay = ToyDelayML(2.0, 1.0)
-optimise_distribution(ml_delay, data, LBFGS()).shape
+ml_prob = distribution_to_logdensity(
+    ToyDelayML(2.0, 1.0), data; unconstrained = true
+)
+ml_result = Optim.optimize(
+    z -> -LogDensityProblems.logdensity(ml_prob, z),
+    DistributionsInference.to_unconstrained(ml_prob), LBFGS()
+)
+objective_to_distribution(ml_prob, Optim.minimizer(ml_result)).shape
 ```
 
 ```ansi

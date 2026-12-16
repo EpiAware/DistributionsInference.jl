@@ -1,6 +1,6 @@
 # Sampling with Wren
 
-The log-density is PPL-neutral, so `Wren` is a layer on top of it. Loading `Wren` activates [`distribution_to_wren`](/lib/public#DistributionsInference.distribution_to_wren), which wraps the same problem as a `WrenCore.Model` whose stochastic block `θ` draws from a named product prior over the estimated rows, reconstructs the distribution, and adds [`extra_logprior`](/lib/public#DistributionsInference.extra_logprior) plus the data likelihood.
+The log-density is PPL-neutral, so `Wren` is a layer on top of it. Loading `Wren` activates [`distribution_to_wren`](/lib/public#DistributionsInference.distribution_to_wren) (alias [`dist_to_wren`](/lib/public#DistributionsInference.dist_to_wren)), which wraps the same problem as a `WrenCore.Model` whose stochastic block `θ` draws from a named product prior over the estimated rows, reconstructs the distribution, and adds [`extra_logprior`](/lib/public#DistributionsInference.extra_logprior) plus the data likelihood.
 
 This tutorial fits the delay distribution from [Fitting a custom distribution](/tutorials/custom-distribution#custom-distribution) with NUTS, reads the chain back with the same readback verbs, and swaps in a custom likelihood.
 
@@ -50,11 +50,14 @@ data = [1.5, 2.0, 3.2, 1.8, 2.6]
 
 ## The model and NUTS sampler
 
-Calling `distribution_to_wren(delay, data)` returns the `WrenCore.Model`, and passing an iteration count runs `Wren.nuts` directly. Because NUTS differentiates through `reconstruct`, `WrenToyDelay` keeps its estimated field generically typed (`T <: Real`) and `ForwardDiff` is loaded for the default `AutoForwardDiff()` backend.
+`distribution_to_wren(delay, data)` returns the `WrenCore.Model` and nothing else: sampling is `Wren`'s own call. `Wren.nuts(rng, model, niters, nchains; adtype, progress)` runs the sampler. Because NUTS differentiates through `reconstruct`, `WrenToyDelay` keeps its estimated field generically typed (`T <: Real`). `Wren.nuts` defaults to a reverse-mode Enzyme backend, so this passes `AutoForwardDiff()` explicitly, with `ForwardDiff` loaded.
 
 ```julia
-model = distribution_to_wren(delay, data)
-chain = distribution_to_wren(delay, data, 500; rng = Random.Xoshiro(1))
+model = dist_to_wren(delay, data)
+chain = Wren.nuts(
+    Random.Xoshiro(1), model, 500, 1;
+    adtype = Wren.AutoForwardDiff(), progress = false
+)
 ```
 
 ```ansi
@@ -75,7 +78,7 @@ chain = distribution_to_wren(delay, data, 500; rng = Random.Xoshiro(1))
 [90m╰──────────────────────────────────────────────────────────────────────────────╯[39m
 ```
 
-`chain` is `Wren.nuts`'s native `FlexiChain{VarName}`, preserving HMC diagnostics and log-density components in `FlexiChains.extras(chain)`.
+`chain` is `Wren.nuts`'s native `VNChain`, preserving HMC diagnostics and log-density components in `FlexiChains.extras(chain)`.
 
 ```julia
 FlexiChains.extras(chain)
@@ -97,7 +100,7 @@ FlexiChains.extras(chain)
 
 ## Reading the chain back
 
-[`inference_to_distribution`](/lib/public#DistributionsInference.inference_to_distribution), [`inference_to_distributions`](/lib/public#DistributionsInference.inference_to_distributions), and [`inference_to_parameters`](/lib/public#DistributionsInference.inference_to_parameters) accept the returned `Wren` chain directly by mapping `θ`'s named fields back onto `delay`'s dotted names.
+[`inference_to_distribution`](/lib/public#DistributionsInference.inference_to_distribution) and [`inference_to_parameters`](/lib/public#DistributionsInference.inference_to_parameters) accept the returned `Wren` chain directly by mapping `θ`'s named fields back onto `delay`'s dotted names.
 
 ```julia
 inference_to_distribution(delay, chain, mean).shape
@@ -107,10 +110,10 @@ inference_to_distribution(delay, chain, mean).shape
 2.30237360100608
 ```
 
-Keeping every draw gives a posterior-predictive summary.
+Keeping every draw with `each = true` gives a posterior-predictive summary.
 
 ```julia
-fits = inference_to_distributions(delay, chain)
+fits = inference_to_distribution(delay, chain; each = true)
 quantile([mean(Weibull(d.shape, d.scale)) for d in fits], [0.025, 0.5, 0.975])
 ```
 
@@ -128,9 +131,10 @@ quantile([mean(Weibull(d.shape, d.scale)) for d in fits], [0.025, 0.5, 0.975])
 ```julia
 weighted_loglik(obj, records) = sum(w * logpdf(obj, y) for (y, w) in records)
 counts = [(1.5, 12.0), (2.0, 30.0), (3.2, 8.0), (1.8, 21.0), (2.6, 15.0)]
-weighted_chain = distribution_to_wren(
-    delay, counts, 500;
-    rng = Random.Xoshiro(1), loglik = weighted_loglik
+weighted_model = distribution_to_wren(delay, counts; loglik = weighted_loglik)
+weighted_chain = Wren.nuts(
+    Random.Xoshiro(1), weighted_model, 500, 1;
+    adtype = Wren.AutoForwardDiff(), progress = false
 )
 inference_to_distribution(delay, weighted_chain, mean).shape
 ```

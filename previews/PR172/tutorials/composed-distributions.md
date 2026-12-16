@@ -2,7 +2,7 @@
 
 A tree built with [ComposedDistributions](https://composeddistributions.epiaware.org/dev/) is fittable as it stands. Loading both packages activates an extension that maps the tree's own `composed_to_table` onto this package's row schema, so every verb from [Fitting a custom distribution](/tutorials/custom-distribution#custom-distribution) works on the tree.
 
-This tutorial fits a two-event pathway through both routes, then fits a partially pooled tree.
+This tutorial fits a two-event pathway with `Wren`, then fits a partially pooled tree.
 
 ```julia
 using DistributionsInference, Distributions, Random
@@ -64,23 +64,22 @@ tree_data[1]
 (onset_admit = 2.417469545474557, admit_death = 4.405247894848771)
 ```
 
-From here the calls are the ones the hand-written distribution used, pointed at `tree`. [`distribution_to_advancedmh`](/lib/public#DistributionsInference.distribution_to_advancedmh) samples on the unconstrained scale, so a tree's own dotted row names come back on the chain with no manual construction and no hand-written support guard.
+From here the calls are the ones the hand-written distribution used, pointed at `tree`. [`distribution_to_wren`](/lib/public#DistributionsInference.distribution_to_wren) builds the model over a tree, one stochastic parameter block across every estimated row, and `Wren.nuts` samples it. A tree's own dotted row names come back on the chain with no manual construction.
 
 ```julia
-using AdvancedMH, Bijectors
-using LinearAlgebra: I
+using Wren, ForwardDiff
 
-dim = DistributionsInference.flat_dimension(tree)
-sampler = RWMH(MvNormal(zeros(dim), 0.05^2 * I))
-
-Random.seed!(1)
-chain = distribution_to_advancedmh(tree, tree_data, sampler, 2000; burnin = 1000)
+tree_model = dist_to_wren(tree, tree_data)
+chain = Wren.nuts(
+    Random.Xoshiro(1), tree_model, 300, 1;
+    adtype = Wren.AutoForwardDiff(), progress = false
+)
 fitted = inference_to_distribution(tree, chain, mean)
 ```
 
 ```ansi
 Parallel (2 branches)
-├─ onset_admit: Gamma(2.126007203289852, 1.0)
+├─ onset_admit: Gamma(2.134465032463369, 1.0)
 └─ admit_death: LogNormal(0.5, 0.4)
 
 ```
@@ -89,25 +88,6 @@ The fit comes back as a tree, so its nodes are reachable by name.
 
 ```julia
 event(fitted, :onset_admit)
-```
-
-```ansi
-Gamma distribution
-Parameters:
-  α = 2.126007203289852
-  θ = 1.0
-```
-
-[`distribution_to_wren`](/lib/public#DistributionsInference.distribution_to_wren) samples the same model over a tree, one stochastic parameter block across every estimated row.
-
-```julia
-using Wren, ForwardDiff
-
-wren_chain = distribution_to_wren(
-    tree, tree_data, 300;
-    rng = Random.Xoshiro(1)
-)
-event(inference_to_distribution(tree, wren_chain, mean), :onset_admit)
 ```
 
 ```ansi
@@ -151,9 +131,9 @@ A location-scale population is reparameterised non-centred, so what is estimated
 
 ```julia
 pooled_data = [rand(rng, pooled) for _ in 1:200]
-pooled_chain = distribution_to_wren(
-    pooled, pooled_data, 300;
-    rng = Random.Xoshiro(1),
+pooled_chain = Wren.nuts(
+    Random.Xoshiro(1), distribution_to_wren(pooled, pooled_data), 300, 1;
+    adtype = Wren.AutoForwardDiff(), progress = false,
     init = Wren.FromUnconstrainedInterval(-0.1, 0.1),
     initial_stepsize = 0.01
 )
@@ -216,19 +196,28 @@ end
 ArgumentError: distribution_to_wren does not support estimated parameter(s) [Symbol("north.alpha"), Symbol("south.alpha")] with no fixed `~` prior (scored instead through `extra_logprior`, an object-dependent prior term whose sampling path does not exist here). Sample with `distribution_to_logdensity(obj, data)` + LogDensityProblemsAD instead.
 ```
 
-The log-density route has no such gap. A centred row's `extra_logprior` term has no per-row prior of its own, so [`distribution_to_advancedmh`](/lib/public#DistributionsInference.distribution_to_advancedmh) cannot build its unconstrained transform from it either — the same limitation `distribution_to_turing` has, for the same reason. [`distribution_to_logdensity`](/lib/public#DistributionsInference.distribution_to_logdensity) plus a gradient-free sampler driven by hand, on the _constrained_ scale directly, has no such gap; the trade is the hand-written `-Inf` guard a random-walk proposal needs there, since nothing stops it stepping `shape` negative.
+The log-density route has no such gap, and a sampler driven by hand reads it on the _constrained_ scale directly. The trade is the hand-written `-Inf` guard a random-walk proposal needs there, since nothing stops it stepping `alpha` negative. (`unconstrained = true` would need a per-row prior to build its transform, which a centred row's `extra_logprior` term does not have.)
 
 ```julia
 centred_prob = distribution_to_logdensity(centred, centred_data)
-centred_model = AdvancedMH.DensityModel() do x
-    any(<=(0), x) ? -Inf : DistributionsInference.logdensity(centred_prob, x)
+
+function constrained_walk(rng, prob, x, niters; stepsize = 0.05)
+    lp = DistributionsInference.logdensity(prob, x)
+    draws = Vector{Vector{Float64}}(undef, niters)
+    for i in 1:niters
+        proposal = x .+ stepsize .* randn(rng, length(x))
+        lp_new = any(<=(0), proposal) ? -Inf :
+            DistributionsInference.logdensity(prob, proposal)
+        if log(rand(rng)) < lp_new - lp
+            x, lp = proposal, lp_new
+        end
+        draws[i] = copy(x)
+    end
+    return draws
 end
-centred_sampler = RWMH(MvNormal(zeros(2), 0.05^2 * I))
-centred_transitions = sample(
-    Xoshiro(1), centred_model, centred_sampler, 2000;
-    param_names = ["north.alpha", "south.alpha"], progress = false
-)
-centred_draws = [t.params for t in centred_transitions][1001:end]
+
+centred_start = Float64[row.value for row in DistributionsInference.estimated_rows(centred)]
+centred_draws = constrained_walk(Xoshiro(1), centred_prob, centred_start, 2000)[1001:end]
 centred_chain = DistributionsInference.draws_to_chain(centred, centred_draws)
 event(inference_to_distribution(centred, centred_chain, mean), :north)
 ```
@@ -236,7 +225,7 @@ event(inference_to_distribution(centred, centred_chain, mean), :north)
 ```ansi
 Gamma distribution
 Parameters:
-  α = 1.907757181953803
+  α = 1.9077346638388928
   θ = 1.0
 ```
 

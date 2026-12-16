@@ -1,6 +1,6 @@
 # Sampling with Turing
 
-The log-density is PPL-neutral, so `DynamicPPL` is a layer on top of it. Loading `DynamicPPL` activates [`distribution_to_turing`](/lib/public#DistributionsInference.distribution_to_turing), which wraps the same problem as a `DynamicPPL` model: each estimated row becomes a named site drawn from its own prior, and the data likelihood is added from the distribution rebuilt at the draw.
+The log-density is PPL-neutral, so `DynamicPPL` is a layer on top of it. Loading `DynamicPPL` activates [`distribution_to_turing`](/lib/public#DistributionsInference.distribution_to_turing) (alias [`dist_to_turing`](/lib/public#DistributionsInference.dist_to_turing)), which wraps the same problem as a `DynamicPPL` model: each estimated row becomes a named site drawn from its own prior, and the data likelihood is added from the distribution rebuilt at the draw.
 
 This tutorial builds the `DynamicPPL` model for the delay distribution from [Fitting a custom distribution](/tutorials/custom-distribution#custom-distribution), inspects its sites and conditioned log-joint density, and reads a `VarName`-keyed `FlexiChain` back with the same readback verbs.
 
@@ -74,18 +74,20 @@ DynamicPPL.logjoint(conditioned, VarInfo(conditioned))
 -6.016323025496437
 ```
 
-When `Turing` is installed alongside `FlexiChains` (`0.4`–`0.6`), `model` samples directly via `Turing.NUTS()`:
+The model is all `distribution_to_turing` builds. With `Turing` installed, sample it with `Turing`'s own `sample`:
 
 ```julia
 using Turing
-chain = distribution_to_turing(delay, data, NUTS(), 500; progress = false)
+using FlexiChains: FlexiChain
+chain = sample(dist_to_turing(delay, data), NUTS(), 500;
+    chain_type = FlexiChain{VarName}, progress = false)
 ```
 
-In environments using `FlexiChains >= 0.7`, use [Sampling with Wren](/tutorials/wren#wren-sampling) for live NUTS sampling.
+For live NUTS sampling in this environment, use [Sampling with Wren](/tutorials/wren#wren-sampling).
 
 ## Reading a VarName chain back
 
-The sites are keyed by the same dotted names the protocol declared, under the model's prefix, so [`inference_to_distribution`](/lib/public#DistributionsInference.inference_to_distribution) and [`inference_to_distributions`](/lib/public#DistributionsInference.inference_to_distributions) read a `VarName`-keyed chain exactly as they read a hand-rolled chain.
+The sites are keyed by the same dotted names the protocol declared, under the model's prefix, so [`inference_to_distribution`](/lib/public#DistributionsInference.inference_to_distribution) reads a `VarName`-keyed chain exactly as it reads a hand-rolled chain.
 
 ```julia
 draws = rand(Random.Xoshiro(1), LogNormal(log(2.0), 0.2), 200)
@@ -103,10 +105,10 @@ inference_to_distribution(delay, chain, mean).shape
 2.037883607219157
 ```
 
-Keeping every draw gives a posterior-predictive summary.
+Keeping every draw with `each = true` gives a posterior-predictive summary.
 
 ```julia
-fits = inference_to_distributions(delay, chain)
+fits = inference_to_distribution(delay, chain; each = true)
 quantile([mean(Weibull(d.shape, d.scale)) for d in fits], [0.025, 0.5, 0.975])
 ```
 

@@ -55,26 +55,32 @@ function markdown_table(df)
     return MarkdownOutput(String(take!(io)))
 end
 
-backend_entries = ADFixtures.backends()
-scenario_list = ADFixtures.scenarios()
-
-# The registry's optional bookkeeping accessors (see the ADRegistry
-# contract): a missing accessor means no broken or skipped scenarios.
-function _optional(name, default)
-    return isdefined(ADFixtures, name) ? getfield(ADFixtures, name)() : default
-end
-global_broken = Set(String.(_optional(:broken_scenario_names, String[])))
-backend_broken = _optional(
-    :backend_broken_scenarios, Dict{String, Set{String}}()
+# The strict backends only: the "(runtime activity)" entries exist for one
+# scenario that this page does not time.
+backend_entries = filter(
+    e -> !occursin("runtime activity", e.name), ADFixtures.backends()
 )
-backend_skip = _optional(
-    :backend_skip_scenarios, Dict{String, Set{String}}()
+# A representative subset, one scenario per codec family. Preparing every
+# backend's rule for the whole gradient suite takes longer than the docs
+# build allows, and the suite itself is what the per-backend CI covers.
+benchmark_scenarios = [
+    "engine logdensity (Gamma shape and scale estimated)",
+    "built-in rows engine logdensity (Weibull)",
+    "unconstrained wrapper logdensity (Gamma shape and scale)",
+    "engine logdensity (ComposedDistributions tree)",
+    "censored leaf engine logdensity (interval-censored Gamma)",
+    "modified leaf engine logdensity (affine Gamma)",
+    "convolved engine logdensity (Normal + Normal)",
+    "engine logdensity (NegBin in mean and dispersion)",
+]
+scenario_list = filter(
+    s -> s.name in benchmark_scenarios, ADFixtures.scenarios()
 );
 ```
 
 ## Benchmark
 
-`DifferentiationInterfaceTest.benchmark_differentiation` measures every (backend, scenario) pair the registry supports. Where the package's benchmark suite already measures those pairs, this page renders that run's published results. Otherwise it measures them itself while the docs build runs. Combinations declared broken or skipped in the registry are excluded from their backend's rows. They show up as reduced scenario coverage in the `Scenarios` column below, rather than as timings of gradients that are wrong or crash. The figures are the prepared per-call cost. Each is the fastest of the recorded samples, whether this build measured it or read it from the benchmark run. DifferentiationInterface prepares each backend once, recording a tape for ReverseDiff and compiling a rule for Enzyme and Mooncake. We time the reused operator, so that one-off preparation is excluded. This matches repeated use such as an MCMC run, where preparation is amortised over many gradient calls. Each backend's time and allocations are then divided by the baseline backend's value on the same scenario. The baseline (ForwardDiff wherever the registry has it) sits at 1.0 by construction. Values below 1.0 are faster (or lighter), and values above 1.0 are slower (or heavier). Timings use short per-measurement budgets so the page stays cheap to build. Treat small differences as indicative rather than exact.
+`DifferentiationInterfaceTest.benchmark_differentiation` measures every (backend, scenario) pair the registry supports. Where the package's benchmark suite already measures those pairs, this page renders that run's published results. Otherwise it measures them itself while the docs build runs. The page times a representative subset of the scenarios, one per codec family, so that the docs build stays short. The full gradient suite runs per backend in `test/ad`. Combinations declared broken or skipped in the registry are excluded from their backend's rows. They show up as reduced scenario coverage in the `Scenarios` column below, rather than as timings of gradients that are wrong or crash. The figures are the prepared per-call cost. Each is the fastest of the recorded samples, whether this build measured it or read it from the benchmark run. DifferentiationInterface prepares each backend once, recording a tape for ReverseDiff and compiling a rule for Enzyme and Mooncake. We time the reused operator, so that one-off preparation is excluded. This matches repeated use such as an MCMC run, where preparation is amortised over many gradient calls. Each backend's time and allocations are then divided by the baseline backend's value on the same scenario. The baseline (ForwardDiff wherever the registry has it) sits at 1.0 by construction. Values below 1.0 are faster (or lighter), and values above 1.0 are slower (or heavier). Timings use short per-measurement budgets so the page stays cheap to build. Treat small differences as indicative rather than exact.
 Show benchmark code
 
 ```julia
@@ -97,10 +103,9 @@ end
 # Measure every (backend, scenario) pair here, one backend at a time.
 function measure_backends()
     parts = map(backend_entries) do entry
-        excluded = union(
-            global_broken,
-            get(backend_broken, entry.name, Set{String}()),
-            get(backend_skip, entry.name, Set{String}())
+        # What the registry declares broken or skipped on this backend.
+        excluded = EpiAwarePackageTools.ad_excluded_scenarios(
+            ADFixtures, entry.name
         )
         scens = filter(s -> !(s.name in excluded), scenario_list)
         part = DataFrame(
@@ -212,23 +217,26 @@ no_data_text = "No measurements are available for this build.";
 
 ```
 Test Summary:               | Total   Time
-Testing benchmarks          |     0  26.3s
-  ADTypes.AutoForwardDiff() |     0  26.3s
+Testing benchmarks          |     0  22.8s
+  ADTypes.AutoForwardDiff() |     0  22.8s
 Test Summary:               | Total   Time
-Testing benchmarks          |     0  20.0s
-  ADTypes.AutoReverseDiff() |     0  20.0s
-Test Summary:                                                                                     | Total     Time
-Testing benchmarks                                                                                |     0  1m04.4s
-  ADTypes.AutoEnzyme(mode=EnzymeCore.ForwardMode{false, EnzymeCore.FFIABI, false, true, false}()) |     0  1m04.4s
-Test Summary:                                                                                            | Total   Time
-Testing benchmarks                                                                                       |     0  44.2s
-  ADTypes.AutoEnzyme(mode=EnzymeCore.ReverseMode{false, true, false, EnzymeCore.FFIABI, false, false}()) |     0  44.2s
+Testing benchmarks          |     0  18.0s
+  ADTypes.AutoReverseDiff() |     0  18.0s
+Test Summary:                           | Total   Time
+Testing benchmarks                      |     0  12.7s
+  ADTypes.AutoReverseDiff(compile=true) |     0  12.7s
+Test Summary:                                                                                      | Total     Time
+Testing benchmarks                                                                                 |     0  2m03.7s
+  ADTypes.AutoEnzyme(mode=EnzymeCore.ForwardMode{false, EnzymeCore.FFIABI, false, false, false}()) |     0  2m03.7s
+Test Summary:                                                                                             | Total   Time
+Testing benchmarks                                                                                        |     0  49.8s
+  ADTypes.AutoEnzyme(mode=EnzymeCore.ReverseMode{false, false, false, EnzymeCore.FFIABI, false, false}()) |     0  49.8s
 Test Summary:            | Total  Time
-Testing benchmarks       |     0  2.5s
-  ADTypes.AutoMooncake() |     0  2.5s
+Testing benchmarks       |     0  2.9s
+  ADTypes.AutoMooncake() |     0  2.9s
 Test Summary:                   | Total  Time
-Testing benchmarks              |     0  2.7s
-  ADTypes.AutoMooncakeForward() |     0  2.7s
+Testing benchmarks              |     0  3.2s
+  ADTypes.AutoMooncakeForward() |     0  3.2s
 
 ```
 
@@ -245,12 +253,13 @@ have_data ? markdown_table(summarise(rel, n_total)) :
     MarkdownOutput(no_data_text)
 ```
 
-| Backend            | Relative time | Relative allocations | Scenarios |
-|:------------------ | -------------:| --------------------:| ---------:|
-| ForwardDiff        |           1.0 |                  1.0 |     11/11 |
-| Enzyme forward     |          2.01 |                  1.9 |     11/11 |
-| Enzyme reverse     |          3.66 |                 2.41 |     11/11 |
-| ReverseDiff (tape) |         18.96 |                31.05 |     11/11 |
+| Backend                | Relative time | Relative allocations | Scenarios |
+|:---------------------- | -------------:| --------------------:| ---------:|
+| ForwardDiff            |           1.0 |                  1.0 |       8/8 |
+| Enzyme forward         |          1.11 |                 1.41 |       8/8 |
+| Enzyme reverse         |          1.61 |                 1.55 |       8/8 |
+| ReverseDiff (tape)     |         23.71 |                81.03 |       8/8 |
+| ReverseDiff (compiled) |         23.75 |                81.03 |       8/8 |
 
 ### Spread across scenarios
 
@@ -355,7 +364,7 @@ The numbers above are this package's scenarios, but the shape of them is general
 
 ForwardDiff is the simplest fast default below that and needs no configuration. Above it, switch to a reverse-mode backend through the sampler's `adtype`. For example, use `sample(model, NUTS(; adtype = AutoMooncake()), 1000)`. The surest choice is to benchmark the backends on your own model.
 
-Where the registry enables Enzyme, the standard configuration defers per-value activity decisions to runtime. It is set as follows.
+Where the registry enables Enzyme, the standard rows use plain `Enzyme.Forward` and `Enzyme.Reverse`, with no runtime activity. Runtime activity defers per-value activity decisions to runtime, which hides activity bugs that users on plain `AutoEnzyme` then hit. A package that needs it lists the `*_runtime` backend beside the strict one, with the reason in its broken or skip entry.
 
 ```julia
 using ADTypes, Enzyme

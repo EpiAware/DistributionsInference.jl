@@ -11,36 +11,36 @@ Repository: https://github.com/EpiAware/DistributionsInference.jl. Load only the
 Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc DistributionsInference.<symbol>`.
 
 - `FitLogDensity`: A PPL-neutral log-density over a fit-protocol object's estimated parameters.
+- `NegBin`: A negative binomial with mean `R` and dispersion `k`.
+- `UnconstrainedLogDensity`: A `FitLogDensity` on the unconstrained scale.
+- `WithPriors`: The fittable object `with_priors``(obj; priors)` returns.
 - `default_prior`: Pick a default prior for one `parameter_rows` row, brms-style.
-- `distribution_to_advancedmh`: Sample a fittable object's posterior with `AdvancedMH`'s random-walk Metropolis, and return a `FlexiChain`.
+- `dist_to_logdensity`: Alias for `distribution_to_logdensity`.
+- `dist_to_turing`: Alias for `distribution_to_turing`.
+- `dist_to_wren`: Alias for `distribution_to_wren`.
 - `distribution_to_logdensity`: Assemble a `FitLogDensity` from a fittable object and data.
-- `distribution_to_objective`: Build an optimiser objective straight from a distribution and data.
 - `distribution_to_turing`: A DynamicPPL model over a fittable object's estimated parameters.
-- `distribution_to_wren`: A `Wren` model, or posterior chain sampled with `Wren.nuts`, over a fittable object's estimated parameters.
+- `distribution_to_wren`: A `Wren` model over a fittable object's estimated parameters.
 - `draws_to_chain`: Build a dotted-name `FlexiChain` from raw sampler draws.
 - `estimated_rows`: The estimated rows of a fittable object: those with a non-`nothing` `prior`.
 - `extra_logprior`: Additional log-prior mass that depends on the reconstructed object.
 - `extra_prior_state`: Structure-dependent state `extra_logprior` needs, computed once.
 - `flat_dimension`: The estimated parameter dimension of a fittable object.
 - `flat_priors`: The estimated rows' priors a `FitLogDensity` was assembled with.
-- `inference_to_dist`: Short alias for `inference_to_distribution`.
-- `inference_to_distribution`: The equal-weight `MixtureModel` over selected draws: the Monte Carlo posterior predictive.
-- `inference_to_distributions`: Every selected draw, reconstructed: the vectorised posterior readback.
-- `inference_to_dists`: Short alias for `inference_to_distributions`.
+- `inference_to_dist`: Alias for `inference_to_distribution`.
+- `inference_to_distribution`: Read a fitted chain back onto the template object.
 - `inference_to_parameter_distribution`: The joint posterior approximated as a `MvNormal`, on the unconstrained scale.
 - `inference_to_parameters`: Exact posterior draws, keyed by an object's dotted parameter names.
 - `logdensity`: Evaluate a `FitLogDensity` on its estimated flat parameter vector.
 - `logdensity_to_objective`: The negative unconstrained log-posterior, as a plain callable for an external optimiser.
-- `minimise`: Minimise a plain callable from a starting point, with a given optimiser.
 - `objective_to_distribution`: Rebuild a fitted distribution from an optimiser's minimiser.
 - `observations`: The observed data a `FitLogDensity` scores against.
-- `optimise_distribution`: Fit a distribution to data with an optimiser, in one call.
 - `parameter_rows`: The scalar parameter rows of a fittable object.
 - `reconstruct`: Reconstruct a concrete fittable object from an estimated flat parameter vector.
 - `template`: The template fittable object a `FitLogDensity` was assembled from.
 - `to_constrained`: Map an unconstrained vector to the constrained scale and its log-Jacobian.
 - `to_unconstrained`: Map constrained estimated parameters to the unconstrained scale.
-- `with_priors`: Assemble a fully-specified row set from a fittable object, brms-style.
+- `with_priors`: A fittable wrapper that overrides some priors of an object.
 
 ## Overview
 
