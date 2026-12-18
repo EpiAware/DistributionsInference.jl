@@ -5,9 +5,9 @@
 |:-----------------:|:----------------:|:----------------:|:-----------------:|:-------------:|
 | [![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://distributionsinference.epiaware.org/stable/) [![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://distributionsinference.epiaware.org/dev/) | [![Test](https://github.com/EpiAware/DistributionsInference.jl/actions/workflows/test.yaml/badge.svg?branch=main)](https://github.com/EpiAware/DistributionsInference.jl/actions/workflows/test.yaml) [![codecov](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg)](https://codecov.io/gh/EpiAware/DistributionsInference.jl) [![AD](https://github.com/EpiAware/DistributionsInference.jl/actions/workflows/ad.yaml/badge.svg?branch=main)](https://github.com/EpiAware/DistributionsInference.jl/actions/workflows/ad.yaml) | [![code style: runic](https://img.shields.io/badge/code_style-%E1%9A%B1%E1%9A%A2%E1%9A%BE%E1%9B%81%E1%9A%B2-black)](https://github.com/fredrikekre/Runic.jl) [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl) [![JET](https://img.shields.io/badge/%E2%9C%88%EF%B8%8F%20tested%20with%20-%20JET.jl%20-%20red)](https://github.com/aviatesk/JET.jl) | [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) | [![Downloads](https://img.shields.io/badge/dynamic/json?url=http%3A%2F%2Fjuliapkgstats.com%2Fapi%2Fv1%2Ftotal_downloads%2FDistributionsInference&query=total_requests&label=Downloads)](https://juliapkgstats.com/pkg/DistributionsInference) [![Downloads](https://img.shields.io/badge/dynamic/json?url=http%3A%2F%2Fjuliapkgstats.com%2Fapi%2Fv1%2Fmonthly_downloads%2FDistributionsInference&query=total_requests&suffix=%2Fmonth&label=Downloads)](https://juliapkgstats.com/pkg/DistributionsInference) |
 
-| ForwardDiff | ReverseDiff (tape) | Enzyme forward | Enzyme reverse | Mooncake reverse | Mooncake forward |
-|:---:|:---:|:---:|:---:|:---:|:---:|
-| [![cov ForwardDiff](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-forwarddiff)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-forwarddiff) | [![cov ReverseDiff](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-reversediff)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-reversediff) | [![cov Enzyme forward](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-enzyme-forward)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-enzyme-forward) | [![cov Enzyme reverse](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-enzyme-reverse)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-enzyme-reverse) | [![cov Mooncake reverse](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-mooncake-reverse)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-mooncake-reverse) | [![cov Mooncake forward](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-mooncake-forward)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-mooncake-forward) |
+| ForwardDiff | ReverseDiff (tape) | ReverseDiff (compiled) | Enzyme forward | Enzyme reverse | Mooncake reverse | Mooncake forward |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| [![cov ForwardDiff](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-forwarddiff)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-forwarddiff) | [![cov ReverseDiff](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-reversediff)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-reversediff) | [![cov ReverseDiff compiled](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-reversediff-compiled)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-reversediff-compiled) | [![cov Enzyme forward](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-enzyme-forward)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-enzyme-forward) | [![cov Enzyme reverse](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-enzyme-reverse)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-enzyme-reverse) | [![cov Mooncake reverse](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-mooncake-reverse)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-mooncake-reverse) | [![cov Mooncake forward](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-mooncake-forward)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-mooncake-forward) |
 <!-- badges:end -->
 
 The inference layer for the EpiAware composable-modelling stack.
@@ -15,38 +15,32 @@ A distribution names its own parameters and becomes fittable through a plain log
 
 ## Why DistributionsInference?
 
-- A distribution declares its own scalar parameters once instead of being rewritten inside a single probabilistic programming language's macros.
-- `distribution_to_logdensity` turns a distribution and its data into a `LogDensityProblems` problem that any sampler consuming that interface can drive.
-- `parameter_rows` exposes each scalar parameter as a plain `NamedTuple` row of name, value, prior and support, forming a Tables.jl-compatible row table without a Tables.jl dependency.
-- `optimise_distribution` fits a distribution to data with an optimiser of your choosing in one call, while keeping its building blocks available for custom fits.
-- `inference_to_distribution` reads sampler output back onto a fitted distribution as a posterior predictive mixture or plug-in point estimate, and supporting a new chain type takes one method.
-- The distribution that comes back is the same kind of object that went in, so a fitted `Gamma` is a `Gamma`.
+- Fitting a distribution to data usually means rewriting it inside one probabilistic programming language's macros, so the same model has to be written again for each sampler.
+- Optimisers, random-walk samplers and Hamiltonian samplers all consume a plain log-density, so one description of a distribution's parameters should serve every one of them.
+- A fit needs the parameters, their priors and their bounds in one place, so that a prior is a property of the parameter and not of the sampler.
+- A fitted distribution should be the same kind of object as the one that went in, so a fitted `Gamma` is a `Gamma` and the next model can use it directly.
+- Models built from composed or modified distributions should be fittable as they stand, without reimplementing their parameters for inference.
 
 ## Getting started
 
 See [documentation](https://distributionsinference.epiaware.org/dev/) for a full walkthrough.
 
 Start with a plain `Distributions.jl` `Gamma`.
-The package ships no `parameter_rows`/`reconstruct` methods for `Distributions.jl` types, so write those two once per family.
-Nothing else about the distribution changes.
+The standard families (`Normal`, `LogNormal`, `Gamma`, `Weibull`, `Exponential`, `Beta`, `NegativeBinomial`, `Poisson` and `Uniform`) are fittable as they stand.
+Each parameter is named after the family's own field, so a `Gamma` has `:alpha` and `:theta`.
 
 ```julia
 using DistributionsInference, Distributions, Random
 
-function DistributionsInference.parameter_rows(d::Gamma)
-    return [(name = :shape, value = shape(d),
-            prior = LogNormal(log(2.0), 0.5), support = (0.0, Inf)),
-        (name = :scale, value = scale(d),
-            prior = LogNormal(0.0, 0.5), support = (0.0, Inf))]
-end
-
-function DistributionsInference.reconstruct(::Gamma, x::AbstractVector)
-    return Gamma(x[1], x[2])
-end
+parameter_rows(Gamma(2.0, 1.0))
 ```
+
+A type outside this list opts in by writing `parameter_rows` and `reconstruct` once; the [custom distribution tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) shows how.
+Nothing else about the distribution changes.
 
 `parameter_rows` sets the estimation boundary.
 A row carrying a prior is estimated; a row with `prior = nothing` stays at its value.
+The built-in rows carry a weakly informative default prior, which `with_priors` overrides per parameter.
 `distribution_to_logdensity` packages a template distribution and the data into a log-density over the estimated rows.
 
 ```julia
@@ -57,27 +51,49 @@ DistributionsInference.flat_dimension(template)
 ```
 
 Because `prob` is a `LogDensityProblems` problem, any sampler that consumes that interface can drive it.
-For random-walk Metropolis, `distribution_to_advancedmh` samples on the unconstrained scale so proposals stay inside the prior support without hand-written guards.
-It hands back a `FlexiChains.FlexiChain` keyed by the names `parameter_rows` declared.
+Each package then samples or optimises with its own tools, and this package supplies the model or the log-density.
+`distribution_to_turing` returns a `DynamicPPL` model, and `Turing`'s own `sample` draws from it.
+
+Sample it with `sample(dist_to_turing(template, data), NUTS(), 1000; chain_type = FlexiChain{VarName})`, using `DynamicPPL`'s `VarName`, which is the chain `Turing` can build.
+`Turing`'s default chain type is not read back.
+The [Turing tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) runs a full fit.
+`Wren.nuts` returns its own `VNChain`, and `inference_to_distribution` reads either.
+
+`distribution_to_wren` returns a `Wren` model for `Wren.nuts`.
+`Wren.nuts` defaults to a reverse-mode Enzyme backend, so pass `adtype` unless that is loaded.
 
 ```julia
-using AdvancedMH, Bijectors
-using LinearAlgebra: I
+using Wren, ForwardDiff
 
-dim = DistributionsInference.flat_dimension(template)
-chain = distribution_to_advancedmh(
-    template, data, RWMH(MvNormal(zeros(dim), 0.05^2 * I)), 4000; burnin = 2000)
+chain = Wren.nuts(
+    Xoshiro(1), dist_to_wren(template, data), 1000, 1;
+    adtype = Wren.AutoForwardDiff(), progress = false)
 ```
 
-`inference_to_distribution` reads the chain back onto the distribution.
-Naming a reduction (here `mean`) returns the plug-in point estimate, a `Gamma`; leaving it off returns the Monte Carlo posterior predictive instead, an equal-weight mixture over every draw.
-The chain readback is a package extension, so add and load `FlexiChains` for this last step.
+For a point estimate, `unconstrained = true` gives the log-density on the unconstrained scale, with the transform's Jacobian included, so an optimiser needs no support guard.
+`to_unconstrained` gives a start point from the template's own values, and `objective_to_distribution` rebuilds the fitted distribution.
 
 ```julia
-using FlexiChains
+using Bijectors, Optim, LogDensityProblems
 
+uprob = distribution_to_logdensity(template, data; unconstrained = true)
+result = Optim.optimize(
+    z -> -LogDensityProblems.logdensity(uprob, z),
+    DistributionsInference.to_unconstrained(uprob), LBFGS())
+objective_to_distribution(uprob, Optim.minimizer(result))
+```
+
+`inference_to_distribution` reads a chain back onto the distribution.
+Naming a reduction (here `mean`) returns the plug-in point estimate, a `Gamma`.
+Leaving it off returns the Monte Carlo posterior predictive, an equal-weight mixture over every draw, and `each = true` returns every reconstructed draw as a vector.
+
+```julia
 inference_to_distribution(template, chain, mean)
 ```
+
+A parameter is fitted only when it carries a prior.
+The thinning probability `p` of a `thin` layer, for example, stays fixed at its value unless you give it one.
+An object that estimates nothing is refused by every verb, with a message naming `parameter_rows`.
 
 The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with a distribution type of your own and sampling through `Wren` or `DynamicPPL`/`Turing`.
 
@@ -90,9 +106,11 @@ The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/
 - [ReparameterisedDistributions.jl](https://reparameteriseddistributions.epiaware.org/dev/) switches a family between parameter conventions, so a distribution can be fitted in the coordinates its priors were elicited in rather than the family's native ones.
 - [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/dev/) applies primary event censoring, interval censoring and right truncation to a delay, and returns a `Distributions.jl` distribution.
 - [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/dev/) builds the distribution of a sum, difference or product of independent delays, again as a `Distributions.jl` distribution.
+- [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) lowers a delay to a phase-type or Markov chain representation.
+  A package extension here makes the rates of an `ErlangChain`, `Coxian`, `CTMC` or `PhaseType` fittable.
 
-ComposedDistributions is the only one of these covered by an extension today.
-For the rest, as for a plain `Distributions.jl` distribution, the two protocol methods are yours to write.
+The standard `Distributions.jl` families are covered by the package itself, and ComposedDistributions and ModifiedDistributions by extensions.
+For the rest, the two protocol methods are yours to write.
 
 ## Where to learn more
 

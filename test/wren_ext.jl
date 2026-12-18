@@ -24,7 +24,9 @@
         two_model,
         Wren.VarNamedTuple(
             Dict(
-                Wren.@vn(θ) => NamedTuple{(Symbol("leaf.shape"), Symbol("leaf.scale"))}((2.1, 1.3))
+                Wren.@vn(θ) => NamedTuple{
+                    (Symbol("leaf.shape"), Symbol("leaf.scale")),
+                }((2.1, 1.3))
             )
         )
     )
@@ -50,7 +52,9 @@ end
         shape::S
         scale::Float64
     end
-    Distributions.logpdf(d::ExtraPriorLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::ExtraPriorLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
     function DistributionsInference.parameter_rows(d::ExtraPriorLeaf)
         return [
             (
@@ -59,7 +63,9 @@ end
             ),
         ]
     end
-    function DistributionsInference.reconstruct(d::ExtraPriorLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::ExtraPriorLeaf, x::AbstractVector
+        )
         return ExtraPriorLeaf(x[1], d.scale)
     end
     function DistributionsInference.extra_logprior(
@@ -77,8 +83,9 @@ end
     ) ≈ DistributionsInference.logdensity(extra_prob, [2.7])
 end
 
-@testitem "distribution_to_wren(obj, data, nsamples): samples and reads back with Extra diagnostics" begin
-    using DistributionsInference, Distributions, Wren, ForwardDiff, Bijectors, Random
+@testitem "distribution_to_wren: a Wren.nuts chain reads back with Extra diagnostics" begin
+    using DistributionsInference, Distributions, Wren, ForwardDiff, Bijectors
+    using Random
     using FlexiChains: FlexiChains, FlexiChain, Extra
 
     struct WrenGammaDist{S <: Real}
@@ -86,7 +93,9 @@ end
         scale::Float64
         shape_prior::Distribution
     end
-    Distributions.logpdf(d::WrenGammaDist, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::WrenGammaDist, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
     function DistributionsInference.parameter_rows(d::WrenGammaDist)
         return [
             (
@@ -99,7 +108,9 @@ end
             ),
         ]
     end
-    function DistributionsInference.reconstruct(d::WrenGammaDist, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::WrenGammaDist, x::AbstractVector
+        )
         return Gamma(x[1], d.scale)
     end
 
@@ -108,7 +119,10 @@ end
     data = [1.5, 2.0, 3.2, 2.8, 1.9]
 
     Random.seed!(1)
-    chain = distribution_to_wren(leaf, data, 150)
+    chain = Wren.nuts(
+        Random.default_rng(), distribution_to_wren(leaf, data), 150, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
 
     @test chain isa FlexiChain{<:Wren.VarName}
     @test FlexiChains.niters(chain) == 150
@@ -121,7 +135,7 @@ end
     @test Distributions.scale(fitted) == scale
     @test fitted.α > 0
 
-    all_fitted = inference_to_distributions(leaf, chain)
+    all_fitted = inference_to_distribution(leaf, chain; each = true)
     @test length(all_fitted) == 150
     @test mean(Distributions.shape, all_fitted) ≈ fitted.α
 
@@ -131,7 +145,7 @@ end
     @test mean(mm) ≈ mean(mean.(all_fitted))
 
     # Aliases resolve through the same Wren VNChain methods.
-    @test length(inference_to_dists(leaf, chain)) == 150
+    @test length(inference_to_dist(leaf, chain; each = true)) == 150
     @test mean(inference_to_dist(leaf, chain)) ≈ mean(mm)
 
     params = inference_to_parameters(leaf, chain)
@@ -158,7 +172,10 @@ end
     leaf = TuringGammaLeaf(2.0, scale, LogNormal(0, 1))
 
     Random.seed!(2)
-    chain = distribution_to_wren(leaf, data, 400; nchains = 2)
+    chain = Wren.nuts(
+        Random.default_rng(), dist_to_wren(leaf, data), 400, 2;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
     fitted = inference_to_distribution(leaf, chain, mean)
 
     @test abs(fitted.shape - true_shape) < 0.5
@@ -182,7 +199,7 @@ end
 
     @test FlexiChains.nchains(chain) == 2
     @test FlexiChains.niters(chain) == 120
-    dists = inference_to_distributions(leaf, chain)
+    dists = inference_to_distribution(leaf, chain; each = true)
     @test length(dists) == 240
     @test inference_to_distribution(leaf, chain, mean) isa TwoParamLeaf
     params = inference_to_parameters(leaf, chain)
@@ -206,7 +223,7 @@ end
         err
     end
     @test err_empty isa ArgumentError
-    @test occursin("distribution_to_logdensity", err_empty.msg)
+    @test occursin("estimates nothing", err_empty.msg)
 
     no_prior_leaf = NoPriorLeaf(2.0, 1.0)
     no_prior_err = try
@@ -223,7 +240,9 @@ end
         scale::Float64
         shape_prior::Distribution
     end
-    Distributions.logpdf(d::WrenConcreteLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::WrenConcreteLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
     function DistributionsInference.parameter_rows(d::WrenConcreteLeaf)
         return [
             (
@@ -244,7 +263,11 @@ end
 
     concrete_leaf = WrenConcreteLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     concrete_err = try
-        distribution_to_wren(concrete_leaf, data, 10)
+        Wren.nuts(
+            Random.default_rng(), distribution_to_wren(concrete_leaf, data),
+            10, 1;
+            adtype = Wren.AutoForwardDiff(), progress = false
+        )
         nothing
     catch err
         err isa CompositeException ? only(err.exceptions).task.exception : err
@@ -256,14 +279,52 @@ end
     foreign = FlexiChains.FlexiChain{Wren.VarName}(
         5, 1,
         Dict{FlexiChains.ParameterOrExtra{<:Wren.VarName}, Matrix}(
-            FlexiChains.Parameter(Wren.@vn(other)) => reshape(collect(1.0:5.0), 5, 1),
+            FlexiChains.Parameter(Wren.@vn(other)) => reshape(
+                collect(1.0:5.0), 5, 1
+            ),
         )
     )
     leaf = TuringGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
-    @test_throws ArgumentError inference_to_distributions(leaf, foreign)
-
-    # Unavailable AD backend throws clear ArgumentError mentioning backend / ForwardDiff.
-    @test_throws ArgumentError distribution_to_wren(
-        leaf, data, 10; adtype = Wren.AutoEnzyme()
+    @test_throws ArgumentError inference_to_distribution(
+        leaf, foreign; each = true
     )
+
+    # Keywords are validated at entry; `Wren.nuts` options belong to
+    # `Wren.nuts`.
+    unknown = try
+        distribution_to_wren(leaf, data; nchains = 2)
+        nothing
+    catch err
+        err
+    end
+    @test unknown isa ArgumentError
+    @test occursin("nchains", unknown.msg)
+    @test occursin("loglik", unknown.msg)
+
+    sampling = try
+        distribution_to_wren(leaf, data, 10)
+        nothing
+    catch err
+        err
+    end
+    @test sampling isa ArgumentError
+    @test occursin("Wren.nuts", sampling.msg)
+end
+
+@testitem "distribution_to_wren: a with_priors wrapper builds a model and reads back a Gamma" begin
+    using DistributionsInference, Distributions, Wren, ForwardDiff, Random
+
+    data = rand(Random.Xoshiro(2), Gamma(2.0, 1.0), 50)
+    template = with_priors(
+        Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(log(2.0), 0.3))
+    )
+    model = DistributionsInference.distribution_to_wren(template, data)
+    chain = Wren.nuts(
+        Random.Xoshiro(1), model, 20, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
+    fitted = DistributionsInference.inference_to_distribution(
+        template, chain, mean
+    )
+    @test fitted isa Gamma
 end

@@ -1,8 +1,8 @@
-# DistributionsInference × DynamicPPL: `distribution_to_turing(obj, data)` builds a
-# DynamicPPL model over a fittable object's estimated parameters, a light
-# wrapper on the `distribution_to_logdensity` codec. The `VarName`-keyed readback lives in
-# a separate extension over both DynamicPPL and FlexiChains, so the last items
-# here cover that boundary.
+# DistributionsInference × DynamicPPL: `distribution_to_turing(obj, data)`
+# builds a DynamicPPL model over a fittable object's estimated parameters, a
+# light wrapper on the `distribution_to_logdensity` codec. The `VarName`-keyed
+# readback lives in a separate extension over both DynamicPPL and FlexiChains,
+# so the last items here cover that boundary.
 
 @testsnippet TuringFixture begin
     using DistributionsInference, Distributions
@@ -16,7 +16,9 @@
         shape_prior::Distribution
     end
 
-    Distributions.logpdf(d::TuringGammaLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::TuringGammaLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::TuringGammaLeaf)
         return [
@@ -31,19 +33,24 @@
         ]
     end
 
-    function DistributionsInference.reconstruct(d::TuringGammaLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::TuringGammaLeaf, x::AbstractVector
+        )
         return TuringGammaLeaf(x[1], d.scale, d.shape_prior)
     end
 
-    # Two estimated parameters under a dotted row name: `distribution_to_turing` must split
-    # it into DynamicPPL's nested `VarName` segments the same way the readback
-    # rebuilds them. Independently typed for the same AD reason as above.
+    # Two estimated parameters under a dotted row name:
+    # `distribution_to_turing` must split it into DynamicPPL's nested `VarName`
+    # segments the same way the readback rebuilds them. Independently typed for
+    # the same AD reason as above.
     struct TwoParamLeaf{S <: Real, C <: Real}
         shape::S
         scale::C
     end
 
-    Distributions.logpdf(d::TwoParamLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::TwoParamLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::TwoParamLeaf)
         return [
@@ -58,7 +65,9 @@
         ]
     end
 
-    function DistributionsInference.reconstruct(d::TwoParamLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::TwoParamLeaf, x::AbstractVector
+        )
         return TwoParamLeaf(x[1], x[2])
     end
 
@@ -69,7 +78,9 @@
         scale::Float64
     end
 
-    Distributions.logpdf(d::NoPriorLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::NoPriorLeaf, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::NoPriorLeaf)
         return [
@@ -87,7 +98,9 @@
         DistributionsInference.parameter_rows(d)[1],
     ]
     DistributionsInference.flat_dimension(::NoPriorLeaf) = 1
-    function DistributionsInference.reconstruct(d::NoPriorLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            d::NoPriorLeaf, x::AbstractVector
+        )
         return NoPriorLeaf(x[1], d.scale)
     end
     function DistributionsInference.extra_logprior(::NoPriorLeaf, r, x, ::Any)
@@ -98,16 +111,18 @@ end
 @testsnippet ExtraLogpriorFixture begin
     using DistributionsInference, Distributions
 
-    # An object-dependent `extra_logprior` term threaded through `distribution_to_turing`:
-    # `mu` is the one estimated row; `a`/`b` are fixed, but their
-    # `extra_logprior` term depends on the RECONSTRUCTED `mu`.
+    # An object-dependent `extra_logprior` term threaded through
+    # `distribution_to_turing`: `mu` is the one estimated row; `a`/`b` are
+    # fixed, but their `extra_logprior` term depends on the RECONSTRUCTED `mu`.
     struct PooledPairLeaf
         a::Float64
         b::Float64
         mu::Float64
     end
 
-    Distributions.logpdf(p::PooledPairLeaf, y::Real) = logpdf(Normal(p.mu, 1.0), y)
+    Distributions.logpdf(p::PooledPairLeaf, y::Real) = logpdf(
+        Normal(p.mu, 1.0), y
+    )
 
     function DistributionsInference.parameter_rows(p::PooledPairLeaf)
         return [
@@ -120,11 +135,15 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(p::PooledPairLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct(
+            p::PooledPairLeaf, x::AbstractVector
+        )
         return PooledPairLeaf(p.a, p.b, x[1])
     end
 
-    function DistributionsInference.extra_logprior(p::PooledPairLeaf, r, x, ::Any)
+    function DistributionsInference.extra_logprior(
+            p::PooledPairLeaf, r, x, ::Any
+        )
         return logpdf(Normal(r.mu, 1.0), r.a) + logpdf(Normal(r.mu, 1.0), r.b)
     end
 end
@@ -169,7 +188,8 @@ end
     # equality guarantee depends on, not just the per-row-prior + likelihood
     # terms the single-site test above covers.
     rebuilt = DistributionsInference.reconstruct(leaf, x)
-    @test DistributionsInference.extra_logprior(leaf, rebuilt, x, nothing) != 0.0
+    @test DistributionsInference.extra_logprior(leaf, rebuilt, x, nothing) !=
+        0.0
 
     cm = DynamicPPL.condition(model, @varname(d.mu) => x[1])
     @test DynamicPPL.logjoint(cm, DynamicPPL.VarInfo(cm)) ≈
@@ -204,8 +224,9 @@ end
     ldf = DynamicPPL.LogDensityFunction(model)
     @test LogDensityProblems.logdensity(ldf, x) ≈
         DistributionsInference.logdensity(prob, x)
-    @test ForwardDiff.gradient(θ -> LogDensityProblems.logdensity(ldf, θ), x) ≈
-        ForwardDiff.gradient(
+    @test ForwardDiff.gradient(
+        θ -> LogDensityProblems.logdensity(ldf, θ), x
+    ) ≈ ForwardDiff.gradient(
         θ -> DistributionsInference.logdensity(prob, θ), x
     )
 end
@@ -235,7 +256,9 @@ end
     @test fitted.scale == scale
     @test fitted.shape ≈ mean(draws)
 
-    all_fitted = DistributionsInference.inference_to_distributions(leaf, chain)
+    all_fitted = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
     @test length(all_fitted) == 200
     @test mean(f -> f.shape, all_fitted) ≈ fitted.shape
 end
@@ -260,8 +283,12 @@ end
     chain = FlexiChain{VarName}(
         50, 1,
         Dict{FlexiChains.ParameterOrExtra{<:VarName}, Matrix}(
-            FlexiChains.Parameter(@varname(d.leaf.shape)) => reshape(s_draws, 50, 1),
-            FlexiChains.Parameter(@varname(d.leaf.scale)) => reshape(k_draws, 50, 1),
+            FlexiChains.Parameter(@varname(d.leaf.shape)) => reshape(
+                s_draws, 50, 1
+            ),
+            FlexiChains.Parameter(@varname(d.leaf.scale)) => reshape(
+                k_draws, 50, 1
+            ),
         )
     )
 
@@ -269,7 +296,9 @@ end
     @test fitted.shape ≈ mean(s_draws)
     @test fitted.scale ≈ mean(k_draws)
 
-    all_fitted = DistributionsInference.inference_to_distributions(leaf, chain)
+    all_fitted = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
     @test length(all_fitted) == 50
 
     # A chain read back at the wrong prefix errors rather than silently
@@ -279,33 +308,36 @@ end
     )
 end
 
-@testitem "distribution_to_turing: a 0-estimated object builds an empty VarInfo and empty VNChain reads back" setup = [ToyFixture] begin
+@testitem "distribution_to_turing: a 0-estimated object is refused, and so is its readback" setup = [ToyFixture] begin
     using DistributionsInference, Distributions, DynamicPPL
     using DynamicPPL: VarName
     using FlexiChains: FlexiChains, FlexiChain
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2]
-    model = DistributionsInference.distribution_to_turing(fixed_leaf, data)
     @test DistributionsInference.flat_dimension(fixed_leaf) == 0
-    @test isempty(keys(DynamicPPL.VarInfo(model)))
+    err = try
+        DistributionsInference.distribution_to_turing(fixed_leaf, data)
+        nothing
+    catch e
+        e
+    end
+    @test err isa ArgumentError
+    @test occursin("estimates nothing", err.msg)
 
     chain = FlexiChain{VarName}(
         50, 1,
         Dict{FlexiChains.ParameterOrExtra{<:VarName}, Matrix}()
     )
-    @test isempty(FlexiChains.parameters(chain))
-
-    fitted = DistributionsInference.inference_to_distribution(
+    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
         fixed_leaf, chain, mean
     )
-    @test fitted == fixed_leaf
-
-    all_fitted = DistributionsInference.inference_to_distributions(
+    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
+        fixed_leaf, chain; each = true
+    )
+    @test_throws ArgumentError DistributionsInference.inference_to_parameters(
         fixed_leaf, chain
     )
-    @test length(all_fitted) == 50
-    @test all(==(fixed_leaf), all_fitted)
 end
 
 @testitem "distribution_to_turing: the concrete-field guard fires at the turing call site too" begin
@@ -380,7 +412,9 @@ end
 
     leaf = NoPriorLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2]
-    @test_throws ArgumentError DistributionsInference.distribution_to_turing(leaf, data)
+    @test_throws ArgumentError DistributionsInference.distribution_to_turing(
+        leaf, data
+    )
 end
 
 @testitem "inference_to_distribution: the VarName empty-chain shortcut guards on the chain, not obj" setup = [
@@ -391,9 +425,8 @@ end
     using FlexiChains: FlexiChains
     using Statistics: mean
 
-    # (a) `obj` estimates nothing but the chain carries a parameter: the
-    # `_to_symbol_chain` shortcut must guard on the chain being empty, not on
-    # `obj`'s estimated rows, or the mismatch is silently swallowed.
+    # (a) `obj` estimates nothing but the chain carries a parameter: refused
+    # rather than silently swallowed.
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
     mismatched_chain = FlexiChains.FlexiChain{VarName}(
         3, 1,
@@ -426,7 +459,7 @@ end
 
     @test Base.get_extension(
         DistributionsInference,
-        :DistributionsInferenceDynamicPPLFlexiChainsExt
+        :DistributionsInferenceDynamicPPLReadbackExt
     ) !== nothing
 end
 
@@ -444,7 +477,7 @@ end
 
     Base.get_extension(
         DistributionsInference,
-        :DistributionsInferenceDynamicPPLFlexiChainsExt) !== nothing ||
+        :DistributionsInferenceDynamicPPLReadbackExt) !== nothing ||
         error("the DynamicPPL x FlexiChains extension did not load")
 
     struct AloneLeaf{S <: Real}
@@ -499,7 +532,9 @@ end
         shape_prior::Distribution
     end
 
-    Distributions.logpdf(d::TuringGammaDist, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+    Distributions.logpdf(d::TuringGammaDist, y::Real) = logpdf(
+        Gamma(d.shape, d.scale), y
+    )
 
     function DistributionsInference.parameter_rows(d::TuringGammaDist)
         return [
@@ -530,7 +565,9 @@ end
         )
     )
 
-    dists = DistributionsInference.inference_to_distributions(leaf, chain)
+    dists = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
     @test length(dists) == 200
     @test all(d -> d isa Gamma, dists)
 
@@ -543,8 +580,11 @@ end
     @test plugin.α ≈ mean(d -> d.α, dists)
 
     # The aliases dispatch through the same VarName-keyed methods.
-    @test length(DistributionsInference.inference_to_dists(leaf, chain)) == 200
-    @test mean(DistributionsInference.inference_to_dist(leaf, chain)) ≈ mean(mm)
+    @test length(
+        DistributionsInference.inference_to_dist(leaf, chain; each = true)
+    ) == 200
+    @test mean(DistributionsInference.inference_to_dist(leaf, chain)) ≈
+        mean(mm)
 
     # A chain read back at the wrong prefix errors rather than silently
     # matching nothing.
@@ -567,57 +607,35 @@ end
     @test Set(string.(keys(DynamicPPL.VarInfo(model)))) == Set(["d.shape"])
 
     prefixed = distribution_to_turing(leaf, data; prefix = :custom)
-    @test Set(string.(keys(DynamicPPL.VarInfo(prefixed)))) == Set(["custom.shape"])
-end
-
-@testitem "_pool_vnchains pools chain-major, matching draws_to_chain's convention" begin
-    using DistributionsInference, Distributions, DynamicPPL
-    using DynamicPPL: VarName, @varname
-    using FlexiChains: FlexiChains
-
-    # Independent of any actual sampler run: three single-chain `VNChain`s
-    # with disjoint value ranges, so a transposed or reordered pool fails
-    # loudly (wrong numbers entirely) rather than looking plausible (right
-    # count, wrong assignment). This is the internal pooling helper
-    # `distribution_to_turing(obj, data, sampler, nsamples; nchains > 1)`
-    # calls; `distribution_to_advancedmh` has no separate pooling logic of
-    # its own to check here, since it pools by calling `draws_to_chain`
-    # directly rather than reimplementing the concatenation.
-    ext = Base.get_extension(DistributionsInference, :DistributionsInferenceDynamicPPLExt)
-    chain_vals = [[1.0, 2.0, 3.0], [101.0, 102.0, 103.0], [201.0, 202.0, 203.0]]
-    mkchain(vals) = FlexiChains.FlexiChain{VarName}(
-        3, 1,
-        Dict{FlexiChains.ParameterOrExtra{<:VarName}, Matrix}(
-            FlexiChains.Parameter(@varname(d.shape)) => reshape(vals, 3, 1)
-        )
+    @test Set(string.(keys(DynamicPPL.VarInfo(prefixed)))) == Set(
+        ["custom.shape"]
     )
-    chains = mkchain.(chain_vals)
 
-    pooled = ext._pool_vnchains(chains)
-    @test FlexiChains.niters(pooled) == 3
-    @test FlexiChains.nchains(pooled) == 3
-    got = pooled[@varname(d.shape)]
-
-    # The same values, pooled chain-major through `draws_to_chain` (the
-    # `Symbol`-keyed convention every other pooling path in this package
-    # uses — see `_to_flexichain`'s docstring): column `c` must be chain
-    # `c`'s draws in both, so the two independent implementations agree.
-    flat = vcat(chain_vals...)
-    rows = [
-        (
-            name = :shape, value = 1.0, prior = Normal(0.0, 1.0),
-            support = (-Inf, Inf),
-        ),
-    ]
-    reference = DistributionsInference.draws_to_chain(
-        rows, reshape(flat, 1, 9); nchains = 3
+    aliased = dist_to_turing(leaf, data; prefix = :custom)
+    @test Set(string.(keys(DynamicPPL.VarInfo(aliased)))) == Set(
+        ["custom.shape"]
     )
-    expected = reference[:shape]
 
-    @test got == expected
-    @test got[:, 1] == [1.0, 2.0, 3.0]
-    @test got[:, 2] == [101.0, 102.0, 103.0]
-    @test got[:, 3] == [201.0, 202.0, 203.0]
+    # Sampling belongs to Turing: a sampler positional or `nchains` keyword is
+    # not part of this verb, and the keyword error names the valid set.
+    err = try
+        distribution_to_turing(leaf, data; nchains = 2)
+        nothing
+    catch e
+        e
+    end
+    @test err isa ArgumentError
+    @test occursin("nchains", err.msg)
+    @test occursin("prefix", err.msg)
+    @test occursin("loglik", err.msg)
+    sampling = try
+        distribution_to_turing(leaf, data, :nuts, 10)
+        nothing
+    catch e
+        e
+    end
+    @test sampling isa ArgumentError
+    @test occursin("sample", sampling.msg)
 end
 
 @testitem "distribution_to_turing: fix and condition work without NamedDist and with FlexiChain{VarName}" setup = [
@@ -631,7 +649,8 @@ end
     model = distribution_to_turing(leaf, data)
 
     # Fixing one parameter removes it from the sampled VarInfo while keeping
-    # the remaining site and scoring only the unfixed prior + data log-likelihood.
+    # the remaining site and scoring only the unfixed prior + data
+    # log-likelihood.
     fixed_scale = 1.25
     fm = DynamicPPL.fix(model, @varname(d.leaf.scale) => fixed_scale)
     x_shape = 2.4
@@ -639,4 +658,56 @@ end
     expected = logpdf(LogNormal(log(2.0), 0.2), x_shape) +
         sum(y -> logpdf(Gamma(x_shape, fixed_scale), y), data)
     @test DynamicPPL.logjoint(cm, DynamicPPL.VarInfo(cm)) ≈ expected
+end
+
+@testitem "distribution_to_turing: a short Turing NUTS sample reads back through inference_to_distribution" setup = [TuringFixture] begin
+    using DistributionsInference, Distributions, DynamicPPL, Turing, Random
+    using FlexiChains: FlexiChains, FlexiChain
+
+    leaf = TuringGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
+    data = [1.5, 2.0, 3.2, 2.8, 1.9]
+    model = DistributionsInference.distribution_to_turing(leaf, data)
+
+    Random.seed!(1)
+    chain = sample(
+        model, NUTS(), 50; chain_type = FlexiChain{VarName}, progress = false
+    )
+    @test chain isa FlexiChain{VarName}
+    @test FlexiChains.niters(chain) == 50
+
+    fitted = DistributionsInference.inference_to_distribution(leaf, chain, mean)
+    @test fitted.scale == 1.5
+    @test fitted.shape > 0
+
+    # The leaf is not a `Distribution`, so a mixture over draws is refused.
+    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
+        leaf, chain
+    )
+    each = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
+    @test length(each) == 50
+
+    # `Turing`'s default chain type is not a `FlexiChain`, and is refused.
+    default_chain = sample(model, NUTS(), 20; progress = false)
+    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
+        leaf, default_chain, mean
+    )
+end
+
+@testitem "distribution_to_turing: a with_priors wrapper scores the overridden prior" begin
+    using DistributionsInference, Distributions, DynamicPPL
+
+    data = [1.5, 2.0, 3.2, 2.8, 1.9]
+    template = with_priors(
+        Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(log(3.0), 0.1))
+    )
+    model = DistributionsInference.distribution_to_turing(template, data)
+    prob = DistributionsInference.distribution_to_logdensity(template, data)
+    x = [2.4, 1.1]
+    cm = DynamicPPL.condition(
+        model, @varname(d.alpha) => x[1], @varname(d.theta) => x[2]
+    )
+    @test DynamicPPL.logjoint(cm, DynamicPPL.VarInfo(cm)) ≈
+        DistributionsInference.logdensity(prob, x)
 end

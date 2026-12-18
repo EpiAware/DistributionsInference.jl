@@ -1,6 +1,6 @@
-# The posterior-output API: `inference_to_distribution`/`inference_to_distributions`
-# (and their `inference_to_dist`/`inference_to_dists` aliases), the equal-weight
-# `MixtureModel`/vectorised/plug-in trio that replaced `point_estimate`/
+# The posterior-output API: `inference_to_distribution` (and its
+# `inference_to_dist` alias), the equal-weight `MixtureModel`, the `each = true`
+# vector and the plug-in reduction that replaced `point_estimate`/
 # `distribution_params`/`distribution_draws` (#90, #95). `draws_to_chain`
 # coverage lives separately in `test/readback.jl`.
 
@@ -39,7 +39,7 @@
     end
 end
 
-@testitem "inference_to_distributions: reconstructs every selected draw" setup = [
+@testitem "inference_to_distribution(each = true): reconstructs every selected draw" setup = [
     GammaLeafFixture,
 ] begin
     using FlexiChains: FlexiChains
@@ -50,7 +50,9 @@ end
         6, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values, 6, 1))
     )
 
-    dists = DistributionsInference.inference_to_distributions(leaf, chain)
+    dists = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
 
     @test length(dists) == 6
     @test all(d -> d isa Gamma, dists)
@@ -114,16 +116,17 @@ end
         leaf, chain; draws = 2:3
     )
     @test Distributions.ncomponents(mm_subset) == 2
-    @test mean(mm_subset) ≈ mean([mean(Gamma(2.0, 1.0)), mean(Gamma(3.0, 1.0))])
+    @test mean(mm_subset) ≈
+        mean([mean(Gamma(2.0, 1.0)), mean(Gamma(3.0, 1.0))])
 end
 
-@testitem "aliases: inference_to_dist/inference_to_dists are the same functions" begin
+@testitem "aliases: inference_to_dist is the same function" begin
     using DistributionsInference
 
     @test DistributionsInference.inference_to_dist ===
         DistributionsInference.inference_to_distribution
-    @test DistributionsInference.inference_to_dists ===
-        DistributionsInference.inference_to_distributions
+    @test !isdefined(DistributionsInference, :inference_to_distributions)
+    @test !isdefined(DistributionsInference, :inference_to_dists)
 end
 
 @testitem "the readback names the chain type for a non-chain argument" begin
@@ -139,22 +142,19 @@ end
             support = (0.0, Inf),
         ),
     ]
-    for f in (
-            DistributionsInference.inference_to_distributions,
-            DistributionsInference.inference_to_distribution,
-        )
-        thrown = try
-            f(rows, nothing)
-            nothing
-        catch e
-            e
-        end
-        @test thrown isa ArgumentError
-        @test occursin("has no method for a chain of type", thrown.msg)
+    thrown = try
+        DistributionsInference.inference_to_distribution(rows, nothing)
+        nothing
+    catch e
+        e
     end
+    @test thrown isa ArgumentError
+    @test occursin("has no method for a chain of type", thrown.msg)
 end
 
-@testitem "a chain missing an estimated parameter errors" setup = [GammaLeafFixture] begin
+@testitem "a chain missing an estimated parameter errors" setup = [
+    GammaLeafFixture,
+] begin
     using FlexiChains: FlexiChains
     using Statistics: mean
 
@@ -164,8 +164,8 @@ end
         Dict(FlexiChains.Parameter(:not_shape) => reshape([2.0], 1, 1))
     )
 
-    @test_throws ArgumentError DistributionsInference.inference_to_distributions(
-        leaf, mismatched_chain
+    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
+        leaf, mismatched_chain; each = true
     )
     @test_throws ArgumentError DistributionsInference.inference_to_distribution(
         leaf, mismatched_chain
@@ -188,41 +188,43 @@ end
     )
 
     # `nothing`: every draw.
-    @test [d.α for d in DistributionsInference.inference_to_distributions(leaf, chain)] ==
-        values
+    all_dists = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
+    @test [d.α for d in all_dists] == values
 
     # An `AbstractRange` of pooled indices.
-    ranged = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 2:4
+    ranged = DistributionsInference.inference_to_distribution(
+        leaf, chain; draws = 2:4, each = true
     )
     @test [d.α for d in ranged] == values[2:4]
 
     # An index vector.
-    idx = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = [1, 3, 5]
+    idx = DistributionsInference.inference_to_distribution(
+        leaf, chain; draws = [1, 3, 5], each = true
     )
     @test [d.α for d in idx] == values[[1, 3, 5]]
 
     # An `Integer`: a random subsample of that size, reproducible via `rng`.
-    sub1 = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 3, rng = Random.Xoshiro(7)
+    sub1 = DistributionsInference.inference_to_distribution(
+        leaf, chain; draws = 3, rng = Random.Xoshiro(7), each = true
     )
-    sub2 = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 3, rng = Random.Xoshiro(7)
+    sub2 = DistributionsInference.inference_to_distribution(
+        leaf, chain; draws = 3, rng = Random.Xoshiro(7), each = true
     )
     @test length(sub1) == 3
     @test [d.α for d in sub1] == [d.α for d in sub2]
     @test all(d -> d.α in values, sub1)
 
     # Sampling more draws than exist errors.
-    @test_throws ArgumentError DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 6
+    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
+        leaf, chain; draws = 6, each = true
     )
 
     # An unsupported `draws` type errors clearly rather than falling through
     # to a bare `MethodError`.
-    @test_throws ArgumentError DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = "nope"
+    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
+        leaf, chain; draws = "nope", each = true
     )
 end
 
@@ -253,8 +255,8 @@ end
     for (draws, description) in cases
         @testset "$description" begin
             err1 = try
-                DistributionsInference.inference_to_distributions(
-                    leaf, chain; draws = draws
+                DistributionsInference.inference_to_distribution(
+                    leaf, chain; draws = draws, each = true
                 )
                 nothing
             catch e
@@ -303,8 +305,8 @@ end
     for empty_draws in (0, Int[])
         # The plural form: an empty `Vector` back is a legitimate result,
         # not an error.
-        result = DistributionsInference.inference_to_distributions(
-            leaf, chain; draws = empty_draws
+        result = DistributionsInference.inference_to_distribution(
+            leaf, chain; draws = empty_draws, each = true
         )
         @test result == Gamma[]
 
@@ -336,9 +338,8 @@ end
     end
 end
 
-@testitem "the Integer draws form spans every chain, not just the first" setup = [
-    GammaLeafFixture,
-] begin
+@testitem "the Integer draws form spans every chain, not just the first" setup =
+    [GammaLeafFixture] begin
     using FlexiChains: FlexiChains
     using Random
 
@@ -357,8 +358,8 @@ end
     # include a draw from more than one chain. Use a fixed seed and a
     # generous sample size (9 of 12 pooled draws) to make this deterministic
     # in practice rather than flaky.
-    sampled = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 9, rng = Random.Xoshiro(3)
+    sampled = DistributionsInference.inference_to_distribution(
+        leaf, chain; draws = 9, rng = Random.Xoshiro(3), each = true
     )
     shapes = [d.α for d in sampled]
     spans_chain1 = any(v -> v in chain1, shapes)
@@ -383,15 +384,15 @@ end
     # This is the documented trap: an explicit range selector operates on
     # the pooled (chain-major) index range, so `1:3` on a 2-chain run is
     # chain 1's own 3 draws, not "the first 3 of a subsample spanning both".
-    looks_like_a_subsample = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 1:3
+    looks_like_a_subsample = DistributionsInference.inference_to_distribution(
+        leaf, chain; draws = 1:3, each = true
     )
     @test [d.α for d in looks_like_a_subsample] == chain1
 
     # The `Integer` form is the honest "give me some draws" request: it
     # samples from the whole pooled range, not just chain 1.
-    explicit_full_pool = DistributionsInference.inference_to_distributions(
-        leaf, chain; draws = 4:6
+    explicit_full_pool = DistributionsInference.inference_to_distribution(
+        leaf, chain; draws = 4:6, each = true
     )
     @test [d.α for d in explicit_full_pool] == chain2
 end
@@ -412,7 +413,9 @@ end
 
     # The vectorised plural form is unaffected: it does not require a
     # `Distribution` element type.
-    dists = DistributionsInference.inference_to_distributions(leaf, chain)
+    dists = DistributionsInference.inference_to_distribution(
+        leaf, chain; each = true
+    )
     @test length(dists) == 4
     @test all(d -> d isa ToyGammaLeaf, dists)
 
@@ -445,7 +448,7 @@ end
     # This is the direct replacement for the old `point_estimate`, which
     # never required `reconstruct(obj, x)` to return a `Distribution`
     # either — this form summarises each estimated row's draws and calls
-    # `reconstruct` once, exactly what `inference_to_distributions` does
+    # `reconstruct` once, exactly what `each = true` does
     # once per draw, so it needs no `Distribution` out any more than that
     # does.
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
@@ -473,7 +476,7 @@ end
     @test fitted_subset.shape ≈ mean(values[2:3])
 end
 
-@testitem "dim == 0 with ndraws > 0" setup = [GammaLeafFixture] begin
+@testitem "dim == 0 with ndraws > 0 is refused" setup = [GammaLeafFixture] begin
     using FlexiChains: FlexiChains
     using Statistics: mean
 
@@ -484,20 +487,24 @@ end
         5, 1, Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
     )
 
-    dists = DistributionsInference.inference_to_distributions(
+    # Nothing is estimated, so there is nothing to read back: every form is
+    # refused with the same advice.
+    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
+        fixed_leaf, chain; each = true
+    )
+    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
         fixed_leaf, chain
     )
-    @test length(dists) == 5
-    @test all(==(Gamma(2.0, 1.0)), dists)
-
-    mm = DistributionsInference.inference_to_distribution(fixed_leaf, chain)
-    @test mm isa MixtureModel
-    @test mean(mm) ≈ mean(Gamma(2.0, 1.0))
-
-    plugin = DistributionsInference.inference_to_distribution(
-        fixed_leaf, chain, mean
-    )
-    @test plugin == Gamma(2.0, 1.0)
+    err = try
+        DistributionsInference.inference_to_distribution(
+            fixed_leaf, chain, mean
+        )
+        nothing
+    catch e
+        e
+    end
+    @test err isa ArgumentError
+    @test occursin("estimates nothing", err.msg)
 end
 
 @testitem "raw draws with no chain: a dim x ndraws matrix and nchains" setup = [
@@ -508,18 +515,20 @@ end
     # 6 pooled draws, split into 2 chains of 3, chain-major.
     raw = reshape([1.0, 2.0, 3.0, 10.0, 20.0, 30.0], 1, 6)
 
-    dists = DistributionsInference.inference_to_distributions(
-        leaf, raw; nchains = 2
+    dists = DistributionsInference.inference_to_distribution(
+        leaf, raw; nchains = 2, each = true
     )
     @test [d.α for d in dists] == [1.0, 2.0, 3.0, 10.0, 20.0, 30.0]
 
     # `draws` still resolves over the pooled (chain-major) range.
-    chain2_only = DistributionsInference.inference_to_distributions(
-        leaf, raw; nchains = 2, draws = 4:6
+    chain2_only = DistributionsInference.inference_to_distribution(
+        leaf, raw; nchains = 2, draws = 4:6, each = true
     )
     @test [d.α for d in chain2_only] == [10.0, 20.0, 30.0]
 
-    mm = DistributionsInference.inference_to_distribution(leaf, raw; nchains = 2)
+    mm = DistributionsInference.inference_to_distribution(
+        leaf, raw; nchains = 2
+    )
     @test mm isa MixtureModel
     @test Distributions.ncomponents(mm) == 6
 
@@ -530,14 +539,16 @@ end
 
     # A vector-of-vectors raw form is accepted too (dim = 1 here).
     raw_vov = [[v] for v in [1.0, 2.0, 3.0, 10.0, 20.0, 30.0]]
-    dists_vov = DistributionsInference.inference_to_distributions(
-        leaf, raw_vov; nchains = 2
+    dists_vov = DistributionsInference.inference_to_distribution(
+        leaf, raw_vov; nchains = 2, each = true
     )
     @test [d.α for d in dists_vov] == [d.α for d in dists]
 
     # A draw count not divisible by nchains errors, naming both numbers.
     err = try
-        DistributionsInference.inference_to_distributions(leaf, raw; nchains = 4)
+        DistributionsInference.inference_to_distribution(
+            leaf, raw; nchains = 4, each = true
+        )
         nothing
     catch e
         e
@@ -547,13 +558,10 @@ end
     @test occursin("4", err.msg)
 end
 
-@testitem "readback acceptance: an AdvancedMH sampler round-trips through inference_to_distribution" setup = [
+@testitem "readback acceptance: a random-walk sampler round-trips through inference_to_distribution" setup = [
     GammaLeafFixture,
 ] begin
-    using AdvancedMH
-    using FlexiChains: FlexiChains
     using LogDensityProblems
-    using LinearAlgebra: I
     using Random
     using Statistics: mean
 
@@ -565,14 +573,24 @@ end
     leaf = GammaLeaf(2.0, scale, LogNormal(log(2.0), 0.5))
     prob = DistributionsInference.distribution_to_logdensity(leaf, data)
 
-    model = AdvancedMH.DensityModel() do x
-        any(<=(0), x) ? -Inf : LogDensityProblems.logdensity(prob, x)
+    # A small random-walk Metropolis sampler, so the test needs no sampler
+    # package: it hands back raw draws, which read back with no chain of
+    # their own.
+    logp(x) = any(<=(0), x) ? -Inf : LogDensityProblems.logdensity(prob, x)
+    function walk(rng, x, niters)
+        lp = logp(x)
+        out = Vector{Vector{Float64}}()
+        for _ in 1:niters
+            proposal = x .+ 0.05 .* randn(rng, 1)
+            lp_new = logp(proposal)
+            if log(rand(rng)) < lp_new - lp
+                x, lp = proposal, lp_new
+            end
+            push!(out, copy(x))
+        end
+        return out
     end
-    spl = RWMH(MvNormal(zeros(1), 0.05^2 * I))
-    transitions = sample(
-        rng, model, spl, 5000; param_names = ["shape"], progress = false
-    )
-    draws = [t.params for t in transitions][2001:end]
+    draws = walk(rng, [2.0], 5000)[2001:end]
 
     mm = DistributionsInference.inference_to_distribution(leaf, draws)
     @test mm isa MixtureModel

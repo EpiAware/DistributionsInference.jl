@@ -4,7 +4,8 @@
 module DistributionsInferenceBijectorsExt
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    logdensity, template, flat_priors
+    UnconstrainedLogDensity, logdensity, template, flat_priors,
+    _check_keywords
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 using Distributions: MvNormal
 using FlexiChains: FlexiChains
@@ -12,16 +13,20 @@ using LinearAlgebra: isposdef
 using Random: Random
 using Statistics: mean, cov
 
-function _row_bijector(prior, i)
-    prior === nothing && throw(
+@noinline function _throw_no_bijector(i)
+    throw(
         ArgumentError(
             "no bijector for estimated row $i: its prior is " *
                 "`nothing` (an object-dependent prior scored through " *
-                "`extra_logprior`, e.g. a hierarchical population term); a type " *
-                "with such a row needs its own `to_constrained`/`to_unconstrained` " *
-                "methods"
+                "`extra_logprior`, e.g. a hierarchical population term); a " *
+                "type with such a row needs its own " *
+                "`to_constrained`/`to_unconstrained` methods"
         )
     )
+end
+
+function _row_bijector(prior, i)
+    prior === nothing && _throw_no_bijector(i)
     return bijector(prior)
 end
 
@@ -29,9 +34,20 @@ end
 # The bijector is built and consumed here rather than materialised into a
 # per-row array: `flat_priors` is abstractly typed whenever a tree mixes
 # prior families, and Enzyme's reverse mode cannot build a shadow for such an
-# array (DI#33).
+# array.
 function _row_transform(prior, i, zi)
     return with_logabsdet_jacobian(inverse(_row_bijector(prior, i)), zi)
+end
+
+# The failure path stays out of line so the hot path carries no string
+# building (Enzyme treats the throw's captured values as live).
+@noinline function _throw_length_mismatch(kind, n, prob)
+    throw(
+        DimensionMismatch(
+            "$kind vector has length $n but $(template(prob)) has " *
+                "$(length(flat_priors(prob))) estimated parameter(s)"
+        )
+    )
 end
 
 # Every transform is univariate (one scalar prior per row), so the map is
@@ -40,15 +56,14 @@ function DistributionsInference.to_constrained(
         prob::FitLogDensity, z::AbstractVector
     )
     priors = flat_priors(prob)
-    length(z) == length(priors) || throw(
-        DimensionMismatch(
-            "unconstrained vector has length $(length(z)) but $(template(prob)) " *
-                "has $(length(priors)) estimated parameter(s)"
-        )
-    )
-    xs_and_logj = map(i -> _row_transform(priors[i], i, z[i]), eachindex(z))
-    x = [xi for (xi, _) in xs_and_logj]
-    logjac = isempty(xs_and_logj) ? zero(eltype(z)) : sum(last, xs_and_logj)
+    length(z) == length(priors) ||
+        _throw_length_mismatch("unconstrained", length(z), prob)
+    x = Vector{eltype(z)}(undef, length(z))
+    logjac = zero(eltype(z))
+    for i in eachindex(z)
+        x[i], logj = _row_transform(priors[i], i, z[i])
+        logjac += logj
+    end
     return x, logjac
 end
 
@@ -58,16 +73,40 @@ function DistributionsInference.to_unconstrained(
         prob::FitLogDensity, x::AbstractVector
     )
     priors = flat_priors(prob)
-    length(x) == length(priors) || throw(
-        DimensionMismatch(
-            "constrained vector has length $(length(x)) but $(template(prob)) " *
-                "has $(length(priors)) estimated parameter(s)"
-        )
-    )
+    length(x) == length(priors) ||
+        _throw_length_mismatch("constrained", length(x), prob)
     return [_row_bijector(priors[i], i)(x[i]) for i in eachindex(x)]
 end
 
-# Composes `to_constrained` with the core `logdensity` (DI#46).
+# The `UnconstrainedLogDensity` wrapper carries the same transform: each
+# method unwraps to the constrained problem.
+function DistributionsInference.to_constrained(
+        prob::UnconstrainedLogDensity, z::AbstractVector
+    )
+    return DistributionsInference.to_constrained(prob.prob, z)
+end
+
+function DistributionsInference.to_unconstrained(
+        prob::UnconstrainedLogDensity, x::AbstractVector
+    )
+    return DistributionsInference.to_unconstrained(prob.prob, x)
+end
+
+# On the wrapper the Jacobian is already inside `logdensity`, so the objective
+# is its negation.
+function DistributionsInference.logdensity_to_objective(
+        prob::UnconstrainedLogDensity
+    )
+    return z::AbstractVector -> -logdensity(prob, z)
+end
+
+function DistributionsInference.objective_to_distribution(
+        prob::UnconstrainedLogDensity, z::AbstractVector
+    )
+    return DistributionsInference.objective_to_distribution(prob.prob, z)
+end
+
+# Composes `to_constrained` with the core `logdensity`.
 function DistributionsInference.logdensity_to_objective(prob::FitLogDensity)
     return function (z::AbstractVector)
         x, logjac = DistributionsInference.to_constrained(prob, z)
@@ -95,7 +134,7 @@ end
 # for its transform. This is LOAD-BEARING: `FitLogDensity` construction
 # (`engine.jl`) runs `_prepare_scored_data(obj, data, loglik)`, which for the
 # default `loglik` dispatches to `_prepare_default_loglik_data(obj, data)`
-# (#115) — checked against `nothing` here because only
+# — checked against `nothing` here because only
 # `ComposedDistributions` overrides it, on `data::AbstractVector{<:NamedTuple}`,
 # which `nothing` never matches, so every path falls through to the
 # `(obj, data) = data` no-op and `nothing` passes through unchanged. Anyone
@@ -104,7 +143,10 @@ end
 # non-matching shape) breaks this call.
 function DistributionsInference.inference_to_parameter_distribution(
         obj, chain::FlexiChains.FlexiChain;
-        draws = nothing, rng = Random.default_rng()
+        draws = nothing, rng = Random.default_rng(), kwargs...
+    )
+    _check_keywords(
+        :inference_to_parameter_distribution, kwargs, (:draws, :rng)
     )
     nt = DistributionsInference.inference_to_parameters(
         obj, chain; draws = draws, rng = rng
@@ -131,8 +173,8 @@ function DistributionsInference.inference_to_parameter_distribution(
     n > dim || throw(
         ArgumentError(
             "`inference_to_parameter_distribution` needs more selected draws " *
-                "than estimated parameters to fit a non-singular covariance: got " *
-                "$n draw(s) for $dim parameter(s)"
+                "than estimated parameters to fit a non-singular " *
+                "covariance: got $n draw(s) for $dim parameter(s)"
         )
     )
     T = promote_type(map(eltype, cols)...)
@@ -159,8 +201,8 @@ function DistributionsInference.inference_to_parameter_distribution(
                 "the covariance of the unconstrained draws is not positive " *
                 "definite. That happens when two estimated parameters are " *
                 "collinear on the unconstrained scale (one a deterministic " *
-                "function of another), or when a parameter does not vary across " *
-                "the selected draws. Estimated parameters: " *
+                "function of another), or when a parameter does not vary " *
+                "across the selected draws. Estimated parameters: " *
                 "$(collect(keys(nt))); selected draws: $n."
         )
     )
@@ -169,7 +211,10 @@ end
 
 function DistributionsInference.inference_to_parameter_distribution(
         obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}};
-        draws = nothing, nchains::Int = 1, rng = Random.default_rng()
+        draws = nothing, nchains::Int = 1, rng = Random.default_rng(), kwargs...
+    )
+    _check_keywords(
+        :inference_to_parameter_distribution, kwargs, (:draws, :nchains, :rng)
     )
     return DistributionsInference.inference_to_parameter_distribution(
         obj,

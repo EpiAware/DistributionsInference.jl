@@ -1,112 +1,191 @@
 # DistributionsInference × ModifiedDistributions: the fit protocol
 # (`parameter_rows`/`reconstruct`) for a STANDALONE modifier distribution
-# (`affine(Gamma(...))`, `thin(...)`, ...) — not as a leaf inside a composed
-# tree, which DI#5's ComposedDistributions extension already covers
-# transitively (that extension drives CD's codec, which peels a modifier leaf
-# through CD's OWN leaf-protocol hooks in
+# (`affine(Gamma(...))`, `thin(...)`, `weight(...)`, `gate(...)`, ...), not as a
+# leaf inside a composed tree, which the ComposedDistributions extension
+# already covers (it drives CD's codec, which peels a modifier leaf through
+# CD's own leaf-protocol hooks in
 # `ModifiedDistributionsComposedDistributionsExt`).
 #
-# This extension cannot reach that peel-through machinery: it weakdeps
-# ModifiedDistributions alone (triggered by `using ModifiedDistributions`
-# without ComposedDistributions), so it walks the modifier layers itself via
-# ModifiedDistributions' own public `get_dist`/`get_op`/`get_factor` accessors,
-# with its own native-parameter-name table (mirrors ComposedDistributions'
-# `_param_names`, ported by hand — this extension cannot depend on CD, see
-# ComposedDistributions#185's one-directional dependency edge).
+# A modifier delegates to the law it wraps. The wrapped (native) law's rows are
+# the modifier's rows, so the native parameters are estimated under their
+# default priors exactly as for the bare family, and `reconstruct` rebuilds the
+# native law from the flat vector and wraps it again in the same layers. The
+# parameters a layer adds itself (a thinning factor) are reported as FIXED
+# rows after the native ones: a thinning probability is not identified by the
+# observed event times alone, and nothing here attaches a prior to it.
 #
-# Every row this reports is FIXED (`prior = nothing`): a bare
-# `Distributions.jl` leaf carries no prior anywhere, so there is nothing here
-# to mark estimated on the object itself, and `flat_dimension` is always `0`.
-# That is not a stand-in for a missing feature — it is the complete, correct
-# scope. Following the pattern shipped in DistributionsInference#23,
-# `with_priors(obj; priors, default)` (`src/priors.jl`) is the
-# generic "attach a prior" path for ANY `parameter_rows`-implementing object:
-# it returns a full row set with priors filled, directly usable as a fittable
-# object via the bare-row-vector identity, paired with a caller-supplied
-# `loglik` that rebuilds a concrete distribution from the row values (the
-# exact pattern DI's own core test suite demonstrates for a bare `Gamma`).
-# `parameter_rows` below is what makes that path available to a standalone
-# modifier; no bespoke "make this Affine estimated" mechanism is needed.
+# This extension cannot reach Composed's peel-through machinery, because it
+# weakdeps ModifiedDistributions alone, so it walks the layers itself with
+# ModifiedDistributions' public accessors and rebuilds them with its public
+# constructors.
 module DistributionsInferenceModifiedDistributionsExt
 
-using Distributions: Distributions
-using ModifiedDistributions: ModifiedDistributions, AbstractModifiedDistribution,
-    Transformed, ThinOp, get_dist, get_op, get_factor
+using DistributionsInference: DistributionsInference
+using ModifiedDistributions: ModifiedDistributions,
+    AbstractModifiedDistribution,
+    Affine, Modified, Transformed, Weighted,
+    PiecewiseEffect, affine, get_breaks, get_dist, get_effect, get_factor,
+    get_link, get_multipliers, get_scale, get_shift, get_weight, modify,
+    piecewise_effect, thin, thin_factors, thin_layer_key, weight
 import DistributionsInference: parameter_rows, reconstruct
 
-# The native parameter names of a peeled (non-modifier) leaf, matched
-# positionally to `Distributions.params`. Mirrors ComposedDistributions'
-# `_param_names` table exactly (same mapped families); an unmapped family
-# falls back to positional `:param_i` names below.
-_native_param_names(::Distributions.Normal) = (:mu, :sigma)
-_native_param_names(::Distributions.LogNormal) = (:mu, :sigma)
-_native_param_names(::Distributions.Gamma) = (:shape, :scale)
-_native_param_names(::Distributions.Weibull) = (:shape, :scale)
-_native_param_names(::Distributions.Exponential) = (:scale,)
-_native_param_names(::Distributions.Uniform) = (:lower, :upper)
-_native_param_names(::Any) = ()
-
-# Walk down through nested modifier layers via `get_dist`, collecting each
-# layer's own modifier-owned extra parameter row along the way (currently only
-# a `Transformed` carrying a `ThinOp`'s thinning factor, mirroring
-# ModifiedDistributionsComposedDistributionsExt's `extra_leaf_params`), until
-# reaching the innermost non-modifier distribution. Returns `(native,
-# extra_rows)`, `extra_rows` in outer-to-inner encounter order. Two nested
-# `thin(...)` layers would both report a `:thin` row and collide by name — a
-# real but contrived case (thinning twice is unusual modelling), not
-# disambiguated here.
-function _peel_and_collect_extras(d)
-    extras = NamedTuple{(:name, :value, :prior, :support)}[]
-    node = d
-    while node isa AbstractModifiedDistribution
-        if node isa Transformed
-            op = get_op(node)
-            if op isa ThinOp
-                push!(
-                    extras,
-                    (
-                        name = :thin, value = get_factor(op), prior = nothing,
-                        support = (0.0, 1.0),
-                    )
-                )
-            end
-        end
-        node = get_dist(node)
+# The innermost non-modifier distribution, peeled with `get_dist`.
+function _native(d)
+    native = d
+    while native isa AbstractModifiedDistribution
+        native = get_dist(native)
     end
-    return node, extras
+    return native
 end
 
-# `parameter_rows`: the peeled native leaf's own parameters (support the whole
-# leaf's `(minimum, maximum)`, mirroring ComposedDistributions' leaf rows),
-# then each layer's extra parameter, in encounter order. Every row is FIXED
-# (`prior = nothing`) — see this file's header note.
-function parameter_rows(d::AbstractModifiedDistribution)
-    native, extras = _peel_and_collect_extras(d)
-    vals = Distributions.params(native)
-    base = _native_param_names(native)
-    names = ntuple(length(vals)) do i
-        i <= length(base) ? base[i] : Symbol(:param_, i)
-    end
-    sup = (Distributions.minimum(native), Distributions.maximum(native))
-    native_rows = [
-        (name = names[i], value = vals[i], prior = nothing, support = sup)
-            for i in eachindex(vals)
-    ]
-    return vcat(native_rows, extras)
+# Rebuild `d`'s modifier layers, outermost last, around a new native law. The
+# `Modified` layer is rebuilt with `effect` when one is given (the fitted effect
+# parameters), and with its own effect otherwise.
+_rewrap(d, inner, effect) = inner
+_rewrap(d::Affine, inner, effect) = affine(
+    _rewrap(get_dist(d), inner, effect);
+    scale = get_scale(d), shift = get_shift(d)
+)
+function _rewrap(d::Weighted, inner, effect)
+    return weight(_rewrap(get_dist(d), inner, effect), get_weight(d))
+end
+function _rewrap(d::Transformed, inner, effect)
+    factor = get_factor(d)
+    factor === nothing && return inner
+    return thin(_rewrap(get_dist(d), inner, effect), factor)
+end
+function _rewrap(d::Modified, inner, effect)
+    return modify(
+        _rewrap(get_dist(d), inner, effect), something(effect, get_effect(d));
+        link = get_link(d)
+    )
 end
 
-# `reconstruct`: every row is fixed (see `parameter_rows`), so
-# `flat_dimension(d)` is always `0` and the only valid call is the identity
-# round-trip at the empty vector, mirroring the fixed-object case of every
-# other fit-protocol implementation in this repository (e.g. `ToyGammaLeaf`).
-function reconstruct(d::AbstractModifiedDistribution, x::AbstractVector)
-    isempty(x) || throw(
-        DimensionMismatch(
-            "$(typeof(d)) has 0 estimated parameters (parameter_rows reports " *
-                "every row fixed); got a flat vector of length $(length(x))"
+# The hazard effect of the one `Modified` layer, or `nothing`. Two layers with
+# effects have no row names that tell them apart, so they are refused.
+function _effect_layer(d)
+    layers = filter(l -> l isa Modified, _layers(d))
+    length(layers) <= 1 || throw(
+        ArgumentError(
+            "$(typeof(d)) has $(length(layers)) hazard-effect layers; " *
+                "fitting effect parameters supports one `Modified` layer"
         )
     )
-    return d
+    return isempty(layers) ? nothing : only(layers)
+end
+
+_layers(d) = ()
+_layers(d::AbstractModifiedDistribution) = (d, _layers(get_dist(d))...)
+
+# The effect parameters of a layer as rows. A scalar effect is the row `effect`
+# and a per-bin vector effect is `effect_1`, `effect_2`, ... (any real number,
+# the log hazard multiplier under the log link). A piecewise effect has one row
+# `multiplier_m` per segment and fixed `breaks_k` rows, since an ordering
+# constraint is not a per-row support; a piecewise effect with a zero multiplier
+# (a `gate`) is structure, so its multipliers are not parameters either. A
+# callable effect carries no parameters. Only the estimated rows are read back
+# by `reconstruct`.
+_effect_rows(layer::Nothing) = NamedTuple[]
+_effect_rows(layer) = _effect_rows(get_effect(layer), layer)
+_effect_rows(::Any, layer) = NamedTuple[]
+_effect_rows(effect::Real, layer) = [_estimated(:effect, effect, (-Inf, Inf))]
+function _effect_rows(effect::AbstractVector{<:Real}, layer)
+    return [
+        _estimated(Symbol(:effect_, i), v, (-Inf, Inf))
+            for (i, v) in enumerate(effect)
+    ]
+end
+function _effect_rows(::PiecewiseEffect, layer)
+    breaks = [
+        (
+            name = Symbol(:breaks_, i), value = b, prior = nothing,
+            support = (-Inf, Inf),
+        )
+            for (i, b) in enumerate(get_breaks(layer))
+    ]
+    _is_structural(layer) && return breaks
+    multipliers = [
+        _estimated(Symbol(:multiplier_, i), m, (0.0, Inf))
+            for (i, m) in enumerate(get_multipliers(layer))
+    ]
+    return vcat(multipliers, breaks)
+end
+
+_is_structural(layer) = any(iszero, get_multipliers(layer))
+
+function _estimated(name, value, support)
+    row = (name = name, value = value, prior = nothing, support = support)
+    return merge(row, (; prior = DistributionsInference.default_prior(row)))
+end
+
+# The effect rebuilt from the effect part of the flat vector `x`, or `nothing`
+# to keep the layer's own effect (a callable, or a structural piecewise effect).
+_new_effect(layer::Nothing, x) = nothing
+_new_effect(layer, x) = _new_effect(get_effect(layer), layer, x)
+_new_effect(::Any, layer, x) = nothing
+_new_effect(::Real, layer, x) = only(x)
+_new_effect(::AbstractVector{<:Real}, layer, x) = collect(x)
+function _new_effect(::PiecewiseEffect, layer, x)
+    _is_structural(layer) && return nothing
+    # The breaks are copied: a constant array stored beside the active
+    # multipliers needs runtime activity under Enzyme.
+    return piecewise_effect(;
+        breaks = copy(get_breaks(layer)), multipliers = collect(x)
+    )
+end
+
+# The rows a layer adds itself (currently the thinning factors, outermost
+# first), named by `ModifiedDistributions.thin_layer_key` (`:thin` for one
+# layer, `:thin_1` outermost, `:thin_2`, ... for several), the same keys the
+# composed-tree table uses. Every one is fixed.
+function _extra_rows(d)
+    factors = thin_factors(d)
+    n = length(factors)
+    return [
+        (
+            name = thin_layer_key(i, n), value = factors[i], prior = nothing,
+            support = (0.0, 1.0),
+        ) for i in 1:n
+    ]
+end
+
+# `parameter_rows`: the native law's rows (estimated under their default
+# priors), then the hazard-effect rows, then each layer's own fixed rows.
+function parameter_rows(d::AbstractModifiedDistribution)
+    return vcat(
+        collect(parameter_rows(_native(d))), _effect_rows(_effect_layer(d)),
+        _extra_rows(d)
+    )
+end
+
+# The number of estimated effect parameters, counted without building rows so
+# that `reconstruct` stays free of name and prior construction.
+_effect_count(layer::Nothing) = 0
+_effect_count(layer) = _effect_count(get_effect(layer), layer)
+_effect_count(::Any, layer) = 0
+_effect_count(::Real, layer) = 1
+_effect_count(effect::AbstractVector{<:Real}, layer) = length(effect)
+function _effect_count(::PiecewiseEffect, layer)
+    return _is_structural(layer) ? 0 : length(get_multipliers(layer))
+end
+
+# `reconstruct`: the flat vector spans the native law's estimated rows, then the
+# estimated effect rows. The native law and the effect are rebuilt from their
+# slices and the layers are put back around them.
+function reconstruct(d::AbstractModifiedDistribution, x::AbstractVector)
+    native = _native(d)
+    layer = _effect_layer(d)
+    n = length(x) - _effect_count(layer)
+    n >= 0 || throw(
+        DimensionMismatch(
+            "$(typeof(d)) needs at least $(_effect_count(layer)) effect " *
+                "parameters, got a flat vector of length $(length(x))"
+        )
+    )
+    effect = _new_effect(layer, view(x, (n + 1):length(x)))
+    inner = reconstruct(native, view(x, 1:n))
+    return effect === nothing ? _rewrap(d, inner, nothing) :
+        _rewrap(d, inner, effect)
 end
 
 end # module DistributionsInferenceModifiedDistributionsExt

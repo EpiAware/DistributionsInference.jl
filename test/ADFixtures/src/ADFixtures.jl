@@ -14,10 +14,10 @@
 # `-logdensity_to_objective(prob)`), covering the `Bijectors` extension's
 # log, identity and logit links; both paths over a `ComposedDistributions`
 # tree; and `distribution_to_turing`'s model through `LogDensityProblems`, the
-# `DynamicPPL` extension's `Vector{Real}` path into `reconstruct`. `point_estimate`
-# and friends are absent: they map an already-sampled chain onto a
-# reconstructed object, so there is no parameter vector to differentiate
-# (their coverage is in `test/readback.jl`).
+# `DynamicPPL` extension's `Vector{Real}` path into `reconstruct`.
+# `point_estimate` and friends are absent: they map an already-sampled chain
+# onto a reconstructed object, so there is no parameter vector to
+# differentiate (their coverage is in `test/readback.jl`).
 #
 # `Mooncake` is deliberately not a dependency here even though `backends()`
 # lists both its configurations: this registry loads `ComposedDistributions`,
@@ -40,8 +40,10 @@ using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme
 using DistributionsInference
-using Distributions: Distributions, Beta, Gamma, LogNormal, Normal, logpdf,
-    truncated
+using EpiAwareADTools: EpiAwareADTools
+using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal, Normal,
+    Weibull,
+    cdf, logpdf, truncated
 # Loading `Bijectors`, `ComposedDistributions` and `DynamicPPL` here is what
 # puts `DistributionsInferenceBijectorsExt`,
 # `DistributionsInferenceComposedDistributionsExt` and
@@ -49,8 +51,14 @@ using Distributions: Distributions, Beta, Gamma, LogNormal, Normal, logpdf,
 # differentiate through the extensions themselves rather than through
 # core-only code paths.
 using Bijectors: Bijectors
-using ComposedDistributions: ComposedDistributions, compose, uncertain
+using CensoredDistributions: CensoredDistributions, double_interval_censored,
+    interval_censored
+using ModifiedDistributions: ModifiedDistributions, affine, modify
+using ModifiedDistributions: piecewise_effect, thin
+using ConvolvedDistributions: ConvolvedDistributions, convolved, difference
+using ComposedDistributions: ComposedDistributions, compose, shared, uncertain
 using DynamicPPL: DynamicPPL
+using LoweredDistributions: LoweredDistributions, PhaseType, PhaseTypeDist
 using LogDensityProblems: LogDensityProblems
 
 export scenarios, backends, broken_scenario_names,
@@ -221,6 +229,18 @@ end
 # through the per-row prior sum, `reconstruct`, and the data likelihood.
 _engine_target(x, prob) = DistributionsInference.logdensity(prob, x)
 
+# A lowered phase type rebuilt from the flat vector and scored at one time. The
+# template is the `PhaseType` itself: reading it out of a constant
+# `PhaseTypeDist` argument needs runtime activity under Enzyme.
+function _phase_type_logpdf(x, template, t)
+    law = PhaseTypeDist(DistributionsInference.reconstruct(template, x), 1.0)
+    return logpdf(law, t)
+end
+function _phase_type_cdf(x, template, t)
+    law = PhaseTypeDist(DistributionsInference.reconstruct(template, x), 1.0)
+    return cdf(law, t)
+end
+
 # The unconstrained-scale target a sampler or optimiser differentiates:
 # `to_constrained` (the `Bijectors` extension) composed with the core
 # `logdensity`, plus the transform's log-Jacobian. Identical to
@@ -230,10 +250,11 @@ function _unconstrained_target(z, prob)
     return DistributionsInference.logdensity(prob, x) + logjac
 end
 
-# The turing model `distribution_to_turing` builds (the `DynamicPPL` extension), reached
-# through the same `LogDensityProblems` interface a gradient-based sampler
-# uses. The model threads the draw through an abstractly-typed
-# `Vector{Real}` before `reconstruct`, a path no other scenario takes.
+# The turing model `distribution_to_turing` builds (the `DynamicPPL`
+# extension), reached through the same `LogDensityProblems` interface a
+# gradient-based sampler uses. The model threads the draw through an
+# abstractly-typed `Vector{Real}` before `reconstruct`, a path no other
+# scenario takes.
 #
 # Its reference gradient is ForwardDiff over this target, like every other
 # scenario, so the matrix only checks that the six backends agree on the
@@ -244,12 +265,19 @@ _turing_target(x, ldf) = LogDensityProblems.logdensity(ldf, x)
 
 # Gamma-distributed observations, shared by the Gamma-family scenarios.
 const _GAMMA_DATA = [0.5, 1.2, 2.5, 3.8, 5.1]
+const _COUNT_DATA = [0, 1, 3, 0, 2, 5, 1, 0, 0, 4]
 # Real-line observations for the Normal-family scenarios.
 const _NORMAL_DATA = [-0.8, 0.3, 1.4, 0.9, -0.2]
 # Unit-interval observations for the Beta-family scenarios.
 const _UNIT_DATA = [0.21, 0.44, 0.63, 0.37, 0.55]
 # Per-edge records for the two-leaf composed tree.
 const _COMPOSED_DATA = [[0.5, 2.0], [1.0, 3.0], [0.8, 1.7]]
+# Observations shifted off zero for the affine leaf, whole-day counts for the
+# interval-censored delays, and per-edge records for a composed tree with a
+# censored leaf.
+const _AFFINE_DATA = [1.0, 1.7, 3.1, 4.5, 6.2]
+const _CENSORED_DATA = [1.0, 2.0, 2.0, 3.0, 5.0, 4.0]
+const _CENSORED_TREE_DATA = [[2.0, 1.5], [1.0, 2.5], [3.0, 0.9]]
 
 # A two-leaf `ComposedDistributions` tree with BOTH leaves uncertain, so the
 # extension's `parameter_rows`/`reconstruct` translation is differentiated
@@ -264,17 +292,17 @@ function _composed_tree()
     return compose(
         (
             onset_admit = uncertain(
-                Gamma(2.0, 1.0); shape = LogNormal(log(2.0), 0.2)
+                Gamma(2.0, 1.0); alpha = LogNormal(log(2.0), 0.2)
             ),
             admit_death = uncertain(
                 Gamma(3.0, 1.5);
-                shape = truncated(Normal(3.0, 0.5); lower = 0.0)
+                alpha = truncated(Normal(3.0, 0.5); lower = 0.0)
             ),
         )
     )
 end
 
-"""
+@doc raw"""
     scenarios(; with_reference = false, category = :marginal)
 
 The AD gradient scenarios. Each is a `DIT.Scenario{:gradient, :out}` whose
@@ -283,6 +311,8 @@ The AD gradient scenarios. Each is a `DIT.Scenario{:gradient, :out}` whose
 scenario here sits in the single `:marginal` group.
 """
 function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
+    category === :quadrature && return _quadrature_scenarios(; with_reference)
+    category === :dynamicppl && return _dynamicppl_scenarios(; with_reference)
     out = DIT.Scenario{:gradient, :out}[]
     scen(f, θ, contexts, name) = push!(
         out,
@@ -361,6 +391,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "unconstrained logdensity (logit and log links)"
     )
 
+    # The `unconstrained = true` wrapper `distribution_to_logdensity` returns,
+    # differentiated through its own `logdensity` (the Bijectors transform,
+    # the per-row priors and the data likelihood in one call).
+    wrapped_gamma = DistributionsInference.distribution_to_logdensity(
+        GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA; unconstrained = true
+    )
+    scen(
+        _engine_target, [0.7, 0.2], (Constant(wrapped_gamma),),
+        "unconstrained wrapper logdensity (Gamma shape and scale)"
+    )
+
     # --- The `ComposedDistributions` extension ----------------------------
     composed_prob = DistributionsInference.distribution_to_logdensity(
         _composed_tree(), _COMPOSED_DATA
@@ -375,21 +416,252 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "unconstrained logdensity (ComposedDistributions tree)"
     )
 
-    # --- The `DynamicPPL` extension's turing model ------------------------
-    turing_ldf = DynamicPPL.LogDensityFunction(
-        DistributionsInference.distribution_to_turing(
-            GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA
+    # --- The built-in rows for standard Distributions families -------------
+    # A plain family is fittable with no hand-written methods
+    # (`src/distributions.jl`), so each of these differentiates through the
+    # package's own `parameter_rows`/`reconstruct`.
+    for (name, d, x, data) in (
+            ("Gamma", Gamma(2.0, 1.5), [2.2, 1.3], _GAMMA_DATA),
+            ("LogNormal", LogNormal(0.5, 0.6), [0.4, 0.7], _GAMMA_DATA),
+            ("Weibull", Weibull(1.5, 2.0), [1.6, 2.1], _GAMMA_DATA),
         )
+        prob = DistributionsInference.distribution_to_logdensity(d, data)
+        scen(
+            _engine_target, x, (Constant(prob),),
+            "built-in rows engine logdensity ($name)"
+        )
+        scen(
+            _unconstrained_target, x, (Constant(prob),),
+            "built-in rows unconstrained logdensity ($name)"
+        )
+    end
+
+    # --- A modifier delegates to the law it wraps --------------------------
+    affine_prob = DistributionsInference.distribution_to_logdensity(
+        affine(Gamma(2.0, 1.5); scale = 1.5, shift = 0.5), _AFFINE_DATA
     )
     scen(
-        _turing_target, [2.2, 1.3], (Constant(turing_ldf),),
-        "distribution_to_turing model logdensity (Gamma shape and scale estimated)"
+        _engine_target, [2.2, 1.3], (Constant(affine_prob),),
+        "modified leaf engine logdensity (affine Gamma)"
+    )
+    thin_prob = DistributionsInference.distribution_to_logdensity(
+        thin(Gamma(2.0, 1.5), 0.7), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(thin_prob),),
+        "modified leaf engine logdensity (thinned Gamma)"
+    )
+
+    # --- A censoring wrapper delegates to the delay it censors --------------
+    interval_prob = DistributionsInference.distribution_to_logdensity(
+        interval_censored(Gamma(2.0, 1.5), 1.0), _CENSORED_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(interval_prob),),
+        "censored leaf engine logdensity (interval-censored Gamma)"
+    )
+    double_prob = DistributionsInference.distribution_to_logdensity(
+        double_interval_censored(
+            Gamma(2.0, 1.5), Distributions.Uniform(0, 1);
+            interval = 1.0
+        ),
+        _CENSORED_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(double_prob),),
+        "censored leaf engine logdensity (double-interval-censored Gamma)"
+    )
+    # --- A plain Convolved / Difference delegates to its components -----------
+    # Closed-form components only: a numerically integrated convolution carries
+    # quadrature noise (~1e-7 relative) above this suite's tolerance, and that
+    # route is ConvolvedDistributions' own AD surface, not the codec's.
+    sum_prob = DistributionsInference.distribution_to_logdensity(
+        convolved(Normal(0.5, 0.8), Normal(0.4, 0.6)), _NORMAL_DATA
+    )
+    scen(
+        _engine_target, [0.6, 0.9, 0.3, 0.7], (Constant(sum_prob),),
+        "convolved engine logdensity (Normal + Normal)"
+    )
+    diff_prob = DistributionsInference.distribution_to_logdensity(
+        difference(Normal(1.0, 1.2), Normal(0.2, 0.8)), _NORMAL_DATA
+    )
+    scen(
+        _engine_target, [1.1, 1.0, 0.3, 0.9], (Constant(diff_prob),),
+        "difference engine logdensity (Normal - Normal)"
+    )
+    # A shared component is one parameter set across nesting levels
+    # (`reconstruct` builds it once and reuses it).
+    inc = shared(:inc, Normal(0.8, 0.9))
+    shared_prob = DistributionsInference.distribution_to_logdensity(
+        convolved(Normal(0.5, 0.8), difference(inc, inc)), _NORMAL_DATA
+    )
+    scen(
+        _engine_target, [0.6, 0.9, 0.7, 1.0], (Constant(shared_prob),),
+        "convolved engine logdensity (shared component)"
+    )
+    # A `with_priors` wrapper forwards `reconstruct` to the family it wraps.
+    wrapped_prob = DistributionsInference.distribution_to_logdensity(
+        with_priors(
+            Gamma(2.0, 1.5); priors = Dict(:alpha => LogNormal(log(2.5), 0.3))
+        ),
+        _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(wrapped_prob),),
+        "engine logdensity (with_priors wrapper, Gamma)"
+    )
+    # `NegBin(R, k)` delegates to the `(r, p)` negative binomial.
+    negbin_prob = DistributionsInference.distribution_to_logdensity(
+        NegBin(1.5, 0.8), _COUNT_DATA
+    )
+    scen(
+        _engine_target, [1.7, 0.9], (Constant(negbin_prob),),
+        "engine logdensity (NegBin in mean and dispersion)"
+    )
+    # A hazard effect is fitted with the base law: a scalar effect, and the
+    # multipliers of a piecewise effect (its breakpoints stay fixed).
+    effect_prob = DistributionsInference.distribution_to_logdensity(
+        modify(Weibull(1.5, 2.0), 0.3), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [1.8, 2.2, 0.4], (Constant(effect_prob),),
+        "modified leaf engine logdensity (scalar hazard effect, Weibull)"
+    )
+    piecewise_prob = DistributionsInference.distribution_to_logdensity(
+        modify(
+            Weibull(1.5, 2.0),
+            piecewise_effect(
+                ; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5]
+            )
+        ),
+        _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [1.8, 2.2, 1.1, 2.4, 0.6], (Constant(piecewise_prob),),
+        "modified leaf engine logdensity (piecewise hazard effect, Weibull)"
+    )
+    # --- A lowered phase-type leaf: rates rebuilt into a sub-generator ------
+    phase_type = PhaseTypeDist(PhaseType([1.0, 0.0], [-2.0 2.0; 0.0 -2.0]), 1.0)
+    phase_type_prob = DistributionsInference.distribution_to_logdensity(
+        phase_type, _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(phase_type_prob),),
+        "lowered phase-type engine logdensity (two phases)"
+    )
+    scen(
+        _phase_type_logpdf, [2.2, 1.3],
+        (Constant(phase_type.pt), Constant(1.7)),
+        "lowered phase-type logpdf at 1.7 (two phases)"
+    )
+    scen(
+        _phase_type_cdf, [2.2, 1.3],
+        (Constant(phase_type.pt), Constant(1.7)),
+        "lowered phase-type cdf at 1.7 (two phases)"
+    )
+    scen(
+        _phase_type_cdf, [2.2, 1.3],
+        (Constant(phase_type.pt), Constant(0.1)),
+        "lowered phase-type cdf at 0.1 (two phases)"
+    )
+    truncated_prob = DistributionsInference.distribution_to_logdensity(
+        truncated(Gamma(2.0, 1.5), 0.0, 8.0), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(truncated_prob),),
+        "truncated leaf engine logdensity (truncated Gamma)"
+    )
+
+    # --- A censored leaf inside a ComposedDistributions tree ----------------
+    censored_tree = compose(
+        (
+            a = uncertain(
+                interval_censored(Gamma(2.0, 1.5), 1.0);
+                alpha = LogNormal(log(2.0), 0.2), theta = LogNormal(
+                    log(1.5), 0.2
+                )
+            ),
+            b = LogNormal(0.8, 0.4),
+        )
+    )
+    censored_tree_prob = DistributionsInference.distribution_to_logdensity(
+        censored_tree, _CENSORED_TREE_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(censored_tree_prob),),
+        "engine logdensity (ComposedDistributions tree with a censored leaf)"
+    )
+
+    # --- uncertain(tree) with default priors --------------------------------
+    default_tree = DistributionsInference.distribution_to_logdensity(
+        uncertain(compose((a = Gamma(2.0, 1.5), b = LogNormal(0.8, 0.4)))),
+        _COMPOSED_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3, 0.7, 0.5], (Constant(default_tree),),
+        "engine logdensity (uncertain tree, default priors)"
     )
 
     return out
 end
 
-"""
+# The `DynamicPPL` extension's turing model. It is its own category because
+# DynamicPPL itself needs runtime activity under Enzyme: the store happens in
+# `DynamicPPL._evaluate!!` (the model is stored into the evaluation state) and a
+# plain `@model` with `LogDensityFunction(model; adtype = AutoEnzyme(mode =
+# Enzyme.Forward))` fails the same way, so nothing in this package causes it.
+# The Enzyme entries for this category use `EpiAwareADTools`'s shared
+# `dynamicppl_runtime_activity` mode; every other scenario runs on the strict
+# Enzyme entries.
+function _dynamicppl_scenarios(; with_reference::Bool)
+    out = DIT.Scenario{:gradient, :out}[]
+    turing_ldf = DynamicPPL.LogDensityFunction(
+        DistributionsInference.distribution_to_turing(
+            GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA
+        )
+    )
+    push!(
+        out,
+        _scenario(
+            _turing_target, [2.2, 1.3], (Constant(turing_ldf),),
+            "distribution_to_turing model logdensity " *
+                "(Gamma shape and scale estimated)";
+            with_reference = with_reference
+        )
+    )
+    return out
+end
+
+# Convolutions with no closed form are integrated numerically, so a backend's
+# gradient carries quadrature noise (about 1e-7 relative) against the
+# ForwardDiff reference. They are their own category, run with a looser
+# tolerance (`rtol = 1e-6`) in `test/ad/scenarios.jl`, so the analytic scenarios
+# above keep their machine-precision comparison. Each is a convolution a
+# generation-time or serial-interval fit builds.
+function _quadrature_scenarios(; with_reference::Bool)
+    out = DIT.Scenario{:gradient, :out}[]
+    scen(f, θ, contexts, name) = push!(
+        out,
+        _scenario(f, θ, contexts, name; with_reference = with_reference)
+    )
+    gamma_lognormal = DistributionsInference.distribution_to_logdensity(
+        convolved(Gamma(2.0, 1.5), LogNormal(0.5, 0.4)), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3, 0.4, 0.5], (Constant(gamma_lognormal),),
+        "convolved engine logdensity (Gamma + LogNormal, numerical)"
+    )
+    gamma_exponential = DistributionsInference.distribution_to_logdensity(
+        convolved(Gamma(2.0, 1.5), Exponential(1.2)), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3, 1.1], (Constant(gamma_exponential),),
+        "convolved engine logdensity (Gamma + Exponential, numerical)"
+    )
+    return out
+end
+
+@doc raw"""
     backends()
 
 The AD backends to test, as `(; name, backend)` named tuples. One entry per
@@ -398,14 +670,37 @@ testitem in `test/ad/scenarios.jl`.
 function backends()
     return [
         (name = "ForwardDiff", backend = AutoForwardDiff()),
-        (name = "ReverseDiff (tape)", backend = AutoReverseDiff(compile = false)),
+        (
+            name = "ReverseDiff (tape)",
+            backend = AutoReverseDiff(compile = false),
+        ),
+        (
+            name = "ReverseDiff (compiled)",
+            backend = AutoReverseDiff(compile = true),
+        ),
         (
             name = "Enzyme forward",
-            backend = AutoEnzyme(mode = Enzyme.set_runtime_activity(Enzyme.Forward)),
+            backend = AutoEnzyme(mode = Enzyme.Forward),
         ),
         (
             name = "Enzyme reverse",
-            backend = AutoEnzyme(mode = Enzyme.set_runtime_activity(Enzyme.Reverse)),
+            backend = AutoEnzyme(mode = Enzyme.Reverse),
+        ),
+        (
+            name = "Enzyme forward (runtime activity)",
+            backend = AutoEnzyme(
+                mode = EpiAwareADTools.dynamicppl_runtime_activity(
+                    Enzyme.Forward
+                )
+            ),
+        ),
+        (
+            name = "Enzyme reverse (runtime activity)",
+            backend = AutoEnzyme(
+                mode = EpiAwareADTools.dynamicppl_runtime_activity(
+                    Enzyme.Reverse
+                )
+            ),
         ),
         (name = "Mooncake reverse", backend = AutoMooncake(config = nothing)),
         (name = "Mooncake forward", backend = AutoMooncakeForward()),

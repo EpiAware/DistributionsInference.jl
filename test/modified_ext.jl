@@ -1,184 +1,201 @@
-# DistributionsInference × ModifiedDistributions (DI#17): `parameter_rows`/
-# `reconstruct` for a STANDALONE modifier distribution. Load-bearing checks:
-# a modifier's fixed structure (Affine's scale/shift, Weighted's weight,
-# Modified's effect/link) is peeled through and NOT reported as a row —
-# mirroring ComposedDistributions' own leaf-protocol precedent
-# (`extra_leaf_params` also hides them) — while a `thin` factor IS reported as
-# an extra row; nested modifier layers are peeled and their extras collected
-# in encounter order; every row is fixed (`flat_dimension == 0`); `reconstruct`
-# is the identity at the empty vector and rejects a non-empty one; and the
-# blessed generic `with_priors` + custom-`loglik` pattern (the exact
-# mechanism DI's own core test suite demonstrates for a bare `Gamma`) fits a
-# standalone modifier's native parameter end-to-end.
+# DistributionsInference x ModifiedDistributions: `parameter_rows`/`reconstruct`
+# for a STANDALONE modifier distribution. A modifier delegates to the law it
+# wraps: the native law's rows (estimated under default priors) are the
+# modifier's rows, `reconstruct` rebuilds the native law and puts the layers
+# back, and a layer's own parameters (a thinning factor) are extra fixed rows.
 
 @testsnippet ModifiedFixture begin
     using DistributionsInference, Distributions, ModifiedDistributions
-    using ModifiedDistributions: affine, weight, thin, modify
+    using ModifiedDistributions: affine, weight, thin, modify, gate
+    import DistributionsInference: reconstruct
 end
 
-@testitem "ModifiedDistributions extension loads" setup = [ModifiedFixture] begin
+@testitem "ModifiedDistributions extension loads" setup = [
+    ModifiedFixture,
+] begin
     @test Base.get_extension(
         DistributionsInference,
         :DistributionsInferenceModifiedDistributionsExt
     ) !== nothing
 end
 
-@testitem "parameter_rows: Affine hides scale/shift, reports the inner leaf" setup = [ModifiedFixture] begin
-    d = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0)
-    rows = DistributionsInference.parameter_rows(d)
-    @test length(rows) == 2
-    @test rows[1].name == :shape && rows[1].value == 2.0
-    @test rows[2].name == :scale && rows[2].value == 1.0
-    @test all(row -> row.prior === nothing, rows)
-    sup = (minimum(Gamma(2.0, 1.0)), maximum(Gamma(2.0, 1.0)))
-    @test all(row -> row.support == sup, rows)
-    @test DistributionsInference.flat_dimension(d) == 0
+@testitem "parameter_rows: a modifier reports and estimates the native law's rows" setup = [ModifiedFixture] begin
+    for d in (
+            affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0),
+            weight(Gamma(2.0, 1.0), 5.0),
+            gate(Gamma(2.0, 1.0), 1.0, 3.0),
+        )
+        rows = DistributionsInference.estimated_rows(d)
+        @test [row.name for row in rows] == [:alpha, :theta]
+        @test [row.value for row in rows] == [2.0, 1.0]
+        @test DistributionsInference.flat_dimension(d) == 2
+    end
+    rows = parameter_rows(modify(LogNormal(1.5, 0.5), 0.2; link = identity))
+    @test [row.name for row in rows] == [:mu, :sigma, :effect]
 end
 
-@testitem "parameter_rows: Weighted hides the weight" setup = [ModifiedFixture] begin
-    d = weight(Normal(2.0, 1.0), 5.0)
-    rows = DistributionsInference.parameter_rows(d)
-    @test length(rows) == 2
-    @test [row.name for row in rows] == [:mu, :sigma]
-    @test [row.value for row in rows] == [2.0, 1.0]
-end
-
-@testitem "parameter_rows: thin reports the extra :thin row" setup = [ModifiedFixture] begin
+@testitem "parameter_rows: thin adds a fixed :thin row after the native rows" setup = [ModifiedFixture] begin
     d = thin(Gamma(2.0, 1.0), 0.3)
-    rows = DistributionsInference.parameter_rows(d)
-    @test length(rows) == 3
-    @test [row.name for row in rows] == [:shape, :scale, :thin]
+    rows = parameter_rows(d)
+    @test [row.name for row in rows] == [:alpha, :theta, :thin]
     @test rows[3].value == 0.3
     @test rows[3].support == (0.0, 1.0)
-    # Reported (inventoried), but not automatically ESTIMATED — every row is
-    # fixed by default (see this file's header note); flat_dimension stays 0.
-    @test DistributionsInference.flat_dimension(d) == 0
-    @test length(DistributionsInference.estimated_rows(d)) == 0
-end
-
-@testitem "parameter_rows: Modified hides the hazard effect/link" setup = [ModifiedFixture] begin
-    d = modify(LogNormal(1.5, 0.5), 0.2; link = :identity)
-    rows = DistributionsInference.parameter_rows(d)
-    @test length(rows) == 2
-    @test [row.name for row in rows] == [:mu, :sigma]
+    @test rows[3].prior === nothing
+    @test DistributionsInference.flat_dimension(d) == 2
+    @test length(DistributionsInference.estimated_rows(d)) == 2
 end
 
 @testitem "parameter_rows: nested modifiers peel through and collect extras" setup = [ModifiedFixture] begin
-    # thin(affine(Gamma(...))): the affine's scale/shift stay hidden, the
-    # thin factor is the one reported extra, and the native rows come from
-    # the innermost Gamma.
     d = thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), 0.4)
-    rows = DistributionsInference.parameter_rows(d)
-    @test length(rows) == 3
-    @test [row.name for row in rows] == [:shape, :scale, :thin]
+    rows = parameter_rows(d)
+    @test [row.name for row in rows] == [:alpha, :theta, :thin]
     @test [row.value for row in rows] == [2.0, 1.0, 0.4]
 end
 
-@testitem "parameter_rows: double-thin diverges from the tree-context report (#30)" setup = [ModifiedFixture] begin
-    # thin(thin(Gamma(...))): the standalone path collects BOTH thin factors
-    # but collides on the name :thin (four rows, two named :thin), while
-    # ComposedDistributions' own tree-context `params_table` (reached via
-    # ModifiedDistributionsComposedDistributionsExt's `extra_leaf_params`)
-    # returns early at the first ThinOp and silently drops the inner factor
-    # (three rows). Neither behaviour is right, and a leaf should report the
-    # same parameter set standalone as inside a tree — captured broken here
-    # rather than fixed, since the fix (e.g. indexing repeated extra names
-    # thin_1/thin_2) must land on both packages in lockstep (#30).
-    using ComposedDistributions: compose, params_table
+@testitem "parameter_rows: double-thin agrees with the tree-context report (#30)" setup = [ModifiedFixture] begin
+    # thin(thin(Gamma(...))): repeated thin factors are named by
+    # `ModifiedDistributions.thin_layer_key` (`:thin_1` outermost, `:thin_2`),
+    # standalone and inside a composed tree alike.
+    using ComposedDistributions: compose, composed_to_table
 
     d = thin(thin(Gamma(2.0, 1.0), 0.3), 0.5)
 
     standalone_rows = DistributionsInference.parameter_rows(d)
-    @test length(standalone_rows) == 4
     @test [row.name for row in standalone_rows] ==
-        [:shape, :scale, :thin, :thin]
+        [:alpha, :theta, :thin_1, :thin_2]
     @test [row.value for row in standalone_rows] == [2.0, 1.0, 0.5, 0.3]
 
-    tree = compose((leaf = d,))
-    tbl = params_table(tree)
-    @test length(tbl.edge) == 3
-    @test collect(tbl.param) == [:shape, :scale, :thin]
-    @test collect(tbl.value) == [2.0, 1.0, 0.5]
-
-    # The property that should hold and currently does not: a leaf reports
-    # the same parameter count standalone as inside a tree.
-    @test_broken length(standalone_rows) == length(tbl.edge)
+    tbl = composed_to_table(compose((leaf = d,)))
+    is_param = tbl.role .== :param
+    @test tbl.param[is_param] == [row.name for row in standalone_rows]
+    @test tbl.value[is_param] == [row.value for row in standalone_rows]
 end
 
-@testitem "reconstruct: identity at the empty vector, rejects non-empty" setup = [ModifiedFixture] begin
+@testitem "reconstruct: rebuilds the native law and keeps every layer" setup = [
+    ModifiedFixture,
+] begin
+    using ModifiedDistributions: get_dist, get_scale, get_shift, get_weight
+    using ModifiedDistributions: get_factor
+    x = [3.0, 2.0]
+
     d = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0)
-    @test DistributionsInference.reconstruct(d, Float64[]) === d
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(d, [1.0])
+    r = reconstruct(d, x)
+    @test get_dist(r) == Gamma(3.0, 2.0)
+    @test get_scale(r) == 2.0 && get_shift(r) == 1.0
+
+    w = reconstruct(weight(Gamma(2.0, 1.0), 5.0), x)
+    @test get_dist(w) == Gamma(3.0, 2.0) && get_weight(w) == 5.0
+
+    t = reconstruct(
+        thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), 0.4), x
+    )
+    @test get_factor(t) == 0.4
+    @test get_scale(get_dist(t)) == 2.0
+    @test get_dist(get_dist(t)) == Gamma(3.0, 2.0)
+
+    m = reconstruct(
+        modify(LogNormal(1.5, 0.5), 0.2; link = identity), [1.0, 0.4, 0.9]
+    )
+    @test get_dist(m) == LogNormal(1.0, 0.4)
+    @test ModifiedDistributions.get_effect(m) == 0.9
+
+    # An unchanged vector gives back the same law.
+    @test reconstruct(d, [2.0, 1.0]) == d
+    @test_throws DimensionMismatch reconstruct(d, [1.0])
 end
 
-@testitem "end-to-end: with_priors + a custom loglik fits a standalone modifier" setup = [ModifiedFixture] begin
+@testitem "end-to-end: a standalone modifier is fitted by an unconstrained Optim fit" setup = [ModifiedFixture, OptimFit] begin
     using Random
-
-    # An Affine over a Gamma: the affine's own scale/shift stay fixed
-    # structure (hidden from parameter_rows entirely, closed over in the
-    # loglik below), while BOTH the Gamma's native parameters are estimated —
-    # with_priors' documented "estimate everything" default, via the
-    # generic bare-row-vector path (parameter_rows(d) alone makes this
-    # reachable; no bespoke "make this Affine estimated" mechanism is needed,
-    # following the pattern shipped in DistributionsInference#23.
-    affine_scale, affine_shift = 1.5, 0.5
     true_shape, true_scale = 3.0, 1.2
-    rng = Random.Xoshiro(1)
+    template = affine(Gamma(2.0, 1.0); scale = 1.5, shift = 0.5)
     data = rand(
-        rng, affine(
-            Gamma(true_shape, true_scale);
-            scale = affine_scale, shift = affine_shift
-        ), 800
+        Xoshiro(1),
+        affine(Gamma(true_shape, true_scale); scale = 1.5, shift = 0.5), 800
     )
+    fitted = optim_fit(template, data)
+    fitted_gamma = ModifiedDistributions.get_dist(fitted)
+    @test abs(shape(fitted_gamma) - true_shape) < 0.6
+    @test abs(scale(fitted_gamma) - true_scale) < 0.6
+    @test ModifiedDistributions.get_scale(fitted) == 1.5
+end
 
-    template = affine(Gamma(2.0, 1.0); scale = affine_scale, shift = affine_shift)
-    rows = DistributionsInference.with_priors(
-        template; priors = Dict(:shape => LogNormal(log(2.0), 0.5))
+@testitem "a scalar hazard effect is an estimated row and is rebuilt" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = modify(Weibull(1.5, 2.0), 0.3)
+    rows = parameter_rows(d)
+    @test [r.name for r in rows] == [:alpha, :theta, :effect]
+    @test all(r -> r.prior isa Distribution, rows)
+    rebuilt = DistributionsInference.reconstruct(d, [1.8, 2.2, 0.6])
+    @test ModifiedDistributions.get_effect(rebuilt) == 0.6
+    @test ModifiedDistributions.get_dist(rebuilt) == Weibull(1.8, 2.2)
+end
+
+@testitem "a piecewise effect fits its positive multipliers and fixes its breaks" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = modify(
+        Weibull(1.5, 2.0),
+        piecewise_effect(; breaks = [1.0, 3.0], multipliers = [1.0, 2.0, 0.5])
     )
-    @test rows[1].name == :shape && rows[1].prior isa LogNormal
-    # :scale (the Gamma's own, not the Affine's) gets a support-derived
-    # default prior — with_priors fills EVERY row, not just the
-    # overridden one.
-    @test rows[2].name == :scale && rows[2].prior !== nothing
-    @test DistributionsInference.flat_dimension(rows) == 2
+    rows = parameter_rows(d)
+    @test [r.name for r in rows] ==
+        [
+        :alpha, :theta, :multiplier_1, :multiplier_2, :multiplier_3,
+        :breaks_1, :breaks_2,
+    ]
+    @test [r.prior === nothing for r in rows] ==
+        [false, false, false, false, false, true, true]
+    rebuilt = DistributionsInference.reconstruct(d, [1.8, 2.2, 1.1, 2.5, 0.4])
+    @test ModifiedDistributions.get_multipliers(rebuilt) == [1.1, 2.5, 0.4]
+    @test ModifiedDistributions.get_breaks(rebuilt) == [1.0, 3.0]
+end
 
-    # A loglik that rebuilds the concrete Affine(Gamma(...)) from the rows'
-    # values, closing over the fixed affine scale/shift (not part of the row
-    # set at all).
-    loglik(built, ds) = sum(
-        y -> logpdf(
-            affine(
-                Gamma(built[1].value, built[2].value);
-                scale = affine_scale, shift = affine_shift
-            ),
-            y
-        ),
-        ds
-    )
-    prob = DistributionsInference.distribution_to_logdensity(rows, data; loglik = loglik)
+@testitem "a gate keeps its window and structural multipliers fixed" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = gate(Weibull(1.5, 2.0), 1.0, 3.0)
+    rows = parameter_rows(d)
+    @test [r.name for r in rows] == [:alpha, :theta, :breaks_1, :breaks_2]
+    rebuilt = DistributionsInference.reconstruct(d, [1.8, 2.2])
+    @test ModifiedDistributions.get_breaks(rebuilt) == [1.0, 3.0]
+    @test ModifiedDistributions.get_multipliers(rebuilt) == [0.0, 1.0, 0.0]
+end
 
-    function metropolis(prob, x0; n = 5000, step = 0.1, rng = rng)
-        x = copy(x0)
-        lp = DistributionsInference.logdensity(prob, x)
-        draws = Vector{Vector{Float64}}(undef, n)
-        for i in 1:n
-            prop = x .+ step .* randn(rng, length(x))
-            if any(<=(0), prop)
-                draws[i] = copy(x)
-                continue
-            end
-            lp_prop = DistributionsInference.logdensity(prob, prop)
-            if log(rand(rng)) < lp_prop - lp
-                x, lp = prop, lp_prop
-            end
-            draws[i] = copy(x)
-        end
-        return draws
+@testitem "a per-bin vector effect has one row per bin; a function effect has none" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = modify(Poisson(3.0), [0.1, 0.2, 0.3])
+    @test [r.name for r in parameter_rows(d)] ==
+        [:lambda, :effect_1, :effect_2, :effect_3]
+    rebuilt = DistributionsInference.reconstruct(d, [3.5, 0.5, 0.6, 0.7])
+    @test ModifiedDistributions.get_effect(rebuilt) == [0.5, 0.6, 0.7]
+    callable = modify(Weibull(1.5, 2.0), t -> 0.2)
+    @test [r.name for r in parameter_rows(callable)] == [:alpha, :theta]
+end
+
+@testitem "two hazard-effect layers are refused with a clear error" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = modify(modify(Weibull(1.5, 2.0), 0.3), 0.1)
+    err = try
+        parameter_rows(d)
+    catch e
+        e
     end
+    @test err isa ArgumentError
+    @test occursin("one `Modified` layer", err.msg)
+end
 
-    draws = metropolis(prob, [2.0, 1.0])
-    burn = draws[1501:end]
-    post_mean = sum(burn) / length(burn)
-    @test abs(post_mean[1] - true_shape) < 0.6
-    @test abs(post_mean[2] - true_scale) < 0.6
+@testitem "a hazard effect is fitted end to end" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    using Bijectors, Optim, Random, LogDensityProblems
+    truth = modify(Weibull(1.6, 2.0), 0.7)
+    data = rand(Random.Xoshiro(4), truth, 400)
+    prob = dist_to_logdensity(
+        modify(Weibull(1.2, 1.5), 0.0), data; unconstrained = true
+    )
+    z0 = DistributionsInference.to_unconstrained(prob)
+    f(z) = -LogDensityProblems.logdensity(prob, z)
+    res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 300))
+    @test f(Optim.minimizer(res)) < f(z0)
+    fitted = DistributionsInference.objective_to_distribution(
+        prob, Optim.minimizer(res)
+    )
+    @test ModifiedDistributions.get_dist(fitted) isa Weibull
 end

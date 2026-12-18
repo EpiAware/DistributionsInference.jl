@@ -1,17 +1,18 @@
-module DistributionsInferenceDynamicPPLFlexiChainsExt
+module DistributionsInferenceDynamicPPLReadbackExt
 
-# DistributionsInference x DynamicPPL x FlexiChains: the `VarName`-keyed chain
-# readback (DI#4). A chain sampled from `distribution_to_turing` is keyed by
-# `VarName`, so rename it onto the estimated rows' dotted `Symbol` names and
-# hand it to the `Symbol`-keyed readback in core (`src/inference.jl`).
-# `FlexiChains` is a hard dependency of `DistributionsInference`, so this
-# extension only needs `DynamicPPL` as its trigger.
+# DistributionsInference x DynamicPPL: the `VarName`-keyed chain readback.
+# It is named for what it adds, the readback, and not for FlexiChains, which is
+# a hard dependency and loads regardless. A chain sampled from
+# `distribution_to_turing` is keyed by `VarName`, so rename it onto the
+# estimated rows' dotted `Symbol` names and hand it to the `Symbol`-keyed
+# readback in core (`src/inference.jl`). This extension only needs `DynamicPPL`
+# as its trigger.
 # Docstrings live on the stubs in `src/inference.jl`.
 
 using DistributionsInference: DistributionsInference, estimated_rows,
     _row_varname
 import DistributionsInference: inference_to_distribution,
-    inference_to_distributions
+    inference_to_parameters
 using DynamicPPL: VarName
 using FlexiChains: FlexiChains
 
@@ -42,8 +43,8 @@ function _to_symbol_chain(
     return FlexiChains.map_parameters(chain) do vn
         haskey(lookup, vn) || throw(
             ArgumentError(
-                "chain parameter $vn is not one of $(typeof(obj))'s estimated " *
-                    "rows at prefix $(repr(prefix))"
+                "chain parameter $vn is not one of $(typeof(obj))'s " *
+                    "estimated rows at prefix $(repr(prefix))"
             )
         )
         lookup[vn]
@@ -52,28 +53,20 @@ end
 
 # `prefix` must match the one `distribution_to_turing` was called with; every
 # other keyword forwards to the `Symbol`-keyed method.
-function inference_to_distributions(
+function inference_to_distribution(
+        obj, chain::FlexiChains.FlexiChain{<:VarName}, reduction = nothing;
+        prefix::Symbol = :d, kwargs...
+    )
+    symbol_chain = _to_symbol_chain(obj, chain, prefix)
+    return inference_to_distribution(obj, symbol_chain, reduction; kwargs...)
+end
+
+function inference_to_parameters(
         obj, chain::FlexiChains.FlexiChain{<:VarName};
         prefix::Symbol = :d, kwargs...
     )
     symbol_chain = _to_symbol_chain(obj, chain, prefix)
-    return inference_to_distributions(obj, symbol_chain; kwargs...)
+    return inference_to_parameters(obj, symbol_chain; kwargs...)
 end
 
-function inference_to_distribution(
-        obj, chain::FlexiChains.FlexiChain{<:VarName};
-        prefix::Symbol = :d, kwargs...
-    )
-    symbol_chain = _to_symbol_chain(obj, chain, prefix)
-    return inference_to_distribution(obj, symbol_chain; kwargs...)
-end
-
-function inference_to_distribution(
-        obj, chain::FlexiChains.FlexiChain{<:VarName}, summary;
-        prefix::Symbol = :d, kwargs...
-    )
-    symbol_chain = _to_symbol_chain(obj, chain, prefix)
-    return inference_to_distribution(obj, symbol_chain, summary; kwargs...)
-end
-
-end # module DistributionsInferenceDynamicPPLFlexiChainsExt
+end # module DistributionsInferenceDynamicPPLReadbackExt

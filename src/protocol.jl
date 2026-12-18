@@ -4,7 +4,7 @@
 # the engine's flat vector spans exactly those rows, in `parameter_rows` order.
 #
 # A downstream package opts in by extending `parameter_rows`/`reconstruct` on
-# its own type; DistributionsInference need not be loaded at that end (CD#185).
+# its own type; DistributionsInference need not be loaded at that end.
 
 @doc "
 
@@ -60,8 +60,8 @@ true
 function parameter_rows(obj)
     throw(
         ArgumentError(
-            "no `parameter_rows` method for $(typeof(obj)); implement the fit " *
-                "protocol's `parameter_rows(obj)` for this type"
+            "no `parameter_rows` method for $(typeof(obj)); implement the " *
+                "fit protocol's `parameter_rows(obj)` for this type"
         )
     )
 end
@@ -144,8 +144,8 @@ vector.
 `reconstruct(obj, x)` returns a new object of the same kind as `obj` with each
 estimated parameter (an [`estimated_rows`](@ref)`(obj)` row, in
 [`parameter_rows`](@ref) order) taken from `x`, and every fixed parameter held
-at its value in `obj`. `x` is [`flat_dimension`](@ref)`(obj)` long — empty when
-`obj` estimates nothing, in which case `reconstruct(obj, x) == obj`.
+at its value in `obj`. `x` is [`flat_dimension`](@ref)`(obj)` long — empty
+when `obj` estimates nothing, in which case `reconstruct(obj, x) == obj`.
 
 This is the companion hook every fittable object implements with its own
 method, alongside [`parameter_rows`](@ref). The engine's
@@ -219,21 +219,20 @@ function reconstruct(rows::AbstractVector{<:NamedTuple}, x::AbstractVector)
                 "carry $n estimated parameter(s)"
         )
     )
-    out = Vector{Any}(undef, length(rows))
+    n == 0 && return collect(rows)
+    idx = Vector{Int}(undef, length(rows))
     j = 0
     for i in eachindex(rows)
-        row = rows[i]
-        if row.prior === nothing
-            out[i] = row
-        else
-            j += 1
-            out[i] = merge(row, (value = x[j],))
-        end
+        idx[i] = rows[i].prior === nothing ? 0 : (j += 1)
     end
-    return out
+    T = eltype(x)
+    return map(rows, idx) do row, k
+        return k == 0 ? merge(row, (value = convert(T, row.value),)) :
+            merge(row, (value = x[k],))
+    end
 end
 
-# The concrete-field-under-AD guard (#48), run just before `reconstruct` at
+# The concrete-field-under-AD guard, run just before `reconstruct` at
 # both call sites so a concretely-typed estimated field fails legibly rather
 # than as an opaque `MethodError` from inside the AD backend.
 
@@ -247,9 +246,10 @@ _is_plain_scalar(::Type{T}) where {T} = isconcretetype(T) && fieldcount(T) == 0
     throw(
         ArgumentError(
             "reconstruct(::$objtype, x) would assign estimated parameter " *
-                "`$name` into a field concretely typed $declared, which cannot " *
-                "hold a value of type $xi_type; leave the field generically typed " *
-                "(e.g. `$name::S`) so gradient dual numbers can flow through it"
+                "`$name` into a field concretely typed $declared, which " *
+                "cannot hold a value of type $xi_type; leave the field " *
+                "generically typed (e.g. `$name::S`) so gradient dual " *
+                "numbers can flow through it"
         )
     )
 end
@@ -262,7 +262,7 @@ once.
 `_concrete_field_candidates(objtype, rows)` walks the estimated `rows`
 [`distribution_to_logdensity`](@ref) already derived at construction and keeps
 the `(index, name, declared_type)` triples the concrete-field-under-AD guard
-(#48) must check: `index` into the estimated flat vector, `name` the row's
+ must check: `index` into the estimated flat vector, `name` the row's
 own struct field, `declared_type` that field's concrete type. A row with a
 dotted `name` (a nested structure this generic check does not introspect) or
 a non-concrete declared type is dropped, so a properly generic object gets an
@@ -401,3 +401,10 @@ round(DistributionsInference.extra_logprior(
 - [`extra_prior_state`](@ref): precomputed once, threaded in as `state`.
 "
 extra_logprior(obj, reconstructed, x, state) = 0.0
+
+# The tag a component carries when it is shared across positions of a larger
+# distribution (a `ComposedDistributions.Shared` leaf), or `nothing` for an
+# ordinary component. A convolution's codec reads it so that every occurrence of
+# one tag is a single parameter set. The `ComposedDistributions` extension adds
+# the `Shared` method.
+_share_tag(::Any) = nothing

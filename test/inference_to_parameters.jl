@@ -28,8 +28,8 @@
 
     nt = DistributionsInference.inference_to_parameters(leaf, chain)
     @test keys(nt) == (Symbol("leaf.shape"), Symbol("leaf.scale"))
-    @test length(nt[Symbol("leaf.shape")]) == length(nt[Symbol("leaf.scale")]) ==
-        n
+    @test length(nt[Symbol("leaf.shape")]) ==
+        length(nt[Symbol("leaf.scale")]) == n
 
     sub = DistributionsInference.inference_to_parameters(
         leaf, chain; draws = 2:4
@@ -59,7 +59,7 @@ end
     @test sub.shape == values_[[1, 3]]
 end
 
-@testitem "inference_to_parameters: every draws form agrees with inference_to_distributions' selection" setup = [
+@testitem "inference_to_parameters: every draws form agrees with inference_to_distribution(each = true)'s selection" setup = [
     GammaLeafFixture,
 ] begin
     using FlexiChains: FlexiChains
@@ -75,8 +75,8 @@ end
         nt = DistributionsInference.inference_to_parameters(
             leaf, chain; draws = draws, rng = Random.Xoshiro(11)
         )
-        dists = DistributionsInference.inference_to_distributions(
-            leaf, chain; draws = draws, rng = Random.Xoshiro(11)
+        dists = DistributionsInference.inference_to_distribution(
+            leaf, chain; draws = draws, rng = Random.Xoshiro(11), each = true
         )
         @test collect(nt.shape) == [d.α for d in dists]
     end
@@ -96,7 +96,7 @@ end
     )
 
     # `draws = 1:3` on a 2-chain run is chain 1's own draws — the same
-    # chain-major pooling trap `inference_to_distributions` documents.
+    # chain-major pooling trap `inference_to_distribution` documents.
     @test DistributionsInference.inference_to_parameters(
         leaf, chain; draws = 1:3
     ).shape == chain1
@@ -107,7 +107,7 @@ end
         vcat(chain1, chain2)
 end
 
-@testitem "inference_to_parameters: an object estimating nothing returns NamedTuple()" setup = [
+@testitem "inference_to_parameters: an object estimating nothing is refused" setup = [
     GammaLeafFixture,
 ] begin
     using FlexiChains: FlexiChains
@@ -118,9 +118,9 @@ end
     chain = FlexiChains.FlexiChain{Symbol}(
         5, 1, Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
     )
-    @test DistributionsInference.inference_to_parameters(
+    @test_throws ArgumentError DistributionsInference.inference_to_parameters(
         fixed_leaf, chain
-    ) == NamedTuple()
+    )
 end
 
 @testitem "inference_to_parameters: raw draws with no chain, and nchains" setup = [
@@ -330,7 +330,8 @@ end
 
     # The explicit pooled range is chain 1 only — the same chain-major
     # pooling trap every other verb in this family documents.
-    mvn_chain1_only = DistributionsInference.inference_to_parameter_distribution(
+    mvn_chain1_only =
+        DistributionsInference.inference_to_parameter_distribution(
         leaf, chain; draws = 1:4
     )
     @test mean(mvn_chain1_only)[1] ≈ mean(log.(chain1))
