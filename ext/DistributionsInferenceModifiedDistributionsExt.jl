@@ -183,7 +183,9 @@ function reconstruct(d::AbstractModifiedDistribution, x::AbstractVector)
         )
     )
     effect = _new_effect(layer, view(x, (n + 1):length(x)))
-    return _rewrap(d, reconstruct(native, view(x, 1:n)), effect)
+    inner = reconstruct(native, view(x, 1:n))
+    return effect === nothing ? _rewrap(d, inner, nothing) :
+        _rewrap(d, inner, effect)
 end
 
 end # module DistributionsInferenceModifiedDistributionsExt
