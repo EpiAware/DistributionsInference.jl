@@ -173,6 +173,18 @@ end
     ]
     @test DistributionsInference.reconstruct(fixed_rows, Float64[]) ==
         fixed_rows
+
+    series = [
+        (
+            name = Symbol("R[$t]"), value = 1.0,
+            prior = LogNormal(0.0, 0.5), support = (0.0, Inf),
+        ) for t in 1:4
+    ]
+    series_out = DistributionsInference.reconstruct(series, fill(1.2f0, 4))
+    @test isconcretetype(eltype(series_out))
+    @test typeof(series_out[1].value) == Float32
+    @test eltype(rebuilt) <: NamedTuple
+    @test eltype(rebuilt) !== NamedTuple
 end
 
 @testitem "extra_logprior: neutral by default, wired for an overriding type" setup = [ToyFixture] begin

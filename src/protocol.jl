@@ -219,18 +219,17 @@ function reconstruct(rows::AbstractVector{<:NamedTuple}, x::AbstractVector)
                 "carry $n estimated parameter(s)"
         )
     )
-    out = Vector{Any}(undef, length(rows))
+    n == 0 && return collect(rows)
+    idx = Vector{Int}(undef, length(rows))
     j = 0
     for i in eachindex(rows)
-        row = rows[i]
-        if row.prior === nothing
-            out[i] = row
-        else
-            j += 1
-            out[i] = merge(row, (value = x[j],))
-        end
+        idx[i] = rows[i].prior === nothing ? 0 : (j += 1)
     end
-    return out
+    T = eltype(x)
+    return map(rows, idx) do row, k
+        return k == 0 ? merge(row, (value = convert(T, row.value),)) :
+            merge(row, (value = x[k],))
+    end
 end
 
 # The concrete-field-under-AD guard, run just before `reconstruct` at
