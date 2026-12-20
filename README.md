@@ -100,7 +100,7 @@ The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/
 ## Related packages
 
 - [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) defines the distributions this fits; a type that has a `logpdf` and can name its scalar parameters is a candidate.
-- [ComposedDistributions.jl](https://composeddistributions.epiaware.org/dev/) builds a distribution by composing others into chains, branches and outcomes; a package extension here reads a composed tree's generated codec directly, so its estimated leaves, pooled and shared parameters included, are fittable as they stand.
+- [ComposedDistributions.jl](https://composeddistributions.epiaware.org/dev/) builds a distribution by composing others into chains, branches and outcomes; this package reads a composed tree's generated codec directly, so its estimated leaves, pooled and shared parameters included, are fittable as they stand.
 - [ModifiedDistributions.jl](https://modifieddistributions.epiaware.org/dev/) wraps a distribution to change one behaviour, such as rescaling, likelihood weighting or a hazard shift.
   A package extension here makes standalone modifiers fittable alongside composed leaves.
 - [ReparameterisedDistributions.jl](https://reparameteriseddistributions.epiaware.org/dev/) switches a family between parameter conventions, so a distribution can be fitted in the coordinates its priors were elicited in rather than the family's native ones.
@@ -109,7 +109,7 @@ The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/
 - [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) lowers a delay to a phase-type or Markov chain representation.
   A package extension here makes the rates of an `ErlangChain`, `Coxian`, `CTMC` or `PhaseType` fittable.
 
-The standard `Distributions.jl` families are covered by the package itself, and ComposedDistributions and ModifiedDistributions by extensions.
+The standard `Distributions.jl` families are covered by the package itself, and ModifiedDistributions by an extension.
 For the rest, the two protocol methods are yours to write.
 
 ## Where to learn more

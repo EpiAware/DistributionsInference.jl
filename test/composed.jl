@@ -65,15 +65,6 @@
     shared_tree = compose((a = shared_leaf, b = shared_leaf))
 end
 
-@testitem "ComposedDistributions extension loads" setup = [
-    ComposedFixture,
-] begin
-    @test Base.get_extension(
-        DistributionsInference,
-        :DistributionsInferenceComposedDistributionsExt
-    ) !== nothing
-end
-
 @testitem "parameter_rows: dotted edge.param names, prior passed through" setup = [ComposedFixture] begin
     rows = DistributionsInference.parameter_rows(plain_tree)
     tbl = composed_to_table(plain_tree)
