@@ -2,9 +2,9 @@
 # (`parameter_rows`/`reconstruct`) for the lowered phase-type objects.
 #
 # Rates are the fitted parameters. `ErlangChain`, `Coxian` and `CTMC` report
-# one positive `rate_*` row per rate that `LoweredDistributions.update`
+# one positive `rate_*` row per rate that `LoweredDistributions.with_parameters`
 # edits (for a `CTMC`, the transitions that exist: an absent transition stays
-# absent), and `reconstruct` passes the flat vector to `update`.
+# absent), and `reconstruct` passes the flat vector to `with_parameters`.
 #
 # A `PhaseType` is fitted through rates too, so that every vector of positive
 # rows is a valid sub-generator: `rate_i_j` for each existing off-diagonal
@@ -28,7 +28,7 @@ end
 
 _rate_row(name, value) = _estimated(name, value, (0.0, Inf))
 
-# --- ErlangChain, Coxian, CTMC: one rate per `update` position ---------------
+# --- ErlangChain, Coxian, CTMC: one rate per `with_parameters` position ----
 
 _rate_names(e::ErlangChain) = [Symbol(:rate_, s.name) for s in e.stages]
 _rate_names(c::Coxian) = [Symbol(:rate_, i) for i in eachindex(c.rates)]
@@ -52,7 +52,7 @@ function parameter_rows(l::Union{ErlangChain, Coxian, CTMC})
 end
 
 function reconstruct(l::Union{ErlangChain, Coxian, CTMC}, x::AbstractVector)
-    return LoweredDistributions.update(l, x)
+    return LoweredDistributions.with_parameters(l, x)
 end
 
 # --- PhaseType: initial weights, off-diagonal rates, exit rates --------------

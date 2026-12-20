@@ -366,7 +366,8 @@ end
     prob = DistributionsInference.distribution_to_logdensity(tree, data)
     x = Float64[row.value for row in rows]
     @test isfinite(LogDensityProblems.logdensity(prob, x))
-    @test DistributionsInference.reconstruct(tree, x) isa Sequential
+    @test DistributionsInference.reconstruct(tree, x) isa
+        ComposedDistributions.Sequential
 end
 
 @testitem "a tree truncated on one event is fitted through its tree" setup = [
