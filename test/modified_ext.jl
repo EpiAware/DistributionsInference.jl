@@ -199,3 +199,40 @@ end
     )
     @test ModifiedDistributions.get_dist(fitted) isa Weibull
 end
+
+@testitem "a thinning schedule keeps its layer and reports its rows" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = thin(Gamma(2.0, 1.0), [1.0, 3.0], [0.2, 0.5, 0.9])
+    rows = parameter_rows(d)
+    @test [r.name for r in rows] == [
+        :alpha, :theta, :thin_breaks_1, :thin_breaks_2,
+        :thin_prob_1, :thin_prob_2, :thin_prob_3,
+    ]
+    @test [r.value for r in rows[3:end]] == [1.0, 3.0, 0.2, 0.5, 0.9]
+    @test all(r -> r.prior === nothing, rows[3:end])
+    @test DistributionsInference.flat_dimension(d) == 2
+    rebuilt = DistributionsInference.reconstruct(d, [3.0, 1.5])
+    @test rebuilt isa ModifiedDistributions.TimeThinned
+    @test ModifiedDistributions.get_dist(rebuilt) == Gamma(3.0, 1.5)
+    @test ModifiedDistributions.get_prob(rebuilt) ==
+        ModifiedDistributions.get_prob(d)
+end
+
+@testitem "a tilt keeps its layer and reports its rate" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = ModifiedDistributions.Tilted(Gamma(2.0, 1.0), 0.2)
+    rows = parameter_rows(d)
+    @test [r.name for r in rows] == [:alpha, :theta, :rate]
+    @test rows[3].value == 0.2
+    @test rows[3].prior === nothing
+    rebuilt = DistributionsInference.reconstruct(d, [3.0, 1.5])
+    @test rebuilt isa ModifiedDistributions.Tilted
+    @test ModifiedDistributions.get_rate(rebuilt) == 0.2
+    @test ModifiedDistributions.get_dist(rebuilt) == Gamma(3.0, 1.5)
+end
+
+@testitem "two thinning schedules are refused" begin
+    using DistributionsInference, ModifiedDistributions, Distributions
+    d = thin(thin(Gamma(2.0, 1.0), [1.0], [0.2, 0.5]), [2.0], [0.3, 0.6])
+    @test_throws ArgumentError parameter_rows(d)
+end

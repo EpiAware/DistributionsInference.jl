@@ -23,10 +23,11 @@ module DistributionsInferenceModifiedDistributionsExt
 using DistributionsInference: DistributionsInference
 using ModifiedDistributions: ModifiedDistributions,
     AbstractModifiedDistribution,
-    Affine, Modified, Transformed, Weighted,
-    PiecewiseEffect, affine, get_breaks, get_dist, get_effect, get_factor,
-    get_link, get_multipliers, get_scale, get_shift, get_weight, modify,
-    piecewise_effect, thin, thin_factors, thin_layer_key, weight
+    Affine, Modified, PiecewiseEffect, PiecewiseProbability, TimeThinned,
+    Tilted, Transformed, Weighted,
+    affine, get_breaks, get_dist, get_effect, get_factor, get_link,
+    get_multipliers, get_prob, get_rate, get_scale, get_shift, get_weight,
+    modify, piecewise_effect, thin, thin_factors, thin_layer_key, weight
 import DistributionsInference: parameter_rows, reconstruct
 
 # The innermost non-modifier distribution, peeled with `get_dist`.
@@ -54,6 +55,12 @@ function _rewrap(d::Transformed, inner, effect)
     factor === nothing && return inner
     return thin(_rewrap(get_dist(d), inner, effect), factor)
 end
+function _rewrap(d::TimeThinned, inner, effect)
+    return TimeThinned(_rewrap(get_dist(d), inner, effect), get_prob(d))
+end
+function _rewrap(d::Tilted, inner, effect)
+    return Tilted(_rewrap(get_dist(d), inner, effect), get_rate(d))
+end
 function _rewrap(d::Modified, inner, effect)
     return modify(
         _rewrap(get_dist(d), inner, effect), something(effect, get_effect(d));
@@ -77,6 +84,10 @@ end
 _layers(d) = ()
 _layers(d::AbstractModifiedDistribution) = (d, _layers(get_dist(d))...)
 
+_fixed(name, value, support) = (
+    name = name, value = value, prior = nothing, support = support,
+)
+
 # The effect parameters of a layer as rows. A scalar effect is the row `effect`
 # and a per-bin vector effect is `effect_1`, `effect_2`, ... (any real number,
 # the log hazard multiplier under the log link). A piecewise effect has one row
@@ -97,10 +108,7 @@ function _effect_rows(effect::AbstractVector{<:Real}, layer)
 end
 function _effect_rows(::PiecewiseEffect, layer)
     breaks = [
-        (
-            name = Symbol(:breaks_, i), value = b, prior = nothing,
-            support = (-Inf, Inf),
-        )
+        _fixed(Symbol(:breaks_, i), b, (-Inf, Inf))
             for (i, b) in enumerate(get_breaks(layer))
     ]
     _is_structural(layer) && return breaks
@@ -134,19 +142,56 @@ function _new_effect(::PiecewiseEffect, layer, x)
     )
 end
 
-# The rows a layer adds itself (currently the thinning factors, outermost
-# first), named by `ModifiedDistributions.thin_layer_key` (`:thin` for one
-# layer, `:thin_1` outermost, `:thin_2`, ... for several), the same keys the
-# composed-tree table uses. Every one is fixed.
+# The rows the layers add themselves, every one fixed: the thinning factors
+# (outermost first, named by `ModifiedDistributions.thin_layer_key`, the keys
+# the composed-tree table uses), the breaks and probabilities of a piecewise
+# detection probability (`thin_breaks_k`, `thin_prob_k`) and the rate of a tilt.
+# A thinning probability is not identified by the observed event times alone,
+# so nothing here attaches a prior to it. Two layers of one kind would share
+# row names and are refused.
 function _extra_rows(d)
     factors = thin_factors(d)
     n = length(factors)
-    return [
+    thinned = [
         (
             name = thin_layer_key(i, n), value = factors[i], prior = nothing,
             support = (0.0, 1.0),
         ) for i in 1:n
     ]
+    return vcat(thinned, _schedule_rows(d), _tilt_rows(d))
+end
+
+function _one_layer(d, ::Type{T}) where {T}
+    layers = filter(l -> l isa T, _layers(d))
+    length(layers) <= 1 || throw(
+        ArgumentError(
+            "$(typeof(d)) has $(length(layers)) `$(nameof(T))` layers; " *
+                "their rows would share names"
+        )
+    )
+    return isempty(layers) ? nothing : only(layers)
+end
+
+_schedule_rows(d) = _layer_schedule(_one_layer(d, TimeThinned))
+_layer_schedule(::Nothing) = NamedTuple[]
+_layer_schedule(layer::TimeThinned) = _probability_rows(get_prob(layer))
+_probability_rows(::Any) = NamedTuple[]
+function _probability_rows(schedule::PiecewiseProbability)
+    breaks = [
+        _fixed(Symbol(:thin_breaks_, k), b, (-Inf, Inf))
+            for (k, b) in enumerate(schedule.breaks)
+    ]
+    probabilities = [
+        _fixed(Symbol(:thin_prob_, k), p, (0.0, 1.0))
+            for (k, p) in enumerate(schedule.probabilities)
+    ]
+    return vcat(breaks, probabilities)
+end
+
+function _tilt_rows(d)
+    layer = _one_layer(d, Tilted)
+    layer === nothing && return NamedTuple[]
+    return [_fixed(:rate, get_rate(layer), (-Inf, Inf))]
 end
 
 # `parameter_rows`: the native law's rows (estimated under their default
