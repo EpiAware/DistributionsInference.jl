@@ -291,3 +291,22 @@ end
     @test DistributionsInference.logdensity(generic_prob, dual_x) isa
         ForwardDiff.Dual
 end
+
+@testitem "reconstruct_rows: the supported-type check is inferred" begin
+    using DistributionsInference, ComposedDistributions, Distributions
+    using Test: @inferred
+
+    @test @inferred(
+        DistributionsInference.reconstruct_rows(Gamma(2.0, 1.0), [2.5, 1.0])
+    ) == Gamma(2.5, 1.0)
+    tree = compose(
+        (
+            a = uncertain(
+                Gamma(2.0, 1.0); alpha = LogNormal(log(2.0), 0.2)
+            ),
+        )
+    )
+    @test @inferred(
+        DistributionsInference.reconstruct_rows(tree, [2.5])
+    ) isa ComposedDistributions.Parallel
+end
