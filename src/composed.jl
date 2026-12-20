@@ -21,11 +21,6 @@ function _share_tag(d::ComposedDistributions.Shared)
     return ComposedDistributions.shared_tag(d)
 end
 parameter_rows(d::ComposedDistributions.Shared) = parameter_rows(d.dist)
-function reconstruct(
-        d::ComposedDistributions.Shared{tag}, x::AbstractVector
-    ) where {tag}
-    return ComposedDistributions.Shared{tag}(reconstruct(d.dist, x))
-end
 
 # A centred pooled row's prior is a `CentredPoolPrior` marker, not a fixed
 # distribution: it is scored against the reconstructed hyperparameters, so it
@@ -79,14 +74,6 @@ end
 function estimated_rows(d::ComposedDistributions.TruncatedTree)
     return estimated_rows(d.tree)
 end
-function flat_dimension(d::ComposedDistributions.TruncatedTree)
-    return flat_dimension(d.tree)
-end
-function reconstruct(
-        d::ComposedDistributions.TruncatedTree{on}, x::AbstractVector
-    ) where {on}
-    return Distributions.truncated(reconstruct(d.tree, x); on = on)
-end
 function extra_prior_state(d::ComposedDistributions.TruncatedTree)
     return extra_prior_state(d.tree)
 end
@@ -110,12 +97,6 @@ function parameter_rows(d::ComposedDistributions.Uncertain)
 end
 function estimated_rows(d::ComposedDistributions.Uncertain)
     return [_bare(row) for row in estimated_rows(_wrapped(d))]
-end
-function flat_dimension(d::ComposedDistributions.Uncertain)
-    return flat_dimension(_wrapped(d))
-end
-function reconstruct(d::ComposedDistributions.Uncertain, x::AbstractVector)
-    return only(reconstruct(_wrapped(d), x).components)
 end
 function extra_prior_state(d::ComposedDistributions.Uncertain)
     return extra_prior_state(_wrapped(d))

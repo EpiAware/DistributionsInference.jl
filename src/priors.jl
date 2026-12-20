@@ -228,7 +228,72 @@ struct WithPriors{O, R <: AbstractVector{<:NamedTuple}}
 end
 
 parameter_rows(w::WithPriors) = w.rows
-reconstruct(w::WithPriors, x::AbstractVector) = reconstruct(w.obj, x)
+@doc "
+
+Reconstruct a concrete fittable object from an estimated flat parameter
+vector.
+
+`reconstruct(obj, x)` returns a new object of the same kind as `obj` with each
+estimated parameter (an [`estimated_rows`](@ref)`(obj)` row, in
+[`parameter_rows`](@ref) order) taken from `x`, and every fixed parameter held
+at its value in `obj`. `x` is [`flat_dimension`](@ref)`(obj)` long — empty
+when `obj` estimates nothing, in which case `reconstruct(obj, x) == obj`.
+
+This is the companion hook every fittable object implements with its own
+method, alongside [`parameter_rows`](@ref). The engine's
+[`logdensity`](@ref) calls it once per evaluation to score the observations
+against the object collapsed at `x`.
+
+An estimated field's type must stay generic (e.g. `shape::S`, not
+`shape::Float64`): a gradient-based sampler threads a tracer number (a
+`ForwardDiff.Dual`, a `ReverseDiff.TrackedReal`, ...) through `x`, and a
+concrete field rejects it with an opaque `MethodError` from inside `obj`'s own
+constructor. Both call sites (`logdensity` and the `DynamicPPL` extension's
+turing model) guard this ahead of time with a named `ArgumentError` instead.
+A `Union`-typed field (e.g. `Union{Float64, Missing}`) is a false negative of
+that guard: `isconcretetype` is `false` for a `Union`, so it reads as already
+generic even though it cannot hold a tracer either.
+
+# Arguments
+- `obj`: the fittable object whose structure is rebuilt.
+- `x`: an estimated flat vector of length [`flat_dimension`](@ref)`(obj)`.
+
+# Examples
+```jldoctest
+using DistributionsInference, Distributions
+
+struct DemoLeaf
+    shape::Float64
+    scale::Float64
+end
+
+function DistributionsInference.parameter_rows(d::DemoLeaf)
+    return [(name = :shape, value = d.shape,
+            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
+        (name = :scale, value = d.scale, prior = nothing,
+            support = (0.0, Inf))]
+end
+
+function DistributionsInference.reconstruct(d::DemoLeaf, x::AbstractVector)
+    return DemoLeaf(x[1], d.scale)
+end
+
+rebuilt = DistributionsInference.reconstruct(DemoLeaf(2.0, 1.0), [3.5])
+(rebuilt.shape, rebuilt.scale)
+
+# output
+
+(3.5, 1.0)
+```
+
+# See also
+- [`parameter_rows`](@ref): the row inventory whose order fixes `x`'s layout.
+- [`distribution_to_logdensity`](@ref): the engine assembler built on
+  `reconstruct`.
+"
+function reconstruct(w::WithPriors, x::AbstractVector)
+    return reconstruct(w.obj, x)
+end
 extra_prior_state(w::WithPriors) = extra_prior_state(w.obj)
 function extra_logprior(w::WithPriors, reconstructed, x, state)
     return extra_logprior(w.obj, reconstructed, x, state)

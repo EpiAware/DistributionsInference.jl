@@ -33,7 +33,7 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [sources]
 ADFixtures = {path = "../test/ADFixtures"}
-ComposedDistributions = {rev = "179705317d2cbd340655a8cc8baa561c6bfc9912", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
+ComposedDistributions = {rev = "e582e19d50b24e08b823bb2b0e64e857d370267a", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
 ConvolvedDistributions = {rev = "d16ce0c96f24c3f8162881323aa5163a03ee697b", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 DistributionsInference = {path = ".."}
 EpiAwareADTools = {rev = "337ecaa1fbef73ecea0d9457cf72721d301d603e", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}

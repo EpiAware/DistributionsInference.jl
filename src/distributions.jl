@@ -124,67 +124,8 @@ function parameter_rows(d::_FitFamily)
     end
 end
 
-function reconstruct(d::_FitFamily, x::AbstractVector)
-    n = fieldcount(typeof(Distributions.params(d)))
-    length(x) == n || throw(
-        DimensionMismatch(
-            "$(typeof(d)) has $n estimated parameters, got a flat vector of " *
-                "length $(length(x))"
-        )
-    )
-    # Unchecked, so a sampler or optimiser proposal at the support boundary (a
-    # parameter underflowed to zero) scores as a non-finite log-density
-    # instead of throwing from the constructor.
-    return Base.typename(typeof(d)).wrapper(
-        ntuple(i -> x[i], Val(n))...; check_args = false
-    )
-end
-
 # A truncated family delegates to the law it truncates: its rows are the
-# untruncated law's rows, and `reconstruct` truncates the rebuilt law to the
-# same bounds.
+# untruncated law's rows.
 function parameter_rows(d::Distributions.Truncated{<:_FitFamily})
     return parameter_rows(d.untruncated)
-end
-
-function reconstruct(
-        d::Distributions.Truncated{<:_FitFamily}, x::AbstractVector
-    )
-    return _truncate(reconstruct(d.untruncated, x), d.lower, d.upper)
-end
-
-# `Distributions.truncated` evaluates the boundary log-CDFs through code the AD
-# backends cannot all differentiate (the regularised incomplete gamma, for a
-# `Gamma`). Where the family is continuous, build the same `Truncated` from the
-# AD-safe log-CDF hooks of EpiAwareADTools instead; any other family goes
-# through the stock constructor.
-function _truncate(d::Distributions.UnivariateDistribution, lower, upper)
-    return Distributions.truncated(d; lower = lower, upper = upper)
-end
-
-function _truncate(d::_FitFamily, lower, upper)
-    Distributions.value_support(typeof(d)) === Distributions.Continuous ||
-        return Distributions.truncated(d; lower = lower, upper = upper)
-    isnothing(lower) && isnothing(upper) && return d
-    # A bound at or beyond the support edge has a log-CDF of exactly `-Inf` or
-    # `0` and nothing to differentiate, so it never reaches the CDF.
-    at_floor = isnothing(lower) || lower <= Distributions.minimum(d)
-    at_ceiling = isnothing(upper) || upper >= Distributions.maximum(d)
-    loglcdf = at_floor ? float(-Inf) : EpiAwareADTools.logcdf_ad_safe(d, lower)
-    logucdf = if at_ceiling
-        zero(loglcdf)
-    else
-        EpiAwareADTools.logcdf_ad_safe(d, upper)
-    end
-    logtp = LogExpFunctions.logsubexp(logucdf, loglcdf)
-    bound_type(b) = isnothing(b) ? typeof(logtp) : typeof(b)
-    T = promote_type(
-        typeof(loglcdf), typeof(logucdf), typeof(logtp), bound_type(lower),
-        bound_type(upper)
-    )
-    return Distributions.Truncated(
-        d, isnothing(lower) ? nothing : T(lower),
-        isnothing(upper) ? nothing : T(upper),
-        T(loglcdf), exp(T(loglcdf)), exp(T(logucdf)), exp(T(logtp)), T(logtp)
-    )
 end
