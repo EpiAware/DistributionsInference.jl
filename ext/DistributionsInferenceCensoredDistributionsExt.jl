@@ -15,7 +15,7 @@ using CensoredDistributions: CensoredDistributions, IntervalCensored,
     PrimaryCensored, get_dist, get_primary_event, interval_censored,
     interval_width, primary_censored, solver_method
 using Distributions: Distributions
-import DistributionsInference: parameter_rows, reconstruct
+import DistributionsInference: parameter_rows
 
 # The interval specification a wrapper was built with: the width of regular
 # intervals, or the boundary vector of arbitrary ones.

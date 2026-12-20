@@ -6,8 +6,7 @@ PPL-neutral fit protocol (parameter rows, flat dimension, reconstruct
 hook), a `LogDensityProblems`-based log-density engine, and a `FlexiChains`
 readback, with no probabilistic programming language in the core package.
 
-The protocol (`parameter_rows`, and `reconstruct`, which this package shares
-with `ComposedDistributions`), default-prior assembly over it
+The protocol (`parameter_rows`, `reconstruct`), default-prior assembly over it
 (`default_prior`, `with_priors`), the engine (`distribution_to_logdensity`,
 `logdensity`, `FitLogDensity`, and with `unconstrained = true` the
 `UnconstrainedLogDensity` wrapper) and the dotted-name `FlexiChains` readback
@@ -40,8 +39,6 @@ using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
 using LogDensityProblems: LogDensityProblems
 using FlexiChains: FlexiChains
 using Random: Random
-
-import ComposedDistributions: reconstruct
 
 include("docstrings.jl")
 
