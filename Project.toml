@@ -37,7 +37,7 @@ DistributionsInferenceModifiedDistributionsExt = "ModifiedDistributions"
 DistributionsInferenceWrenExt = "Wren"
 
 [sources]
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "9a2e6599a24bf7dc8692a69ca504a6cae0efd30f"}
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "337ecaa1fbef73ecea0d9457cf72721d301d603e"}
 
 [compat]
 Bijectors = "0.13, 0.14, 0.15, 0.16"

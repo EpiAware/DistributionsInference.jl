@@ -1,11 +1,11 @@
 [deps]
+DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 EpiAwarePackageTools = "7aaea248-0d11-4a0d-a7dc-86da30abb951"
 JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
-DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 
 [sources]
 DistributionsInference = {path = "../.."}
-EpiAwarePackageTools = {url = "https://github.com/EpiAware/EpiAwarePackageTools.jl", rev = "0e0334d8b1d2b62a8965273b120086b5850590ed"}
+EpiAwarePackageTools = {rev = "3b6cc35193f97d16b49caa41cf2d43f5e45f2137", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 
 [compat]
 EpiAwarePackageTools = "0.6"
