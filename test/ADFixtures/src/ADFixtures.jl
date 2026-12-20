@@ -56,7 +56,8 @@ using CensoredDistributions: CensoredDistributions, double_interval_censored,
 using ModifiedDistributions: ModifiedDistributions, affine, modify
 using ModifiedDistributions: piecewise_effect, thin
 using ConvolvedDistributions: ConvolvedDistributions, convolved, difference
-using ComposedDistributions: ComposedDistributions, compose, shared, uncertain
+using ComposedDistributions: ComposedDistributions, compose, sequential,
+    shared, uncertain
 using DynamicPPL: DynamicPPL
 using LoweredDistributions: LoweredDistributions, PhaseType, PhaseTypeDist
 using LogDensityProblems: LogDensityProblems
@@ -268,6 +269,11 @@ const _GAMMA_DATA = [0.5, 1.2, 2.5, 3.8, 5.1]
 const _COUNT_DATA = [0, 1, 3, 0, 2, 5, 1, 0, 0, 4]
 # Real-line observations for the Normal-family scenarios.
 const _NORMAL_DATA = [-0.8, 0.3, 1.4, 0.9, -0.2]
+# Event-keyed records of a tree truncated on `admit`, each with its follow-up.
+const _TRUNCATED_TREE_DATA = [
+    (infection = 0.0, onset = 3.0, admit = 4.5, obs_time = 12.0),
+    (infection = 0.0, onset = 2.5, admit = 3.5, obs_time = 10.0),
+]
 # Unit-interval observations for the Beta-family scenarios.
 const _UNIT_DATA = [0.21, 0.44, 0.63, 0.37, 0.55]
 # Per-edge records for the two-leaf composed tree.
@@ -600,6 +606,26 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scen(
         _engine_target, [2.2, 1.3, 0.7, 0.5], (Constant(default_tree),),
         "engine logdensity (uncertain tree, default priors)"
+    )
+
+    # --- A tree truncated on one event, scored per record -------------------
+    truncated_tree = truncated(
+        sequential(
+            (
+                infection_onset = uncertain(
+                    Gamma(2.0, 1.5); alpha = LogNormal(log(2.0), 0.2)
+                ),
+                onset_admit = LogNormal(0.5, 0.4),
+            )
+        );
+        on = :admit
+    )
+    truncated_tree_prob = DistributionsInference.distribution_to_logdensity(
+        truncated_tree, _TRUNCATED_TREE_DATA
+    )
+    scen(
+        _engine_target, [2.2], (Constant(truncated_tree_prob),),
+        "engine logdensity (tree truncated on an event)"
     )
 
     # --- A bare uncertain leaf, with no tree around it ----------------------

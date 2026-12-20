@@ -369,6 +369,39 @@ end
     @test DistributionsInference.reconstruct(tree, x) isa Sequential
 end
 
+@testitem "a tree truncated on one event is fitted through its tree" setup = [
+    ComposedFixture,
+] begin
+    using ComposedDistributions: sequential, TruncatedTree
+    tree = sequential(
+        (
+            infection_onset = uncertain(
+                Gamma(2.0, 1.5); alpha = LogNormal(log(2.0), 0.2)
+            ),
+            onset_admit = LogNormal(0.5, 0.4),
+        )
+    )
+    truncated_tree = truncated(tree; on = :admit)
+    @test DistributionsInference.flat_dimension(truncated_tree) == 1
+    estimated = DistributionsInference.estimated_rows(truncated_tree)
+    @test [r.name for r in estimated] == [Symbol("infection_onset.alpha")]
+
+    fitted = DistributionsInference.reconstruct(truncated_tree, [2.2])
+    @test fitted isa TruncatedTree{:admit}
+
+    data = [
+        (infection = 0.0, onset = 3.0, admit = 4.5, obs_time = 12.0),
+        (infection = 0.0, onset = 2.5, admit = 3.5, obs_time = 10.0),
+    ]
+    prob = DistributionsInference.distribution_to_logdensity(
+        truncated_tree, data
+    )
+    lp_prior = logpdf(only(estimated).prior, 2.2)
+    lp_records = sum(r -> logpdf(fitted, r), data)
+    @test DistributionsInference.logdensity(prob, [2.2]) ≈
+        lp_prior + lp_records
+end
+
 @testitem "a bare uncertain leaf is fitted without a tree around it" setup = [
     ComposedFixture,
 ] begin
