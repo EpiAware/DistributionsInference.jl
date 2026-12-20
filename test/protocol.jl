@@ -64,7 +64,15 @@ end
     @test occursin("no `parameter_rows` method for Int", rows_err.msg)
     @test occursin("parameter_rows(obj)", rows_err.msg)
 
-    @test_throws MethodError DistributionsInference.reconstruct_rows(1, [1.0])
+    rec_err = try
+        DistributionsInference.reconstruct_rows(1, [1.0])
+        nothing
+    catch caught
+        caught
+    end
+    @test rec_err isa ArgumentError
+    @test occursin("no `reconstruct_rows` method for Int", rec_err.msg)
+    @test occursin("reconstruct_rows(obj, x::AbstractVector)", rec_err.msg)
 
     # Everything built on `parameter_rows` inherits the same clear error
     # rather than a `MethodError` from somewhere further in.
