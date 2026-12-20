@@ -385,6 +385,7 @@ end
     lp_records = sum(r -> logpdf(fitted, r), data)
     @test DistributionsInference.logdensity(prob, [2.2]) ≈
         lp_prior + lp_records
+end
 
 @testitem "event-keyed records of a from_event tree are scored" setup = [
     ComposedFixture,
