@@ -13,11 +13,12 @@
 module DistributionsInferenceComposedDistributionsExt
 
 using ComposedDistributions: ComposedDistributions,
-    AbstractComposedDistribution
+    AbstractComposedDistribution, Sequential, Parallel
 using DistributionsInference: DistributionsInference
 using Distributions: Distributions
 import DistributionsInference: parameter_rows, estimated_rows, flat_dimension,
-    reconstruct, extra_logprior, extra_prior_state, _share_tag
+    reconstruct, extra_logprior, extra_prior_state,
+    _prepare_default_loglik_data, _share_tag
 
 # A `Shared` leaf on its own (outside a tree) delegates to the leaf it tags, and
 # reports its tag so a convolution holding it in several places estimates its
@@ -112,6 +113,36 @@ function extra_logprior(
     return extra_logprior(d.tree, reconstructed.tree, x, state)
 end
 
+# A bare `uncertain` leaf (not inside a tree) is fitted as a one-leaf tree, with
+# the tree's `x.` edge prefix dropped from the row names and the fitted leaf
+# taken back out of the rebuilt tree.
+function _wrapped(d::ComposedDistributions.Uncertain)
+    return ComposedDistributions.compose((x = d,))
+end
+_bare(row) = merge(row, (; name = Symbol(chopprefix(string(row.name), "x."))))
+
+function parameter_rows(d::ComposedDistributions.Uncertain)
+    return [_bare(row) for row in parameter_rows(_wrapped(d))]
+end
+function estimated_rows(d::ComposedDistributions.Uncertain)
+    return [_bare(row) for row in estimated_rows(_wrapped(d))]
+end
+function flat_dimension(d::ComposedDistributions.Uncertain)
+    return flat_dimension(_wrapped(d))
+end
+function reconstruct(d::ComposedDistributions.Uncertain, x::AbstractVector)
+    return only(reconstruct(_wrapped(d), x).components)
+end
+function extra_prior_state(d::ComposedDistributions.Uncertain)
+    return extra_prior_state(_wrapped(d))
+end
+function extra_logprior(
+        d::ComposedDistributions.Uncertain, reconstructed, x::AbstractVector,
+        state
+    )
+    return extra_logprior(_wrapped(d), reconstructed, x, state)
+end
+
 # The centred-pooled rows depend only on `d`, not on `x`, so this walk runs
 # once at `distribution_to_logdensity` construction rather than per
 # evaluation.
@@ -127,6 +158,28 @@ function extra_logprior(
     isempty(state) && return 0.0
     nt = ComposedDistributions.unflatten(d, x)
     return ComposedDistributions.pool_centred_logprior(state, nt)
+end
+
+# A batch of step-keyed `NamedTuple` records is matched to `d`'s value-name
+# layout by `ComposedDistributions.named_value_vector`, and that match is
+# invariant across a fit because `reconstruct` only changes numeric fields. It
+# is done once here, at `distribution_to_logdensity` construction, rather than
+# on every `logpdf(d, ::NamedTuple)` call, where it heap-allocates a vector per
+# record inside the gradient loop. The `Missing`-admitting element type is kept
+# so the censored `logpdf` specialisation is still selected. Records keyed by
+# event (or windowed, or with a follow-up time) have no step-keyed form, so
+# they stay as given and `logpdf(d, record)` scores them.
+function _prepare_default_loglik_data(
+        d::Union{Sequential, Parallel}, data::AbstractVector{<:NamedTuple}
+    )
+    try
+        return [
+            ComposedDistributions.named_value_vector(d, record)
+                for record in data
+        ]
+    catch
+        return data
+    end
 end
 
 end # module DistributionsInferenceComposedDistributionsExt

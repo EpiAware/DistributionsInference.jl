@@ -82,7 +82,7 @@ end
     data = rand(Random.Xoshiro(3), truth, 300)
     template = convolved(Gamma(2.0, 1.2), Gamma(2.0, 0.7))
 
-    prob = dist_to_logdensity(template, data; unconstrained = true)
+    prob = distribution_to_logdensity(template, data; unconstrained = true)
     z0 = DistributionsInference.to_unconstrained(prob)
     @test length(z0) == 4
     f(z) = -LogDensityProblems.logdensity(prob, z)
@@ -148,7 +148,7 @@ end
     inc = shared(:inc, Normal(1.5, 1.0))
     template = convolved(Normal(0.5, 0.8), difference(inc, inc))
 
-    prob = dist_to_logdensity(template, data; unconstrained = true)
+    prob = distribution_to_logdensity(template, data; unconstrained = true)
     @test LogDensityProblems.dimension(prob) == 4
     z0 = DistributionsInference.to_unconstrained(prob)
     f(z) = -LogDensityProblems.logdensity(prob, z)

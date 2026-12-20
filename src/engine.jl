@@ -259,8 +259,6 @@ works on the estimated parameters, so give a parameter a prior (see
 [`with_priors`](@ref)) or read [`parameter_rows`](@ref) to see which rows are
 fixed.
 
-`dist_to_logdensity` is an alias for this function.
-
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
@@ -356,32 +354,6 @@ function distribution_to_logdensity(
         _throw_nothing_estimated(:distribution_to_logdensity, obj)
     return unconstrained ? UnconstrainedLogDensity(prob) : prob
 end
-
-@doc "
-
-Alias for [`distribution_to_logdensity`](@ref).
-
-`dist_to_logdensity` is the same function under a shorter name: the binding is
-identical, so every method, keyword and result is the same.
-
-# Arguments
-- `args...`: the arguments of [`distribution_to_logdensity`](@ref), unchanged.
-
-# Keyword Arguments
-- `kwargs...`: the keywords of [`distribution_to_logdensity`](@ref), unchanged.
-
-# Examples
-```jldoctest
-using DistributionsInference
-
-dist_to_logdensity === distribution_to_logdensity
-
-# output
-
-true
-```
-"
-const dist_to_logdensity = distribution_to_logdensity
 
 @doc "
 

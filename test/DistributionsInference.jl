@@ -24,13 +24,9 @@ end
     @test exported == [
         :DistributionsInference,
         :NegBin,
-        :dist_to_logdensity,
-        :dist_to_turing,
-        :dist_to_wren,
         :distribution_to_logdensity,
         :distribution_to_turing,
         :distribution_to_wren,
-        :inference_to_dist,
         :inference_to_distribution,
         :inference_to_parameter_distribution,
         :inference_to_parameters,
@@ -71,13 +67,15 @@ end
     end
 end
 
-@testitem "each short alias is the same binding as its full name" begin
+@testitem "the short verb names are gone" begin
     using DistributionsInference
 
-    @test dist_to_logdensity === distribution_to_logdensity
-    @test dist_to_turing === distribution_to_turing
-    @test dist_to_wren === distribution_to_wren
-    @test inference_to_dist === inference_to_distribution
+    for name in (
+            :dist_to_logdensity, :dist_to_turing, :dist_to_wren,
+            :inference_to_dist,
+        )
+        @test !isdefined(DistributionsInference, name)
+    end
 end
 
 @testitem "an unknown keyword names the keyword and the valid set" begin
@@ -100,8 +98,9 @@ end
     @test occursin("loglik", err.msg)
     @test occursin("unconstrained", err.msg)
 
-    # The alias validates identically.
-    @test_throws ArgumentError dist_to_logdensity(rows, [1.5]; bogus = 1)
+    @test_throws ArgumentError distribution_to_logdensity(
+        rows, [1.5]; bogus = 1
+    )
     @test_throws ArgumentError inference_to_parameters(
         rows, [2.0 2.1]; bogus = 1
     )

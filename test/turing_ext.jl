@@ -579,12 +579,14 @@ end
     @test plugin isa Gamma
     @test plugin.α ≈ mean(d -> d.α, dists)
 
-    # The aliases dispatch through the same VarName-keyed methods.
+    # The readback dispatches through the VarName-keyed methods.
     @test length(
-        DistributionsInference.inference_to_dist(leaf, chain; each = true)
+        DistributionsInference.inference_to_distribution(
+            leaf, chain; each = true
+        )
     ) == 200
-    @test mean(DistributionsInference.inference_to_dist(leaf, chain)) ≈
-        mean(mm)
+    fitted = DistributionsInference.inference_to_distribution(leaf, chain)
+    @test mean(fitted) ≈ mean(mm)
 
     # A chain read back at the wrong prefix errors rather than silently
     # matching nothing.
@@ -608,11 +610,6 @@ end
 
     prefixed = distribution_to_turing(leaf, data; prefix = :custom)
     @test Set(string.(keys(DynamicPPL.VarInfo(prefixed)))) == Set(
-        ["custom.shape"]
-    )
-
-    aliased = dist_to_turing(leaf, data; prefix = :custom)
-    @test Set(string.(keys(DynamicPPL.VarInfo(aliased)))) == Set(
         ["custom.shape"]
     )
 

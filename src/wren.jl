@@ -38,7 +38,6 @@ each estimated field of `obj`'s type must be generically typed (`<: Real`).
 
 The parameter block is always named `θ`, so unlike
 [`distribution_to_turing`](@ref) there is no `prefix` keyword.
-`dist_to_wren` is an alias for this function.
 This method is available only when `Wren` is loaded.
 
 # Arguments
@@ -76,7 +75,7 @@ end
 leaf = WrenGammaLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
 
-model = dist_to_wren(leaf, data)
+model = distribution_to_wren(leaf, data)
 chain = Wren.nuts(Random.Xoshiro(1), model, 50, 1;
     adtype = Wren.AutoForwardDiff(), progress = false)
 fitted = inference_to_distribution(leaf, chain, mean)
@@ -101,29 +100,3 @@ function distribution_to_wren(obj, data, rest...; kwargs...)
     )
     return _model_only(:distribution_to_wren, "`Wren.nuts(rng, model, niters)`")
 end
-
-@doc "
-
-Alias for [`distribution_to_wren`](@ref).
-
-`dist_to_wren` is the same function under a shorter name: the binding is
-identical, so every method, keyword and result is the same.
-
-# Arguments
-- `args...`: the arguments of [`distribution_to_wren`](@ref), unchanged.
-
-# Keyword Arguments
-- `kwargs...`: the keywords of [`distribution_to_wren`](@ref), unchanged.
-
-# Examples
-```jldoctest
-using DistributionsInference
-
-dist_to_wren === distribution_to_wren
-
-# output
-
-true
-```
-"
-const dist_to_wren = distribution_to_wren
