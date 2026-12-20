@@ -32,7 +32,7 @@ Every fit here is the same three steps, whatever the distribution and sampler.
 
 | Step | What you write | What it gives |
 |---|---|---|
-| Declare | [`parameter_rows`](@ref) and [`reconstruct`](@ref DistributionsInference.reconstruct) on your type | one row per scalar parameter, and a way back from a flat vector |
+| Declare | [`parameter_rows`](@ref) and [`reconstruct_rows`](@ref DistributionsInference.reconstruct_rows) on your type | one row per scalar parameter, and a way back from a flat vector |
 | Score | [`distribution_to_logdensity`](@ref), [`distribution_to_wren`](@ref), or [`distribution_to_turing`](@ref) | a `LogDensityProblems` problem, a `Wren` model, or a `DynamicPPL` model |
 | Read back | [`inference_to_distribution`](@ref) | the fitted distribution |
 

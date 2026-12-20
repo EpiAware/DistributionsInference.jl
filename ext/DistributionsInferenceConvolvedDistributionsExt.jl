@@ -1,20 +1,20 @@
 # DistributionsInference x ConvolvedDistributions: the fit protocol
-# (`parameter_rows`/`reconstruct`) for a plain `Convolved` (a sum of
+# (`parameter_rows`/`reconstruct_rows`) for a plain `Convolved` (a sum of
 # independent components) and `Difference` (`X - Y`).
 #
 # The components' own rows are the convolution's rows. Each component's row
 # names are prefixed by its position so that two components of the same family
 # stay distinct: `c1`, `c2`, ... for a `Convolved`, and `x`, `y` for a
 # `Difference` (for example `c1.alpha` and `c2.lambda`). A component that is
-# itself a convolution nests the prefixes (`c1.x.mu`). `reconstruct` slices the
-# flat vector back into the components, rebuilds each, and builds the
+# itself a convolution nests the prefixes (`c1.x.mu`). `reconstruct_rows` slices
+# the flat vector back into the components, rebuilds each, and builds the
 # convolution again with the same solver method.
 #
 # A component that carries a share tag (a `ComposedDistributions.Shared` leaf)
 # is one parameter set wherever the tag occurs, across every nesting level:
 # its rows are named by the tag (`inc.mu`) and reported once, at the first
-# occurrence, and `reconstruct` builds it once and puts the same law back in
-# every position. `convolved(gt, difference(inc, inc))` with
+# occurrence, and `reconstruct_rows` builds it once and puts the same law back
+# in every position. `convolved(gt, difference(inc, inc))` with
 # `inc = shared(:inc, LogNormal(...))` therefore estimates the generation time
 # and one incubation period.
 #
@@ -25,7 +25,7 @@ module DistributionsInferenceConvolvedDistributionsExt
 using ConvolvedDistributions: ConvolvedDistributions, Convolved, Difference,
     convolved, difference
 using DistributionsInference: DistributionsInference, estimated_rows, _share_tag
-import DistributionsInference: parameter_rows, reconstruct
+import DistributionsInference: parameter_rows, reconstruct_rows
 
 const _Convolution = Union{Convolved, Difference}
 
@@ -78,7 +78,7 @@ end
 # walk threads its state (the position in `x`, and the laws rebuilt so far
 # keyed by tag in a `NamedTuple`) through tuples, never a `Vector` of mixed
 # components or a `Dict`, so it stays type stable and the AD backends that
-# reject a union (Enzyme) can differentiate `reconstruct`.
+# reject a union (Enzyme) can differentiate `reconstruct_rows`.
 _components(d::Convolved) = d.components
 _components(d::Difference) = (d.x, d.y)
 
@@ -100,7 +100,7 @@ end
 
 function _take(leaf, x, pos)
     n = length(estimated_rows(leaf))
-    return reconstruct(leaf, view(x, (pos + 1):(pos + n))), pos + n
+    return reconstruct_rows(leaf, view(x, (pos + 1):(pos + n))), pos + n
 end
 
 function _rebuild_leaf(::Val{nothing}, leaf, x, pos, memo)
@@ -116,7 +116,7 @@ function _rebuild_leaf(::Val{tag}, leaf, x, pos, memo) where {tag}
     return (rebuilt, pos, merge(memo, NamedTuple{(tag,)}((rebuilt,))))
 end
 
-function reconstruct(d::_Convolution, x::AbstractVector)
+function reconstruct_rows(d::_Convolution, x::AbstractVector)
     expected = length(estimated_rows(d))
     expected == length(x) || throw(
         DimensionMismatch(

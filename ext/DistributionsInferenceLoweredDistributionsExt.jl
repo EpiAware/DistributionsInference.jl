@@ -1,10 +1,10 @@
 # DistributionsInference x LoweredDistributions: the fit protocol
-# (`parameter_rows`/`reconstruct`) for the lowered phase-type objects.
+# (`parameter_rows`/`reconstruct_rows`) for the lowered phase-type objects.
 #
 # Rates are the fitted parameters. `ErlangChain`, `Coxian` and `CTMC` report
 # one positive `rate_*` row per rate that `LoweredDistributions.with_parameters`
 # edits (for a `CTMC`, the transitions that exist: an absent transition stays
-# absent), and `reconstruct` passes the flat vector to `with_parameters`.
+# absent), and `reconstruct_rows` passes the flat vector to `with_parameters`.
 #
 # A `PhaseType` is fitted through rates too, so that every vector of positive
 # rows is a valid sub-generator: `rate_i_j` for each existing off-diagonal
@@ -18,7 +18,7 @@ module DistributionsInferenceLoweredDistributionsExt
 using LoweredDistributions: LoweredDistributions, CTMC, Coxian, ErlangChain,
     PhaseType, PhaseTypeDist
 using DistributionsInference: DistributionsInference
-import DistributionsInference: parameter_rows, reconstruct
+import DistributionsInference: parameter_rows, reconstruct_rows
 
 # An estimated row under the default prior of its kind.
 function _estimated(name::Symbol, value, support)
@@ -51,7 +51,9 @@ function parameter_rows(l::Union{ErlangChain, Coxian, CTMC})
     return [_rate_row(n, r) for (n, r) in zip(_rate_names(l), rates)]
 end
 
-function reconstruct(l::Union{ErlangChain, Coxian, CTMC}, x::AbstractVector)
+function reconstruct_rows(
+        l::Union{ErlangChain, Coxian, CTMC}, x::AbstractVector
+    )
     return LoweredDistributions.with_parameters(l, x)
 end
 
@@ -104,7 +106,7 @@ function _initial_weight(start, weights::AbstractVector, total, i)
     return isempty(weights) ? one(total) : weights[e] / total
 end
 
-function reconstruct(p::PhaseType, x::AbstractVector)
+function reconstruct_rows(p::PhaseType, x::AbstractVector)
     k = length(p.α)
     start = _starting(p.α)
     off = _offdiagonal(p.S)
@@ -139,8 +141,8 @@ function parameter_rows(d::PhaseTypeDist)
     return vcat(parameter_rows(d.pt), [occurrence])
 end
 
-function reconstruct(d::PhaseTypeDist, x::AbstractVector)
-    return PhaseTypeDist(reconstruct(d.pt, x), d.occurrence)
+function reconstruct_rows(d::PhaseTypeDist, x::AbstractVector)
+    return PhaseTypeDist(reconstruct_rows(d.pt, x), d.occurrence)
 end
 
 end # module DistributionsInferenceLoweredDistributionsExt

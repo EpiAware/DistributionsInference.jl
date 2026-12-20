@@ -2,12 +2,12 @@
     DistributionsInference
 
 The inference layer for the EpiAware composable-modelling stack: a
-PPL-neutral fit protocol (parameter rows, flat dimension, reconstruct
+PPL-neutral fit protocol (parameter rows, flat dimension, reconstruct_rows
 hook), a `LogDensityProblems`-based log-density engine, and a `FlexiChains`
 readback, with no probabilistic programming language in the core package.
 
-The protocol (`parameter_rows`, `reconstruct`), default-prior assembly over it
-(`default_prior`, `with_priors`), the engine (`distribution_to_logdensity`,
+The protocol (`parameter_rows`, `reconstruct_rows`), default-prior assembly over
+it (`default_prior`, `with_priors`), the engine (`distribution_to_logdensity`,
 `logdensity`, `FitLogDensity`, and with `unconstrained = true` the
 `UnconstrainedLogDensity` wrapper) and the dotted-name `FlexiChains` readback
 (`inference_to_distribution`, and `inference_to_parameters` for the exact

@@ -116,7 +116,7 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::MixedLinkLeaf, x::AbstractVector
         )
         return MixedLinkLeaf(x[1], x[2], x[3])
@@ -154,7 +154,7 @@ end
     # Each field takes its own row of the constrained vector, checked against
     # the already-verified `x` rather than against a support every row could
     # satisfy, so a row-order slip in `to_constrained` fails here.
-    rebuilt = DistributionsInference.reconstruct(leaf, x)
+    rebuilt = DistributionsInference.reconstruct_rows(leaf, x)
     @test rebuilt.mu ≈ x[1]
     @test rebuilt.sigma ≈ x[2]
     @test rebuilt.p ≈ x[3]
@@ -199,7 +199,7 @@ end
     @test DistributionsInference.logdensity(prob, x) + logjac ≈ target
 end
 
-@testitem "to_constrained: the constrained output feeds reconstruct correctly" setup = [ToyFixture] begin
+@testitem "to_constrained: the constrained output feeds reconstruct_rows correctly" setup = [ToyFixture] begin
     using Bijectors
 
     leaf = ToyGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
@@ -211,7 +211,7 @@ end
 
     z0 = 0.35
     x, _ = DistributionsInference.to_constrained(prob, [z0])
-    rebuilt = DistributionsInference.reconstruct(leaf, x)
+    rebuilt = DistributionsInference.reconstruct_rows(leaf, x)
     @test rebuilt.shape ≈ exp(z0)
     @test rebuilt.shape > 0
     @test rebuilt.scale == leaf.scale
@@ -303,7 +303,7 @@ end
     res = optimize(f, [0.0], LBFGS())
     z_hat = Optim.minimizer(res)
     x_hat, _ = DistributionsInference.to_constrained(prob, z_hat)
-    fitted = DistributionsInference.reconstruct(prob.obj, x_hat)
+    fitted = DistributionsInference.reconstruct_rows(prob.obj, x_hat)
 
     # The MAP optimum is a stationary point of the unconstrained target,
     # checked independently of Optim's own convergence bookkeeping.
@@ -370,7 +370,7 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::RoundTripLeaf, x::AbstractVector
         )
         return RoundTripLeaf(x[1], x[2], x[3])
@@ -412,7 +412,7 @@ end
     )
 end
 
-@testitem "objective_to_distribution: to_constrained then reconstruct" setup = [
+@testitem "objective_to_distribution: to_constrained then reconstruct_rows" setup = [
     ToyFixture,
 ] begin
     using Bijectors
@@ -425,7 +425,7 @@ end
     fitted = objective_to_distribution(prob, z)
     x, _ = DistributionsInference.to_constrained(prob, z)
 
-    @test fitted == DistributionsInference.reconstruct(prob.obj, x)
+    @test fitted == DistributionsInference.reconstruct_rows(prob.obj, x)
     @test fitted.shape ≈ exp(z[1])
     @test fitted.scale == leaf.scale
 end
@@ -485,7 +485,7 @@ end
     # Round trip: back through `to_constrained` gives the template's values.
     x, _ = DistributionsInference.to_constrained(prob, z0)
     @test x ≈ x0
-    rebuilt = DistributionsInference.reconstruct(leaf, x)
+    rebuilt = DistributionsInference.reconstruct_rows(leaf, x)
     @test rebuilt.shape ≈ leaf.shape
     @test rebuilt.scale ≈ leaf.scale
 end

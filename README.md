@@ -35,7 +35,7 @@ using DistributionsInference, Distributions, Random
 parameter_rows(Gamma(2.0, 1.0))
 ```
 
-A type outside this list opts in by writing `parameter_rows` and `reconstruct` once; the [custom distribution tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) shows how.
+A type outside this list opts in by writing `parameter_rows` and `reconstruct_rows` once; the [custom distribution tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) shows how.
 Nothing else about the distribution changes.
 
 `parameter_rows` sets the estimation boundary.

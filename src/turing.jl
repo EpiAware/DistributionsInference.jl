@@ -22,7 +22,7 @@ cannot build, and `Turing`'s default chain type is not read back.
 It is a light wrapper on the [`distribution_to_logdensity`](@ref) codec: each
 estimated row is a named `~` site sampled from its own `prior`, and the data
 likelihood plus [`extra_logprior`](@ref) are added with
-`DynamicPPL.@addlogprob!` from the codec's [`reconstruct`](@ref)`(obj, θ)`
+`DynamicPPL.@addlogprob!` from the codec's [`reconstruct_rows`](@ref)`(obj, θ)`
 scored by `loglik`.
 The model's total log-density equals
 [`logdensity`](@ref)`(distribution_to_logdensity(obj, data), x)` at the
@@ -45,7 +45,7 @@ Sample such an object with [`distribution_to_logdensity`](@ref) +
 `LogDensityProblemsAD` instead.
 An unknown keyword is an `ArgumentError` naming it and the valid set.
 
-A gradient-based sampler (e.g. `NUTS`) evaluates [`reconstruct`](@ref) at a
+A gradient-based sampler (e.g. `NUTS`) evaluates [`reconstruct_rows`](@ref) at a
 `ForwardDiff.Dual`-valued flat vector, so each estimated field of `obj`'s type
 must be generically typed.
 A field concretely typed `Float64` errors under `NUTS`.
@@ -84,7 +84,7 @@ function DistributionsInference.parameter_rows(d::TuringGammaLeaf)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(
+function DistributionsInference.reconstruct_rows(
         d::TuringGammaLeaf, x::AbstractVector
     )
     return TuringGammaLeaf(x[1], d.scale)
@@ -103,7 +103,8 @@ fitted.scale  # the fixed parameter, untouched
 # See also
 - [`distribution_to_logdensity`](@ref): the PPL-neutral log-density this wraps.
 - [`inference_to_distribution`](@ref): read a sampled chain back onto `obj`.
-- [`parameter_rows`](@ref) / [`reconstruct`](@ref): the fit protocol this reads.
+- [`parameter_rows`](@ref) / [`reconstruct_rows`](@ref): the fit protocol this
+  reads.
 "
 function distribution_to_turing end
 

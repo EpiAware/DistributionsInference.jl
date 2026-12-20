@@ -8,8 +8,9 @@ module DistributionsInferenceWrenExt
 # Docstrings live on the stubs in `src/wren.jl` and `src/inference.jl`.
 
 using DistributionsInference: DistributionsInference, template, flat_priors,
-    extra_logprior, estimated_rows, reconstruct, distribution_to_logdensity,
-    _check_generic_fields, _validate_sampled_rows, _check_keywords
+    extra_logprior, estimated_rows, reconstruct_rows,
+    distribution_to_logdensity, _check_generic_fields, _validate_sampled_rows,
+    _check_keywords
 import DistributionsInference: distribution_to_wren,
     inference_to_distribution, inference_to_parameters
 using Distributions: Distributions
@@ -33,7 +34,7 @@ end
     # `promote` avoids `Real[]` when priors mix `Int` and `Float64` params.
     x = collect(promote(values(θ)...))
     _check_generic_fields(typeof(obj_template), concrete_fields, x)
-    obj = reconstruct(obj_template, x)
+    obj = reconstruct_rows(obj_template, x)
     @addloglikelihood extra_logprior(obj_template, obj, x, extra_state) +
         loglik(obj, scored_data)
     return obj

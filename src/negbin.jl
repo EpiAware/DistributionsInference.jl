@@ -16,7 +16,7 @@ the same law as `NegativeBinomial(k, k / (k + R))`, to which `pdf`, `logpdf`,
 
 It is fittable as it stands: [`parameter_rows`](@ref) gives the rows `:R` and
 `:k`, both positive, each with a weakly informative default prior
-([`default_prior`](@ref)), and [`reconstruct`](@ref) rebuilds a `NegBin`. A
+([`default_prior`](@ref)), and [`reconstruct_rows`](@ref) rebuilds a `NegBin`. A
 fitted result read back with [`inference_to_distribution`](@ref) is a `NegBin`
 with fields `R` and `k`.
 
@@ -37,7 +37,8 @@ d = NegBin(1.5, 0.5)
 ```
 
 # See also
-- [`parameter_rows`](@ref), [`reconstruct`](@ref): the fit protocol it carries.
+- [`parameter_rows`](@ref), [`reconstruct_rows`](@ref): the fit protocol it
+  carries.
 "
 struct NegBin{T <: Real} <: Distributions.DiscreteUnivariateDistribution
     R::T
@@ -94,7 +95,7 @@ function parameter_rows(d::NegBin)
     )
 end
 
-function reconstruct(d::NegBin, x::AbstractVector)
+function reconstruct_rows(d::NegBin, x::AbstractVector)
     length(x) == 2 || throw(
         DimensionMismatch(
             "NegBin has 2 estimated parameters, got a flat vector of " *

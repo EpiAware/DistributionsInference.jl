@@ -1,14 +1,15 @@
-# DistributionsInference x CensoredDistributions: `parameter_rows`/`reconstruct`
-# for a STANDALONE censored delay. A censoring wrapper delegates to the delay it
-# censors, so the delay's rows are the wrapper's rows and `reconstruct` rebuilds
-# the delay and censors it again in the same way. Truncation (a Distributions
-# type) delegates the same way in core.
+# DistributionsInference x CensoredDistributions:
+# `parameter_rows`/`reconstruct_rows` for a STANDALONE censored delay. A
+# censoring wrapper delegates to the delay it censors, so the delay's rows are
+# the wrapper's rows and `reconstruct_rows` rebuilds the delay and censors it
+# again in the same way. Truncation (a Distributions type) delegates the same
+# way in core.
 
 @testsnippet CensoredFixture begin
     using DistributionsInference, Distributions, CensoredDistributions
     using CensoredDistributions: primary_censored, interval_censored,
         double_interval_censored, get_dist, get_primary_event, interval_width
-    import DistributionsInference: reconstruct
+    import DistributionsInference: reconstruct_rows
 end
 
 @testitem "CensoredDistributions extension loads" setup = [
@@ -38,24 +39,25 @@ end
     end
 end
 
-@testitem "reconstruct: rebuilds the delay and keeps the censoring" setup = [
+@testitem "reconstruct_rows: rebuilds the delay and keeps the censoring" setup = [
     CensoredFixture,
 ] begin
     x = [3.0, 2.0]
 
-    p = reconstruct(primary_censored(Gamma(2.0, 1.0), Uniform(0, 2)), x)
+    p = reconstruct_rows(primary_censored(Gamma(2.0, 1.0), Uniform(0, 2)), x)
     @test p isa CensoredDistributions.PrimaryCensored
     @test get_dist(p) == Gamma(3.0, 2.0)
     @test get_primary_event(p) == Uniform(0, 2)
 
-    i = reconstruct(interval_censored(Gamma(2.0, 1.0), 0.5), x)
+    i = reconstruct_rows(interval_censored(Gamma(2.0, 1.0), 0.5), x)
     @test get_dist(i) == Gamma(3.0, 2.0)
     @test interval_width(i) == 0.5
 
-    b = reconstruct(interval_censored(Gamma(2.0, 1.0), [0.0, 1.0, 3.0, 6.0]), x)
+    interval = interval_censored(Gamma(2.0, 1.0), [0.0, 1.0, 3.0, 6.0])
+    b = reconstruct_rows(interval, x)
     @test support(b) == [0.0, 1.0, 3.0, 6.0]
 
-    t = reconstruct(truncated(Gamma(2.0, 1.0), 0.0, 8.0), x)
+    t = reconstruct_rows(truncated(Gamma(2.0, 1.0), 0.0, 8.0), x)
     @test t.untruncated == Gamma(3.0, 2.0)
     @test (t.lower, t.upper) == (0.0, 8.0)
 
@@ -63,8 +65,8 @@ end
     d = double_interval_censored(
         Gamma(2.0, 1.0), Uniform(0, 1); interval = 1.0
     )
-    @test reconstruct(d, [2.0, 1.0]) == d
-    @test_throws DimensionMismatch reconstruct(d, [1.0])
+    @test reconstruct_rows(d, [2.0, 1.0]) == d
+    @test_throws DimensionMismatch reconstruct_rows(d, [1.0])
 end
 
 @testitem "end-to-end: a double-interval-censored Gamma is fitted by an unconstrained Optim fit" setup = [CensoredFixture, OptimFit] begin

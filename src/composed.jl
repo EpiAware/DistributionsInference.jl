@@ -43,8 +43,8 @@ end
 
 # `composed_to_table` does not itself run CD's pool-group and namespace
 # checks, and these entry points are the only place a DI caller
-# touches the tree before `reconstruct`, so run them here to fail early on a
-# malformed tree. The parameter rows are the `:param`-role rows of CD's full
+# touches the tree before `reconstruct_rows`, so run them here to fail early on
+# a malformed tree. The parameter rows are the `:param`-role rows of CD's full
 # table.
 function _validated_param_rows(d::_ComposedTree)
     ComposedDistributions.validate_pool_groups(d)
@@ -127,12 +127,12 @@ end
 
 # A batch of step-keyed `NamedTuple` records is matched to `d`'s value-name
 # layout by `ComposedDistributions.named_value_vector`, and that match is
-# invariant across a fit because `reconstruct` only changes numeric fields. It
-# is done once here, at `distribution_to_logdensity` construction, rather than
-# on every `logpdf(d, ::NamedTuple)` call, where it heap-allocates a vector per
-# record inside the gradient loop. The `Missing`-admitting element type is kept
-# so the censored `logpdf` specialisation is still selected. Records keyed by
-# event (or windowed, or with a follow-up time) have no step-keyed form, so
+# invariant across a fit because `reconstruct_rows` only changes numeric fields.
+# It is done once here, at `distribution_to_logdensity` construction, rather
+# than on every `logpdf(d, ::NamedTuple)` call, where it heap-allocates a vector
+# per record inside the gradient loop. The `Missing`-admitting element type is
+# kept so the censored `logpdf` specialisation is still selected. Records keyed
+# by event (or windowed, or with a follow-up time) have no step-keyed form, so
 # they stay as given and `logpdf(d, record)` scores them.
 function _prepare_default_loglik_data(
         d::_SteppedTree, data::AbstractVector{<:NamedTuple}

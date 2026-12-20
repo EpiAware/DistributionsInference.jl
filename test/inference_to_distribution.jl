@@ -7,7 +7,7 @@
 @testsnippet GammaLeafFixture begin
     using DistributionsInference, Distributions
 
-    # `reconstruct` returns a `Gamma` directly (unlike `ToyFixture`'s
+    # `reconstruct_rows` returns a `Gamma` directly (unlike `ToyFixture`'s
     # `ToyGammaLeaf`, which reconstructs to its own wrapper type) so this
     # fixture can exercise the MixtureModel/plug-in paths that need a
     # `Distribution` out.
@@ -32,7 +32,9 @@
         ]
     end
 
-    function DistributionsInference.reconstruct(d::GammaLeaf, x::AbstractVector)
+    function DistributionsInference.reconstruct_rows(
+            d::GammaLeaf, x::AbstractVector
+        )
         n = DistributionsInference.flat_dimension(d)
         n == 0 && return Gamma(d.shape, d.scale)
         return Gamma(x[1], d.scale)
@@ -431,7 +433,7 @@ end
     @test occursin("ToyGammaLeaf", err_mixture.msg)
     @test occursin("Distribution", err_mixture.msg)
 
-    # The 3-argument summarise-then-reconstruct form does not: it never
+    # The 3-argument summarise-then-reconstruct_rows form does not: it never
     # mixes, so it is as generic as the plural form above (see the dedicated
     # test below for the full non-Distribution coverage).
     plugin = DistributionsInference.inference_to_distribution(leaf, chain, mean)
@@ -445,9 +447,9 @@ end
     using Statistics: mean, median
 
     # This is the direct replacement for the old `point_estimate`, which
-    # never required `reconstruct(obj, x)` to return a `Distribution`
+    # never required `reconstruct_rows(obj, x)` to return a `Distribution`
     # either — this form summarises each estimated row's draws and calls
-    # `reconstruct` once, exactly what `each = true` does
+    # `reconstruct_rows` once, exactly what `each = true` does
     # once per draw, so it needs no `Distribution` out any more than that
     # does.
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))

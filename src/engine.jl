@@ -35,7 +35,7 @@ estimated rows' priors flattened once at construction. Build it with
 directly, so it is sampleable by any LogDensityProblems consumer.
 
 # Fields
-- `obj`: the template fittable object (the structure [`reconstruct`](@ref)
+- `obj`: the template fittable object (the structure [`reconstruct_rows`](@ref)
   rebuilds).
 - `data`: the observed records scored by `loglik`.
 - `loglik`: a reducer `(obj, data) -> Real` (default sums `logpdf(obj,
@@ -89,7 +89,7 @@ end
 The template fittable object a [`FitLogDensity`](@ref) was assembled from.
 
 `template(prob)` is the accessor onto `prob`'s `obj` field: the structure
-[`reconstruct`](@ref) rebuilds. An engine author reaches it through this
+[`reconstruct_rows`](@ref) rebuilds. An engine author reaches it through this
 function rather than `prob.obj` directly, so a struct-field rename in a
 future release does not break an engine implemented outside this package.
 
@@ -277,7 +277,7 @@ function DistributionsInference.parameter_rows(d::ToyLeaf)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(d::ToyLeaf, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(d::ToyLeaf, x::AbstractVector)
     return ToyLeaf(x[1], d.scale)
 end
 
@@ -311,7 +311,7 @@ function DistributionsInference.parameter_rows(d::ToyLeaf2)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(d::ToyLeaf2, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(d::ToyLeaf2, x::AbstractVector)
     return ToyLeaf2(x[1], d.scale)
 end
 
@@ -340,7 +340,8 @@ DistributionsInference.flat_dimension(leaf2)
 
 # See also
 - [`logdensity`](@ref): evaluate the assembled spec on a flat vector.
-- [`parameter_rows`](@ref), [`reconstruct`](@ref): the fit protocol this reads.
+- [`parameter_rows`](@ref), [`reconstruct_rows`](@ref): the fit protocol this
+  reads.
 "
 function distribution_to_logdensity(
         obj, data; loglik = _default_loglik, unconstrained::Bool = false,
@@ -420,7 +421,7 @@ directly, with no Jacobian correction (an unconstrained-scale transform is a
 `Bijectors` extension concern). The value is the sum of the priors'
 log-densities at `x`, plus [`extra_logprior`](@ref) (an object-dependent
 prior term; `0.0` unless `prob.obj` overrides it), plus the data
-log-likelihood of the object reconstructed there via [`reconstruct`](@ref).
+log-likelihood of the object reconstructed there via [`reconstruct_rows`](@ref).
 `x` is [`flat_dimension`](@ref)`(prob.obj)` long — empty when `prob.obj`
 estimates nothing, where `logdensity` is just the data likelihood.
 
@@ -447,7 +448,7 @@ function DistributionsInference.parameter_rows(d::FitLeaf)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(d::FitLeaf, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(d::FitLeaf, x::AbstractVector)
     return FitLeaf(x[1], d.scale)
 end
 
@@ -463,7 +464,8 @@ true
 
 # See also
 - [`distribution_to_logdensity`](@ref): assemble `prob`.
-- [`reconstruct`](@ref): the flat vector -> concrete object hook this calls.
+- [`reconstruct_rows`](@ref): the flat vector -> concrete object hook this
+  calls.
 "
 function logdensity(prob::FitLogDensity, x::AbstractVector)
     flat_priors = prob.flat_priors
@@ -471,7 +473,7 @@ function logdensity(prob::FitLogDensity, x::AbstractVector)
         _throw_logdensity_dimmismatch(x, flat_priors, prob.obj)
     lp = _logprior_sum(flat_priors, x)
     _check_generic_fields(typeof(prob.obj), prob.concrete_fields, x)
-    obj = reconstruct(prob.obj, x)
+    obj = reconstruct_rows(prob.obj, x)
     lp += extra_logprior(prob.obj, obj, x, prob.extra_state)
     return lp + prob.loglik(obj, prob.scored_data)
 end

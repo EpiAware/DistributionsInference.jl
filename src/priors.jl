@@ -106,16 +106,16 @@ A fittable wrapper that overrides some priors of an object.
 
 `with_priors(obj; priors)` returns a `WithPriors`: it carries `obj`'s
 [`parameter_rows`](@ref) with the `priors` overrides applied, and its
-[`reconstruct`](@ref) is `obj`'s own, so a fitted result is `obj`'s own kind of
-object (a `Gamma` stays a `Gamma`). The wrapper is passed to every verb in
-place of `obj`: [`distribution_to_logdensity`](@ref),
+[`reconstruct_rows`](@ref) is `obj`'s own, so a fitted result is `obj`'s own
+kind of object (a `Gamma` stays a `Gamma`). The wrapper is passed to every verb
+in place of `obj`: [`distribution_to_logdensity`](@ref),
 [`distribution_to_turing`](@ref), [`distribution_to_wren`](@ref),
 [`inference_to_distribution`](@ref).
 
 An override keys a row's dotted `name` and replaces that row's prior. It can
-only act on a row `obj` already estimates, because `obj`'s `reconstruct` reads
-exactly the estimated rows: naming a row `obj` holds fixed (for example the
-thinning probability `p` of a `thin` layer, whose `prior` is `nothing`) or a
+only act on a row `obj` already estimates, because `obj`'s `reconstruct_rows`
+reads exactly the estimated rows: naming a row `obj` holds fixed (for example
+the thinning probability `p` of a `thin` layer, whose `prior` is `nothing`) or a
 name `obj` does not have is an `ArgumentError`. A fixed row is estimated by
 giving `obj` itself a prior for it, for example with `uncertain` on a composed
 tree.
@@ -144,7 +144,7 @@ using DistributionsInference, Distributions
 template = with_priors(
     Gamma(2.0, 2.0); priors = Dict(:alpha => LogNormal(log(2.5), 0.3))
 )
-fitted = DistributionsInference.reconstruct(template, [3.0, 1.5])
+fitted = DistributionsInference.reconstruct_rows(template, [3.0, 1.5])
 (fitted isa Gamma, fitted.α, fitted.θ)
 
 # output
@@ -176,7 +176,8 @@ function with_priors(obj; priors = Dict{Symbol, Any}(), default = missing)
         row.prior === nothing && throw(
             ArgumentError(
                 "with_priors: $(repr(key)) is fixed by $(typeof(obj)) " *
-                    "(its `prior` is `nothing`), and `reconstruct` does not " *
+                    "(its `prior` is `nothing`), and `reconstruct_rows` does " *
+                    "not " *
                     "read it, so a prior cannot be attached from outside"
             )
         )
@@ -218,9 +219,9 @@ end
 The fittable object [`with_priors`](@ref)`(obj; priors)` returns.
 
 `parameter_rows(w)` is `obj`'s rows with the prior overrides applied;
-`reconstruct(w, x)` is `reconstruct(obj, x)`. The object-dependent hooks
-([`extra_logprior`](@ref), [`extra_prior_state`](@ref), the data preparation and
-the concrete-field guard) forward to `obj`.
+`reconstruct_rows(w, x)` is `reconstruct_rows(obj, x)`. The object-dependent
+hooks ([`extra_logprior`](@ref), [`extra_prior_state`](@ref), the data
+preparation and the concrete-field guard) forward to `obj`.
 "
 struct WithPriors{O, R <: AbstractVector{<:NamedTuple}}
     obj::O
@@ -228,8 +229,8 @@ struct WithPriors{O, R <: AbstractVector{<:NamedTuple}}
 end
 
 parameter_rows(w::WithPriors) = w.rows
-function reconstruct(w::WithPriors, x::AbstractVector)
-    return reconstruct(w.obj, x)
+function reconstruct_rows(w::WithPriors, x::AbstractVector)
+    return reconstruct_rows(w.obj, x)
 end
 extra_prior_state(w::WithPriors) = extra_prior_state(w.obj)
 function extra_logprior(w::WithPriors, reconstructed, x, state)

@@ -1,13 +1,14 @@
-# DistributionsInference x ModifiedDistributions: `parameter_rows`/`reconstruct`
-# for a STANDALONE modifier distribution. A modifier delegates to the law it
-# wraps: the native law's rows (estimated under default priors) are the
-# modifier's rows, `reconstruct` rebuilds the native law and puts the layers
-# back, and a layer's own parameters (a thinning factor) are extra fixed rows.
+# DistributionsInference x ModifiedDistributions:
+# `parameter_rows`/`reconstruct_rows` for a STANDALONE modifier distribution. A
+# modifier delegates to the law it wraps: the native law's rows (estimated under
+# default priors) are the modifier's rows, `reconstruct_rows` rebuilds the
+# native law and puts the layers back, and a layer's own parameters (a thinning
+# factor) are extra fixed rows.
 
 @testsnippet ModifiedFixture begin
     using DistributionsInference, Distributions, ModifiedDistributions
     using ModifiedDistributions: affine, weight, thin, modify, gate
-    import DistributionsInference: reconstruct
+    import DistributionsInference: reconstruct_rows
 end
 
 @testitem "ModifiedDistributions extension loads" setup = [
@@ -71,7 +72,7 @@ end
     @test tbl.value[is_param] == [row.value for row in standalone_rows]
 end
 
-@testitem "reconstruct: rebuilds the native law and keeps every layer" setup = [
+@testitem "reconstruct_rows: rebuilds the native law and keeps every layer" setup = [
     ModifiedFixture,
 ] begin
     using ModifiedDistributions: get_dist, get_scale, get_shift, get_weight
@@ -79,29 +80,29 @@ end
     x = [3.0, 2.0]
 
     d = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0)
-    r = reconstruct(d, x)
+    r = reconstruct_rows(d, x)
     @test get_dist(r) == Gamma(3.0, 2.0)
     @test get_scale(r) == 2.0 && get_shift(r) == 1.0
 
-    w = reconstruct(weight(Gamma(2.0, 1.0), 5.0), x)
+    w = reconstruct_rows(weight(Gamma(2.0, 1.0), 5.0), x)
     @test get_dist(w) == Gamma(3.0, 2.0) && get_weight(w) == 5.0
 
-    t = reconstruct(
+    t = reconstruct_rows(
         thin(affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), 0.4), x
     )
     @test get_factor(t) == 0.4
     @test get_scale(get_dist(t)) == 2.0
     @test get_dist(get_dist(t)) == Gamma(3.0, 2.0)
 
-    m = reconstruct(
+    m = reconstruct_rows(
         modify(LogNormal(1.5, 0.5), 0.2; link = identity), [1.0, 0.4, 0.9]
     )
     @test get_dist(m) == LogNormal(1.0, 0.4)
     @test ModifiedDistributions.get_effect(m) == 0.9
 
     # An unchanged vector gives back the same law.
-    @test reconstruct(d, [2.0, 1.0]) == d
-    @test_throws DimensionMismatch reconstruct(d, [1.0])
+    @test reconstruct_rows(d, [2.0, 1.0]) == d
+    @test_throws DimensionMismatch reconstruct_rows(d, [1.0])
 end
 
 @testitem "end-to-end: a standalone modifier is fitted by an unconstrained Optim fit" setup = [ModifiedFixture, OptimFit] begin
@@ -125,7 +126,7 @@ end
     rows = parameter_rows(d)
     @test [r.name for r in rows] == [:alpha, :theta, :effect]
     @test all(r -> r.prior isa Distribution, rows)
-    rebuilt = DistributionsInference.reconstruct(d, [1.8, 2.2, 0.6])
+    rebuilt = DistributionsInference.reconstruct_rows(d, [1.8, 2.2, 0.6])
     @test ModifiedDistributions.get_effect(rebuilt) == 0.6
     @test ModifiedDistributions.get_dist(rebuilt) == Weibull(1.8, 2.2)
 end
@@ -144,7 +145,9 @@ end
     ]
     @test [r.prior === nothing for r in rows] ==
         [false, false, false, false, false, true, true]
-    rebuilt = DistributionsInference.reconstruct(d, [1.8, 2.2, 1.1, 2.5, 0.4])
+    rebuilt = DistributionsInference.reconstruct_rows(
+        d, [1.8, 2.2, 1.1, 2.5, 0.4]
+    )
     @test ModifiedDistributions.get_multipliers(rebuilt) == [1.1, 2.5, 0.4]
     @test ModifiedDistributions.get_breaks(rebuilt) == [1.0, 3.0]
 end
@@ -154,7 +157,7 @@ end
     d = gate(Weibull(1.5, 2.0), 1.0, 3.0)
     rows = parameter_rows(d)
     @test [r.name for r in rows] == [:alpha, :theta, :breaks_1, :breaks_2]
-    rebuilt = DistributionsInference.reconstruct(d, [1.8, 2.2])
+    rebuilt = DistributionsInference.reconstruct_rows(d, [1.8, 2.2])
     @test ModifiedDistributions.get_breaks(rebuilt) == [1.0, 3.0]
     @test ModifiedDistributions.get_multipliers(rebuilt) == [0.0, 1.0, 0.0]
 end
@@ -164,7 +167,7 @@ end
     d = modify(Poisson(3.0), [0.1, 0.2, 0.3])
     @test [r.name for r in parameter_rows(d)] ==
         [:lambda, :effect_1, :effect_2, :effect_3]
-    rebuilt = DistributionsInference.reconstruct(d, [3.5, 0.5, 0.6, 0.7])
+    rebuilt = DistributionsInference.reconstruct_rows(d, [3.5, 0.5, 0.6, 0.7])
     @test ModifiedDistributions.get_effect(rebuilt) == [0.5, 0.6, 0.7]
     callable = modify(Weibull(1.5, 2.0), t -> 0.2)
     @test [r.name for r in parameter_rows(callable)] == [:alpha, :theta]
@@ -211,7 +214,7 @@ end
     @test [r.value for r in rows[3:end]] == [1.0, 3.0, 0.2, 0.5, 0.9]
     @test all(r -> r.prior === nothing, rows[3:end])
     @test DistributionsInference.flat_dimension(d) == 2
-    rebuilt = DistributionsInference.reconstruct(d, [3.0, 1.5])
+    rebuilt = DistributionsInference.reconstruct_rows(d, [3.0, 1.5])
     @test rebuilt isa ModifiedDistributions.TimeThinned
     @test ModifiedDistributions.get_dist(rebuilt) == Gamma(3.0, 1.5)
     @test ModifiedDistributions.get_prob(rebuilt) ==
@@ -225,7 +228,7 @@ end
     @test [r.name for r in rows] == [:alpha, :theta, :rate]
     @test rows[3].value == 0.2
     @test rows[3].prior === nothing
-    rebuilt = DistributionsInference.reconstruct(d, [3.0, 1.5])
+    rebuilt = DistributionsInference.reconstruct_rows(d, [3.0, 1.5])
     @test rebuilt isa ModifiedDistributions.Tilted
     @test ModifiedDistributions.get_rate(rebuilt) == 0.2
     @test ModifiedDistributions.get_dist(rebuilt) == Gamma(3.0, 1.5)

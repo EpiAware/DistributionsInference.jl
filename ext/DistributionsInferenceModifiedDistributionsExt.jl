@@ -1,5 +1,5 @@
 # DistributionsInference × ModifiedDistributions: the fit protocol
-# (`parameter_rows`/`reconstruct`) for a STANDALONE modifier distribution
+# (`parameter_rows`/`reconstruct_rows`) for a STANDALONE modifier distribution
 # (`affine(Gamma(...))`, `thin(...)`, `weight(...)`, `gate(...)`, ...), not as a
 # leaf inside a composed tree, which the composed-distribution code
 # already covers (it drives CD's codec, which peels a modifier leaf through
@@ -8,8 +8,8 @@
 #
 # A modifier delegates to the law it wraps. The wrapped (native) law's rows are
 # the modifier's rows, so the native parameters are estimated under their
-# default priors exactly as for the bare family, and `reconstruct` rebuilds the
-# native law from the flat vector and wraps it again in the same layers. The
+# default priors exactly as for the bare family, and `reconstruct_rows` rebuilds
+# the native law from the flat vector and wraps it again in the same layers. The
 # parameters a layer adds itself (a thinning factor) are reported as FIXED
 # rows after the native ones: a thinning probability is not identified by the
 # observed event times alone, and nothing here attaches a prior to it.
@@ -28,7 +28,7 @@ using ModifiedDistributions: ModifiedDistributions,
     affine, get_breaks, get_dist, get_effect, get_factor, get_link,
     get_multipliers, get_prob, get_rate, get_scale, get_shift, get_weight,
     modify, piecewise_effect, thin, thin_factors, thin_layer_key, weight
-import DistributionsInference: parameter_rows, reconstruct
+import DistributionsInference: parameter_rows, reconstruct_rows
 
 # The innermost non-modifier distribution, peeled with `get_dist`.
 function _native(d)
@@ -95,7 +95,7 @@ _fixed(name, value, support) = (
 # constraint is not a per-row support; a piecewise effect with a zero multiplier
 # (a `gate`) is structure, so its multipliers are not parameters either. A
 # callable effect carries no parameters. Only the estimated rows are read back
-# by `reconstruct`.
+# by `reconstruct_rows`.
 _effect_rows(layer::Nothing) = NamedTuple[]
 _effect_rows(layer) = _effect_rows(get_effect(layer), layer)
 _effect_rows(::Any, layer) = NamedTuple[]
@@ -204,7 +204,7 @@ function parameter_rows(d::AbstractModifiedDistribution)
 end
 
 # The number of estimated effect parameters, counted without building rows so
-# that `reconstruct` stays free of name and prior construction.
+# that `reconstruct_rows` stays free of name and prior construction.
 _effect_count(layer::Nothing) = 0
 _effect_count(layer) = _effect_count(get_effect(layer), layer)
 _effect_count(::Any, layer) = 0
@@ -214,10 +214,10 @@ function _effect_count(::PiecewiseEffect, layer)
     return _is_structural(layer) ? 0 : length(get_multipliers(layer))
 end
 
-# `reconstruct`: the flat vector spans the native law's estimated rows, then the
-# estimated effect rows. The native law and the effect are rebuilt from their
-# slices and the layers are put back around them.
-function reconstruct(d::AbstractModifiedDistribution, x::AbstractVector)
+# `reconstruct_rows`: the flat vector spans the native law's estimated rows,
+# then the estimated effect rows. The native law and the effect are rebuilt from
+# their slices and the layers are put back around them.
+function reconstruct_rows(d::AbstractModifiedDistribution, x::AbstractVector)
     native = _native(d)
     layer = _effect_layer(d)
     n = length(x) - _effect_count(layer)
@@ -228,7 +228,7 @@ function reconstruct(d::AbstractModifiedDistribution, x::AbstractVector)
         )
     )
     effect = _new_effect(layer, view(x, (n + 1):length(x)))
-    inner = reconstruct(native, view(x, 1:n))
+    inner = reconstruct_rows(native, view(x, 1:n))
     return effect === nothing ? _rewrap(d, inner, nothing) :
         _rewrap(d, inner, effect)
 end

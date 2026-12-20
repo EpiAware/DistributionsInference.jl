@@ -183,7 +183,7 @@ end
 # rather than re-extracting every column per draw.
 function _reconstruct_pooled(obj, chain::FlexiChains.FlexiChain, idx)
     rows = estimated_rows(obj)
-    isempty(rows) && return [reconstruct(obj, Float64[]) for _ in idx]
+    isempty(rows) && return [reconstruct_rows(obj, Float64[]) for _ in idx]
     cols = [vec(_chain_column(chain, row.name)) for row in rows]
-    return [reconstruct(obj, [col[i] for col in cols]) for i in idx]
+    return [reconstruct_rows(obj, [col[i] for col in cols]) for i in idx]
 end

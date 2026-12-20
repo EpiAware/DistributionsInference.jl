@@ -28,13 +28,15 @@ end
     @test all(r -> r.support == (0.0, Inf), rows)
     @test all(r -> r.prior isa Distribution, rows)
     @test DistributionsInference.flat_dimension(NegBin(1.0, 0.5)) == 2
-    @test DistributionsInference.reconstruct(NegBin(1.0, 0.5), [2.0, 3.0]) ===
-        NegBin(2.0, 3.0)
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(
+    rebuilt = DistributionsInference.reconstruct_rows(
+        NegBin(1.0, 0.5), [2.0, 3.0]
+    )
+    @test rebuilt === NegBin(2.0, 3.0)
+    @test_throws DimensionMismatch DistributionsInference.reconstruct_rows(
         NegBin(1.0, 0.5), [2.0]
     )
     # A boundary proposal scores as non-finite rather than throwing.
-    edge = DistributionsInference.reconstruct(NegBin(1.0, 0.5), [1.0, 0.0])
+    edge = DistributionsInference.reconstruct_rows(NegBin(1.0, 0.5), [1.0, 0.0])
     @test !isfinite(logpdf(edge, 1))
 end
 

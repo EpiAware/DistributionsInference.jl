@@ -17,7 +17,7 @@ module DistributionsInferenceDynamicPPLExt
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
     distribution_to_logdensity, _validate_sampled_rows,
-    reconstruct, extra_logprior,
+    reconstruct_rows, extra_logprior,
     _check_generic_fields, template, observations,
     flat_priors, _check_keywords
 import DistributionsInference: distribution_to_turing, _row_varname
@@ -70,7 +70,7 @@ end
 # Priors go through DynamicPPL's tilde pipeline at the readback `VarName` and
 # everything else through `@addlogprob!`, so there is no double counting and
 # the total equals `logdensity(prob, θ)`. `θ` has an abstract element type so
-# AD values flow through `reconstruct` unchanged.
+# AD values flow through `reconstruct_rows` unchanged.
 @model function _fit_turing_model(prob::FitLogDensity, vns)
     fp = flat_priors(prob)
     n = length(fp)
@@ -83,7 +83,7 @@ end
     end
     obj_template = template(prob)
     _check_generic_fields(typeof(obj_template), prob.concrete_fields, θ)
-    obj = reconstruct(obj_template, θ)
+    obj = reconstruct_rows(obj_template, θ)
     DynamicPPL.@addlogprob! extra_logprior(
         obj_template, obj, θ, prob.extra_state
     )
