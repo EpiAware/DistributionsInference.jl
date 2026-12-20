@@ -37,8 +37,8 @@ DistributionsInferenceWrenExt = "Wren"
 EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 
 [sources]
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "a9b80cad31f04fcf2cf154e4e4733799dd3ce23a"}
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "652a6f7089f8a7c381a0bb087253357bd3257357"}
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "36cb2d21755426a0ce0d78cc03fd6e161f3ec8b8"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "bcc58c66d9d127e4f421ec33e931b59c8874a70e"}
 
 [compat]
 EpiAwareADTools = "0.2.5"
