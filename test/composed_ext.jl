@@ -129,18 +129,26 @@ end
     end
 end
 
-@testitem "NamedTuple records are scored through logpdf as they are given" setup = [
+@testitem "step-keyed records are converted once, other records stay as given" setup = [
     ComposedFixture,
 ] begin
-    # A record with a `missing` field stays a record: the default likelihood
-    # hands it to `logpdf(d, record)`, so any keying `logpdf` accepts works.
+    using ComposedDistributions: named_value_vector
+
+    # A record with a `missing` field: the censored `AbstractVector{>:Missing}`
+    # `logpdf` specialisation must still be selected after the batch is
+    # converted once at construction.
     data = [
         (onset_admit = 1.5, admit_death = missing),
         (onset_admit = 2.0, admit_death = 3.0),
     ]
     prob = DistributionsInference.distribution_to_logdensity(plain_tree, data)
     @test DistributionsInference.observations(prob) === data
-    @test prob.scored_data === data
+    @test prob.scored_data isa Vector{Vector{Union{Missing, Float64}}}
+    for i in eachindex(data)
+        @test isequal(
+            prob.scored_data[i], named_value_vector(plain_tree, data[i])
+        )
+    end
 
     x = [2.5]
     reconstructed = DistributionsInference.reconstruct(plain_tree, x)
@@ -150,6 +158,13 @@ end
         sum(r -> Distributions.logpdf(reconstructed, r), data)
     @test DistributionsInference.logdensity(prob, x) ≈ lp_records rtol =
         1.0e-12
+
+    # Records the step-keyed form cannot hold are scored as given.
+    odd = [(not_a_step = 1.0,)]
+    odd_prob = DistributionsInference.distribution_to_logdensity(
+        plain_tree, odd
+    )
+    @test odd_prob.scored_data === odd
 end
 
 @testitem "logdensity matches the CD reference for a plain tree" setup = [
