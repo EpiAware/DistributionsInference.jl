@@ -1,16 +1,14 @@
 # Why `reconstruct_rows` is its own function and not a method of
-# `ComposedDistributions.reconstruct`: for the Convolved, Lowered and Modified
-# types the flat layout comes from this package's `parameter_rows`, and
-# ComposedDistributions has no layout of its own for them to share.
+# `ComposedDistributions.reconstruct`: for the Convolved and Modified types and
+# for a `PhaseType`, the flat layout comes from this package's `parameter_rows`,
+# and ComposedDistributions has no matching layout to share.
 
 @testitem "ComposedDistributions has no flat layout for these types" begin
     using DistributionsInference, ComposedDistributions, Distributions
     using ConvolvedDistributions: convolved
     using ModifiedDistributions: affine
-    import LoweredDistributions as LD
 
     cases = (
-        "Lowered" => LD.lower(Gamma(3.0, 2.0)),
         "Modified" => affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0),
         "Convolved" => convolved(Gamma(2.0, 1.5), LogNormal(0.5, 0.4)),
     )
@@ -35,6 +33,25 @@
             @test ComposedDistributions.flat_dimension(tree) == 0
         end
     end
+end
+
+@testitem "Lowered rate lowerings share the layout, a PhaseType does not" begin
+    using DistributionsInference, ComposedDistributions, Distributions
+    import LoweredDistributions as LD
+
+    for leaf in (LD.lower(Gamma(3.0, 2.0)), LD.Coxian([1.0, 2.0], [0.4, 0.0]))
+        n = DistributionsInference.flat_dimension(leaf)
+        @test ComposedDistributions.flat_dimension(leaf) == n
+        rows = DistributionsInference.estimated_rows(leaf)
+        values = [row.value for row in rows]
+        @test ComposedDistributions.reconstruct(leaf, values) ==
+            DistributionsInference.reconstruct_rows(leaf, values)
+    end
+
+    # A `PhaseType` is fitted through its rates here, so the layouts differ.
+    pt = LD.PhaseType([1.0, 0.0], [-2.0 2.0; 0.0 -2.0])
+    @test DistributionsInference.flat_dimension(pt) !=
+        ComposedDistributions.flat_dimension(pt)
 end
 
 @testitem "the standalone and in-tree row names differ" begin

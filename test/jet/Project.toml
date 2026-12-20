@@ -1,21 +1,21 @@
 [deps]
-EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
-ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
+ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
+EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 EpiAwarePackageTools = "7aaea248-0d11-4a0d-a7dc-86da30abb951"
 JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
 
 [sources]
-EpiAwareADTools = {rev = "337ecaa1fbef73ecea0d9457cf72721d301d603e", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
-ConvolvedDistributions = {rev = "d16ce0c96f24c3f8162881323aa5163a03ee697b", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
-ComposedDistributions = {rev = "e582e19d50b24e08b823bb2b0e64e857d370267a", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
+ComposedDistributions = {rev = "15d0ad871350ed72cc0a5d727bbf15c9b9737e3a", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
+ConvolvedDistributions = {rev = "48a05e20c31a9dd1df319903ee519d76c520ce8c", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 DistributionsInference = {path = "../.."}
-EpiAwarePackageTools = {rev = "01c7b70fa0b509aa931cb5d9050f5a0aa6a3e9f0", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
+EpiAwareADTools = {rev = "f01091d5d38e17897d16ce4dde091e8a15cb03a7", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+EpiAwarePackageTools = {rev = "d679a674448c463d57dd80821fd9466c5bdffac6", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 
 [compat]
-EpiAwareADTools = "0.2.5"
-ConvolvedDistributions = "0.5"
 ComposedDistributions = "0.2"
+ConvolvedDistributions = "0.5"
+EpiAwareADTools = "0.2.5"
 EpiAwarePackageTools = "0.6"
 JET = "0.11, 0.12, 0.13"

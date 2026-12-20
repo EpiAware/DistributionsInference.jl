@@ -62,7 +62,7 @@ using LoweredDistributions: LoweredDistributions, PhaseType, PhaseTypeDist
 using LogDensityProblems: LogDensityProblems
 
 export scenarios, backends, broken_scenario_names,
-    backend_broken_scenarios, backend_skip_scenarios
+    backend_broken_scenarios, backend_skip_scenarios, benchmark_scenario_names
 
 # --- Fit-protocol fixtures -------------------------------------------------
 #
@@ -760,5 +760,23 @@ backend_broken_scenarios() = Dict{String, Set{String}}()
 
 "Per-backend scenario names too unstable to run at all."
 backend_skip_scenarios() = Dict{String, Set{String}}()
+
+@doc """
+Scenario names the docs benchmark page times: one per codec family.
+Preparing every backend's rule for the whole suite takes longer than the docs
+build allows, and the suite itself is what the per-backend CI covers.
+"""
+function benchmark_scenario_names()
+    return [
+        "engine logdensity (Gamma shape and scale estimated)",
+        "built-in rows engine logdensity (Weibull)",
+        "unconstrained wrapper logdensity (Gamma shape and scale)",
+        "engine logdensity (ComposedDistributions tree)",
+        "censored leaf engine logdensity (interval-censored Gamma)",
+        "modified leaf engine logdensity (affine Gamma)",
+        "convolved engine logdensity (Normal + Normal)",
+        "engine logdensity (NegBin in mean and dispersion)",
+    ]
+end
 
 end # module ADFixtures
