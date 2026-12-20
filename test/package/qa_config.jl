@@ -17,10 +17,7 @@ const QA_CONFIG = (
     formatter_env = joinpath(@__DIR__, "..", "formatter"),
 
     # Per-check Aqua relaxations, e.g. (; ambiguities = false). Empty = all on.
-    # Piracy is deliberate: `flat_dimension` and `reconstruct` are the
-    # ComposedDistributions generics, and this package adds the methods for
-    # plain and wrapped distributions.
-    aqua = (; piracies = false),
+    aqua = (;),
 
     # ExplicitImports `ignore`: symbols the main module legitimately imports
     # non-publicly, e.g. (:_internal_helper,). Package extensions are handled

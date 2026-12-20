@@ -38,12 +38,10 @@ using Distributions: Distributions
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES
 using LogDensityProblems: LogDensityProblems
-using EpiAwareADTools: EpiAwareADTools
-using LogExpFunctions: LogExpFunctions
 using FlexiChains: FlexiChains
 using Random: Random
 
-import ComposedDistributions: flat_dimension, reconstruct
+import ComposedDistributions: reconstruct
 
 include("docstrings.jl")
 

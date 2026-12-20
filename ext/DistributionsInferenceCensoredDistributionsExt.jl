@@ -26,17 +26,6 @@ end
 
 parameter_rows(d::IntervalCensored) = parameter_rows(get_dist(d))
 
-function reconstruct(d::IntervalCensored, x::AbstractVector)
-    return interval_censored(reconstruct(get_dist(d), x), _boundaries(d))
-end
-
 parameter_rows(d::PrimaryCensored) = parameter_rows(get_dist(d))
-
-function reconstruct(d::PrimaryCensored, x::AbstractVector)
-    return primary_censored(
-        reconstruct(get_dist(d), x), get_primary_event(d);
-        method = solver_method(d),
-    )
-end
 
 end # module DistributionsInferenceCensoredDistributionsExt

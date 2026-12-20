@@ -49,8 +49,8 @@ end
 @testitem "parameter_rows/reconstruct: a type omitting the protocol is named" begin
     using DistributionsInference
 
-    # The two generic fallbacks are the protocol's only error surface for a
-    # type that never implemented it, so the message has to name the offending
+    # The generic `parameter_rows` fallback is the protocol's error surface for
+    # a type that never implemented it, so the message has to name the offending
     # type and the method to add. An `Int` stands in for any such type: it
     # matches neither the bare-row-vector identity nor a user method.
     rows_err = try
@@ -63,15 +63,7 @@ end
     @test occursin("no `parameter_rows` method for Int", rows_err.msg)
     @test occursin("parameter_rows(obj)", rows_err.msg)
 
-    rec_err = try
-        DistributionsInference.reconstruct(1, [1.0])
-        nothing
-    catch caught
-        caught
-    end
-    @test rec_err isa ArgumentError
-    @test occursin("no `reconstruct` method for Int", rec_err.msg)
-    @test occursin("reconstruct(obj, x::AbstractVector)", rec_err.msg)
+    @test_throws MethodError DistributionsInference.reconstruct(1, [1.0])
 
     # Everything built on `parameter_rows` inherits the same clear error
     # rather than a `MethodError` from somewhere further in.
@@ -140,51 +132,6 @@ end
     @test_throws DimensionMismatch DistributionsInference.reconstruct(
         leaf, [1.0, 2.0]
     )
-end
-
-@testitem "reconstruct: a bare row vector is a minimal fittable object" setup =
-    [ToyFixture] begin
-    rows = [
-        (
-            name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-            support = (0.0, Inf),
-        ),
-        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf)),
-    ]
-
-    rebuilt = DistributionsInference.reconstruct(rows, [3.5])
-    @test rebuilt[1].value == 3.5
-    @test rebuilt[1].name == :shape
-    @test rebuilt[1].prior == rows[1].prior
-    @test rebuilt[2] == rows[2]
-
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(
-        rows, Float64[]
-    )
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(
-        rows, [1.0, 2.0]
-    )
-
-    fixed_rows = [
-        (
-            name = :scale, value = 1.0, prior = nothing,
-            support = (0.0, Inf),
-        ),
-    ]
-    @test DistributionsInference.reconstruct(fixed_rows, Float64[]) ==
-        fixed_rows
-
-    series = [
-        (
-            name = Symbol("R[$t]"), value = 1.0,
-            prior = LogNormal(0.0, 0.5), support = (0.0, Inf),
-        ) for t in 1:4
-    ]
-    series_out = DistributionsInference.reconstruct(series, fill(1.2f0, 4))
-    @test isconcretetype(eltype(series_out))
-    @test typeof(series_out[1].value) == Float32
-    @test eltype(rebuilt) <: NamedTuple
-    @test eltype(rebuilt) !== NamedTuple
 end
 
 @testitem "extra_logprior: neutral by default, wired for an overriding type" setup = [ToyFixture] begin
