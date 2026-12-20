@@ -50,7 +50,6 @@ A gradient-based sampler (e.g. `NUTS`) evaluates [`reconstruct`](@ref) at a
 must be generically typed.
 A field concretely typed `Float64` errors under `NUTS`.
 
-`dist_to_turing` is an alias for this function.
 This method is available only when `DynamicPPL` is loaded.
 
 # Arguments
@@ -95,7 +94,7 @@ leaf = TuringGammaLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
 
 Random.seed!(1)
-chain = sample(dist_to_turing(leaf, data), NUTS(), 200;
+chain = sample(distribution_to_turing(leaf, data), NUTS(), 200;
     chain_type = FlexiChain{VarName}, progress = false)
 fitted = inference_to_distribution(leaf, chain, mean)
 fitted.scale  # the fixed parameter, untouched
@@ -120,32 +119,6 @@ function distribution_to_turing(obj, data, rest...; kwargs...)
     )
     return _model_only(:distribution_to_turing, "`sample(model, sampler, n)`")
 end
-
-@doc "
-
-Alias for [`distribution_to_turing`](@ref).
-
-`dist_to_turing` is the same function under a shorter name: the binding is
-identical, so every method, keyword and result is the same.
-
-# Arguments
-- `args...`: the arguments of [`distribution_to_turing`](@ref), unchanged.
-
-# Keyword Arguments
-- `kwargs...`: the keywords of [`distribution_to_turing`](@ref), unchanged.
-
-# Examples
-```jldoctest
-using DistributionsInference
-
-dist_to_turing === distribution_to_turing
-
-# output
-
-true
-```
-"
-const dist_to_turing = distribution_to_turing
 
 # The `VarName` an estimated row's `~` site carries, given the model `prefix`
 # and the row's dotted `name` (e.g. prefix `:d`, name `Symbol("onset.shape")`

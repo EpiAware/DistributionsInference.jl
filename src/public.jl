@@ -30,9 +30,7 @@ export NegBin
 # are the accessors an engine author reaches for instead of a `FitLogDensity`
 # struct field directly. `distribution_to_logdensity(...; unconstrained = true)`
 # returns an `UnconstrainedLogDensity`, which wraps a `FitLogDensity`.
-# `dist_to_logdensity` is an alias, documented as such with the full name
-# canonical.
-export distribution_to_logdensity, dist_to_logdensity
+export distribution_to_logdensity
 public FitLogDensity, UnconstrainedLogDensity, logdensity, template,
     observations, flat_priors
 
@@ -51,9 +49,7 @@ public draws_to_chain
 # reduction), the plug-in point estimate (a reduction positional), and the
 # vector of every draw (`each = true`). It also dispatches on a `VarName`-keyed
 # chain once `DynamicPPL` or `Wren` is loaded alongside this package.
-# `inference_to_dist` is an alias, documented as such with the full name
-# canonical.
-export inference_to_distribution, inference_to_dist
+export inference_to_distribution
 
 # The raw-draws access verb: `inference_to_parameters` is an everyday call a
 # caller writes directly (the parameter draws themselves, e.g. to build a
@@ -67,9 +63,7 @@ export inference_to_parameters, inference_to_parameter_distribution
 # Stubs here (docstrings in `turing.jl` and `wren.jl`); each returns the model
 # only, and the method lives in `DistributionsInferenceDynamicPPLExt` or
 # `DistributionsInferenceWrenExt`. A caller samples with the PPL's own tools.
-# `dist_to_turing` and `dist_to_wren` are aliases.
-export distribution_to_turing, dist_to_turing
-export distribution_to_wren, dist_to_wren
+export distribution_to_turing, distribution_to_wren
 
 # The unconstrained <-> constrained transform and the objective round trip
 # built on it. Stubs here (docstrings in `bijectors.jl`); every method lives in

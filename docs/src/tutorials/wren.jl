@@ -1,8 +1,7 @@
 # # [Sampling with Wren](@id wren-sampling)
 #
 # The log-density is PPL-neutral, so `Wren` is a layer on top of it.
-# Loading `Wren` activates [`distribution_to_wren`](@ref) (alias
-# [`dist_to_wren`](@ref)), which wraps
+# Loading `Wren` activates [`distribution_to_wren`](@ref), which wraps
 # the same problem as a `WrenCore.Model` whose stochastic block `θ` draws from
 # a named product prior over the estimated rows, reconstructs the distribution,
 # and adds [`extra_logprior`](@ref DistributionsInference.extra_logprior) plus the data likelihood.
@@ -55,7 +54,7 @@ data = [1.5, 2.0, 3.2, 1.8, 2.6]
 # `Wren.nuts` defaults to a reverse-mode Enzyme backend, so this passes
 # `AutoForwardDiff()` explicitly, with `ForwardDiff` loaded.
 
-model = dist_to_wren(delay, data)
+model = distribution_to_wren(delay, data)
 chain = Wren.nuts(
     Random.Xoshiro(1), model, 500, 1;
     adtype = Wren.AutoForwardDiff(), progress = false

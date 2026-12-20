@@ -161,8 +161,6 @@ draws with no chain of their own: a `dim x ndraws` matrix or an
 An object that estimates nothing has no draws to read, and is an
 `ArgumentError`.
 
-`inference_to_dist` is an alias for this function.
-
 # Arguments
 - `obj`: the fittable object the draws were sampled for.
 - `result`: the chain (or raw draws) to read from.
@@ -293,33 +291,6 @@ function inference_to_distribution(
         draws = draws, rng = rng, each = each
     )
 end
-
-@doc "
-
-Alias for [`inference_to_distribution`](@ref).
-
-`inference_to_dist` is the same function under a shorter name: the binding is
-identical, so every method, keyword and result is the same.
-Use whichever reads better at the call site; the full name is the canonical one.
-
-# Arguments
-- `args...`: the arguments of [`inference_to_distribution`](@ref), unchanged.
-
-# Keyword Arguments
-- `kwargs...`: the keywords of [`inference_to_distribution`](@ref), unchanged.
-
-# Examples
-```jldoctest
-using DistributionsInference
-
-inference_to_dist === inference_to_distribution
-
-# output
-
-true
-```
-"
-const inference_to_dist = inference_to_distribution
 
 # A duplicate dotted name would collide in the returned `NamedTuple`.
 function _require_unique_parameter_names(f::Symbol, names::Tuple)

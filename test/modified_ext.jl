@@ -187,7 +187,7 @@ end
     using Bijectors, Optim, Random, LogDensityProblems
     truth = modify(Weibull(1.6, 2.0), 0.7)
     data = rand(Random.Xoshiro(4), truth, 400)
-    prob = dist_to_logdensity(
+    prob = distribution_to_logdensity(
         modify(Weibull(1.2, 1.5), 0.0), data; unconstrained = true
     )
     z0 = DistributionsInference.to_unconstrained(prob)

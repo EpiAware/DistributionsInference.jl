@@ -53,7 +53,7 @@ tree_data[1]
 
 using Wren, ForwardDiff
 
-tree_model = dist_to_wren(tree, tree_data)
+tree_model = distribution_to_wren(tree, tree_data)
 chain = Wren.nuts(
     Random.Xoshiro(1), tree_model, 300, 1;
     adtype = Wren.AutoForwardDiff(), progress = false
