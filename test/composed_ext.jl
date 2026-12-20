@@ -376,6 +376,7 @@ end
     lp_prior = sum(logpdf(rows[i].prior, x[i]) for i in eachindex(x))
     lp_data = sum(logpdf(Gamma(2.5, 1.0), y) for y in data)
     @test DistributionsInference.logdensity(prob, x) ≈ lp_prior + lp_data
+end
 
 @testitem "event-keyed records of a from_event tree are scored" setup = [
     ComposedFixture,
