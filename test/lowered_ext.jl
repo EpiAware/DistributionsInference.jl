@@ -114,7 +114,7 @@ end
             for _ in 1:600
     ]
     template = LD.PhaseTypeDist(two_phase(), 1.0)
-    prob = dist_to_logdensity(template, data; unconstrained = true)
+    prob = distribution_to_logdensity(template, data; unconstrained = true)
     z0 = DistributionsInference.to_unconstrained(prob)
     f(z) = -LogDensityProblems.logdensity(prob, z)
     res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 400))

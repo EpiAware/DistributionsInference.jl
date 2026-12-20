@@ -1,5 +1,5 @@
-# The posterior-output API: `inference_to_distribution` (and its
-# `inference_to_dist` alias), the equal-weight `MixtureModel`, the `each = true`
+# The posterior-output API: `inference_to_distribution` (the equal-weight
+# `MixtureModel`, the `each = true`
 # vector and the plug-in reduction that replaced `point_estimate`/
 # `distribution_params`/`distribution_draws` (#90, #95). `draws_to_chain`
 # coverage lives separately in `test/readback.jl`.
@@ -120,11 +120,10 @@ end
         mean([mean(Gamma(2.0, 1.0)), mean(Gamma(3.0, 1.0))])
 end
 
-@testitem "aliases: inference_to_dist is the same function" begin
+@testitem "the readback has no short or plural names" begin
     using DistributionsInference
 
-    @test DistributionsInference.inference_to_dist ===
-        DistributionsInference.inference_to_distribution
+    @test !isdefined(DistributionsInference, :inference_to_dist)
     @test !isdefined(DistributionsInference, :inference_to_distributions)
     @test !isdefined(DistributionsInference, :inference_to_dists)
 end

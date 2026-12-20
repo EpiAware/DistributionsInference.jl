@@ -10,10 +10,8 @@ The protocol (`parameter_rows`, `reconstruct`), default-prior assembly over it
 (`default_prior`, `with_priors`), the engine (`distribution_to_logdensity`,
 `logdensity`, `FitLogDensity`, and with `unconstrained = true` the
 `UnconstrainedLogDensity` wrapper) and the dotted-name `FlexiChains` readback
-(`inference_to_distribution`, its `inference_to_dist` alias, and
-`inference_to_parameters` for the exact draws themselves) are implemented
-here; `FlexiChains` is a hard dependency.
-The `dist_to_*` names are short aliases of the `distribution_to_*` verbs.
+(`inference_to_distribution`, and `inference_to_parameters` for the exact
+draws themselves) are implemented here; `FlexiChains` is a hard dependency.
 Everything else arrives through an extension:
 `Wren` (`distribution_to_wren`, which returns the model for `Wren.nuts`, plus
 `VarName`-keyed chain readback), `DynamicPPL` (`distribution_to_turing`, which

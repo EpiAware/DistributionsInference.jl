@@ -1,8 +1,7 @@
 # # [Sampling with Turing](@id turing-sampling)
 #
 # The log-density is PPL-neutral, so `DynamicPPL` is a layer on top of it.
-# Loading `DynamicPPL` activates [`distribution_to_turing`](@ref) (alias
-# [`dist_to_turing`](@ref)), which wraps
+# Loading `DynamicPPL` activates [`distribution_to_turing`](@ref), which wraps
 # the same problem as a `DynamicPPL` model: each estimated row becomes a named
 # site drawn from its own prior, and the data likelihood is added from the
 # distribution rebuilt at the draw.
@@ -69,7 +68,7 @@ DynamicPPL.logjoint(conditioned, VarInfo(conditioned))
 # ```julia
 # using Turing
 # using FlexiChains: FlexiChain
-# chain = sample(dist_to_turing(delay, data), NUTS(), 500;
+# chain = sample(distribution_to_turing(delay, data), NUTS(), 500;
 #     chain_type = FlexiChain{VarName}, progress = false)
 # ```
 #

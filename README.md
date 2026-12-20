@@ -54,7 +54,7 @@ Because `prob` is a `LogDensityProblems` problem, any sampler that consumes that
 Each package then samples or optimises with its own tools, and this package supplies the model or the log-density.
 `distribution_to_turing` returns a `DynamicPPL` model, and `Turing`'s own `sample` draws from it.
 
-Sample it with `sample(dist_to_turing(template, data), NUTS(), 1000; chain_type = FlexiChain{VarName})`, using `DynamicPPL`'s `VarName`, which is the chain `Turing` can build.
+Sample it with `sample(distribution_to_turing(template, data), NUTS(), 1000; chain_type = FlexiChain{VarName})`, using `DynamicPPL`'s `VarName`, which is the chain `Turing` can build.
 `Turing`'s default chain type is not read back.
 The [Turing tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) runs a full fit.
 `Wren.nuts` returns its own `VNChain`, and `inference_to_distribution` reads either.
@@ -66,7 +66,7 @@ The [Turing tutorial](https://distributionsinference.epiaware.org/dev/tutorials/
 using Wren, ForwardDiff
 
 chain = Wren.nuts(
-    Xoshiro(1), dist_to_wren(template, data), 1000, 1;
+    Xoshiro(1), distribution_to_wren(template, data), 1000, 1;
     adtype = Wren.AutoForwardDiff(), progress = false)
 ```
 
