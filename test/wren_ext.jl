@@ -145,8 +145,8 @@ end
     @test mean(mm) ≈ mean(mean.(all_fitted))
 
     # Aliases resolve through the same Wren VNChain methods.
-    @test length(inference_to_dist(leaf, chain; each = true)) == 150
-    @test mean(inference_to_dist(leaf, chain)) ≈ mean(mm)
+    @test length(inference_to_distribution(leaf, chain; each = true)) == 150
+    @test mean(inference_to_distribution(leaf, chain)) ≈ mean(mm)
 
     params = inference_to_parameters(leaf, chain)
     @test params isa NamedTuple
@@ -173,7 +173,7 @@ end
 
     Random.seed!(2)
     chain = Wren.nuts(
-        Random.default_rng(), dist_to_wren(leaf, data), 400, 2;
+        Random.default_rng(), distribution_to_wren(leaf, data), 400, 2;
         adtype = Wren.AutoForwardDiff(), progress = false
     )
     fitted = inference_to_distribution(leaf, chain, mean)

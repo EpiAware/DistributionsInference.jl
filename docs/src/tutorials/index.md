@@ -36,7 +36,6 @@ Every fit here is the same three steps, whatever the distribution and sampler.
 | Score | [`distribution_to_logdensity`](@ref), [`distribution_to_wren`](@ref), or [`distribution_to_turing`](@ref) | a `LogDensityProblems` problem, a `Wren` model, or a `DynamicPPL` model |
 | Read back | [`inference_to_distribution`](@ref) | the fitted distribution |
 
-Each verb has a short alias: [`dist_to_logdensity`](@ref), [`dist_to_wren`](@ref), [`dist_to_turing`](@ref) and [`inference_to_dist`](@ref).
 Only the first step is written per type, and a distribution from a package that already implements the protocol skips it.
 Sampling and optimising are the package's own calls on what the second step returns: `Wren.nuts`, Turing's `sample`, or `Optim.optimize` on the problem from `distribution_to_logdensity(...; unconstrained = true)`.
 An object that estimates nothing is refused, since there is no parameter to fit; give a parameter a prior with [`with_priors`](@ref) or read [`parameter_rows`](@ref) to see which rows are fixed.

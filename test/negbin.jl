@@ -44,7 +44,7 @@ end
     truth = NegBin(1.8, 0.6)
     counts = rand(Random.Xoshiro(7), truth, 2000)
     template = NegBin(1.0, 1.0)
-    prob = dist_to_logdensity(template, counts; unconstrained = true)
+    prob = distribution_to_logdensity(template, counts; unconstrained = true)
     z0 = DistributionsInference.to_unconstrained(prob)
     f(z) = -LogDensityProblems.logdensity(prob, z)
     res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 300))
@@ -61,11 +61,11 @@ end
     using LogDensityProblems
     counts = [0, 1, 3, 0, 2, 5, 1, 0, 0, 4]
     template = NegBin(1.5, 0.8)
-    prob = dist_to_logdensity(template, counts)
+    prob = distribution_to_logdensity(template, counts)
     x = [1.7, 0.9]
-    tm = dist_to_turing(template, counts)
+    tm = distribution_to_turing(template, counts)
     cm = DynamicPPL.condition(tm, @varname(d.R) => x[1], @varname(d.k) => x[2])
     @test DynamicPPL.logjoint(cm, DynamicPPL.VarInfo(cm)) ≈
         LogDensityProblems.logdensity(prob, x)
-    @test dist_to_wren(template, counts) !== nothing
+    @test distribution_to_wren(template, counts) !== nothing
 end
