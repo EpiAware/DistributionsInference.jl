@@ -1,7 +1,7 @@
 # DistributionsInference x CensoredDistributions: the fit protocol for a
 # STANDALONE censored delay (`primary_censored`, `interval_censored` and the
 # double-censored composition of the two), not as a leaf inside a composed tree,
-# which the ComposedDistributions extension already covers.
+# which the composed-distribution code already covers.
 #
 # A censoring wrapper delegates to the delay it censors: the delay's rows are
 # the wrapper's rows (the primary event and the interval boundaries are fixed

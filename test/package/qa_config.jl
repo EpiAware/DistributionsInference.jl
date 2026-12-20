@@ -17,7 +17,10 @@ const QA_CONFIG = (
     formatter_env = joinpath(@__DIR__, "..", "formatter"),
 
     # Per-check Aqua relaxations, e.g. (; ambiguities = false). Empty = all on.
-    aqua = (;),
+    # Piracy is deliberate: `flat_dimension` and `reconstruct` are the
+    # ComposedDistributions generics, and this package adds the methods for
+    # plain and wrapped distributions.
+    aqua = (; piracies = false),
 
     # ExplicitImports `ignore`: symbols the main module legitimately imports
     # non-publicly, e.g. (:_internal_helper,). Package extensions are handled
@@ -64,11 +67,6 @@ const QA_CONFIG = (
             name = :DistributionsInferenceBijectorsExt,
             triggers = ("Bijectors",),
             prefixes = ("DistributionsInference", "Bijectors"),
-        ),
-        (;
-            name = :DistributionsInferenceComposedDistributionsExt,
-            triggers = ("ComposedDistributions",),
-            prefixes = ("DistributionsInference", "ComposedDistributions"),
         ),
         (;
             name = :DistributionsInferenceModifiedDistributionsExt,

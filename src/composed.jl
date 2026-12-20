@@ -1,24 +1,18 @@
-# DistributionsInference x ComposedDistributions: the fit protocol over a
-# composed distribution's public codec (`composed_to_table`, `flat_dimension`,
-# `unflatten`, `reconstruct`). A translation layer only. CD's generated codec
-# already carries the flat-vector layout (stick-breaking
-# coordinates, pooled latents and hyperparameters, shared-tag dedup); this
-# maps its `edge`/`param` columns onto DistributionsInference's
-# dotted-`name` row schema.
+# The fit protocol over a composed distribution's public codec
+# (`composed_to_table`, `flat_dimension`, `unflatten`, `reconstruct`). A
+# translation layer only. CD's generated codec already carries the flat-vector
+# layout (stick-breaking coordinates, pooled latents and hyperparameters,
+# shared-tag dedup); this maps its `edge`/`param` columns onto
+# DistributionsInference's dotted-`name` row schema.
 #
 # Calling straight into that codec also inherits its world-age hazard: a
 # leaf whose protocol methods come from another package's extension can fail
 # inside the `@generated` `unflatten` if that extension loads late. The fix
 # belongs upstream, not here.
-module DistributionsInferenceComposedDistributionsExt
-
-using ComposedDistributions: ComposedDistributions,
-    AbstractComposedDistribution, Sequential, Parallel
-using DistributionsInference: DistributionsInference
-using Distributions: Distributions
-import DistributionsInference: parameter_rows, estimated_rows, flat_dimension,
-    reconstruct, extra_logprior, extra_prior_state,
-    _prepare_default_loglik_data, _share_tag
+const _ComposedTree = ComposedDistributions.AbstractComposedDistribution
+const _SteppedTree = Union{
+    ComposedDistributions.Sequential, ComposedDistributions.Parallel,
+}
 
 # A `Shared` leaf on its own (outside a tree) delegates to the leaf it tags, and
 # reports its tag so a convolution holding it in several places estimates its
@@ -57,14 +51,14 @@ end
 # touches the tree before `reconstruct`, so run them here to fail early on a
 # malformed tree. The parameter rows are the `:param`-role rows of CD's full
 # table.
-function _validated_param_rows(d::AbstractComposedDistribution)
+function _validated_param_rows(d::_ComposedTree)
     ComposedDistributions.validate_pool_groups(d)
     ComposedDistributions.validate_tree_names(d)
     t = ComposedDistributions.composed_to_table(d)
     return t, findall(==(:param), t.role)
 end
 
-function parameter_rows(d::AbstractComposedDistribution)
+function parameter_rows(d::_ComposedTree)
     t, idx = _validated_param_rows(d)
     return [_di_row(t, i) for i in idx]
 end
@@ -72,19 +66,9 @@ end
 # Must override the generic `prior !== nothing` default: a centred pooled row
 # is translated to `prior = nothing` above but still consumes a slot in CD's
 # flat vector, so estimation is decided from CD's own untranslated priors.
-function estimated_rows(d::AbstractComposedDistribution)
+function estimated_rows(d::_ComposedTree)
     t, idx = _validated_param_rows(d)
     return [_di_row(t, i) for i in idx if !isnothing(t.prior[i])]
-end
-
-# The same must-override as above, and CD's own count rather than a re-derived
-# one, so the two cannot drift.
-function flat_dimension(d::AbstractComposedDistribution)
-    return ComposedDistributions.flat_dimension(d)
-end
-
-function reconstruct(d::AbstractComposedDistribution, x::AbstractVector)
-    return ComposedDistributions.reconstruct(d, x)
 end
 
 # A tree truncated on one event (`truncated(tree; on = event)`) is fitted
@@ -146,13 +130,13 @@ end
 # The centred-pooled rows depend only on `d`, not on `x`, so this walk runs
 # once at `distribution_to_logdensity` construction rather than per
 # evaluation.
-function extra_prior_state(d::AbstractComposedDistribution)
+function extra_prior_state(d::_ComposedTree)
     return ComposedDistributions.centred_pool_rows(d)
 end
 
 # The centred-pooled population term, `0.0` when `d` has no centred pooling.
 function extra_logprior(
-        d::AbstractComposedDistribution, ::Any,
+        d::_ComposedTree, ::Any,
         x::AbstractVector, state
     )
     isempty(state) && return 0.0
@@ -170,7 +154,7 @@ end
 # event (or windowed, or with a follow-up time) have no step-keyed form, so
 # they stay as given and `logpdf(d, record)` scores them.
 function _prepare_default_loglik_data(
-        d::Union{Sequential, Parallel}, data::AbstractVector{<:NamedTuple}
+        d::_SteppedTree, data::AbstractVector{<:NamedTuple}
     )
     try
         return [
@@ -181,5 +165,3 @@ function _prepare_default_loglik_data(
         return data
     end
 end
-
-end # module DistributionsInferenceComposedDistributionsExt

@@ -42,7 +42,6 @@ pages = [
         "Extensions" => [
             "Bijectors" => "extensions/bijectors.md",
             "CensoredDistributions" => "extensions/censored-distributions.md",
-            "ComposedDistributions" => "extensions/composed-distributions.md",
             "ConvolvedDistributions" => "extensions/convolved-distributions.md",
             "DynamicPPL" => "extensions/dynamic-ppl.md",
             "DynamicPPL" => "extensions/dynamic-pplreadback.md",

@@ -1,7 +1,7 @@
 # DistributionsInference × ModifiedDistributions: the fit protocol
 # (`parameter_rows`/`reconstruct`) for a STANDALONE modifier distribution
 # (`affine(Gamma(...))`, `thin(...)`, `weight(...)`, `gate(...)`, ...), not as a
-# leaf inside a composed tree, which the ComposedDistributions extension
+# leaf inside a composed tree, which the composed-distribution code
 # already covers (it drives CD's codec, which peels a modifier leaf through
 # CD's own leaf-protocol hooks in
 # `ModifiedDistributionsComposedDistributionsExt`).

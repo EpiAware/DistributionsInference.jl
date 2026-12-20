@@ -405,6 +405,6 @@ extra_logprior(obj, reconstructed, x, state) = 0.0
 # The tag a component carries when it is shared across positions of a larger
 # distribution (a `ComposedDistributions.Shared` leaf), or `nothing` for an
 # ordinary component. A convolution's codec reads it so that every occurrence of
-# one tag is a single parameter set. The `ComposedDistributions` extension adds
-# the `Shared` method.
+# one tag is a single parameter set. `src/composed.jl` adds the `Shared`
+# method.
 _share_tag(::Any) = nothing

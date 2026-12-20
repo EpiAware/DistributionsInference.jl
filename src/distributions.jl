@@ -8,31 +8,6 @@
 # ModifiedDistributions extension, which peels a modifier down to a native
 # family of any kind (`_distribution_rows`).
 
-# Greek to Latin spelling for field names, so `Gamma`'s `α, θ` read as ASCII
-# parameter names.
-const _GREEK_TO_LATIN = Dict{Char, String}(
-    'α' => "alpha", 'β' => "beta", 'γ' => "gamma", 'δ' => "delta",
-    'ε' => "epsilon", 'ζ' => "zeta", 'η' => "eta", 'θ' => "theta",
-    'ι' => "iota", 'κ' => "kappa", 'λ' => "lambda", 'μ' => "mu",
-    'ν' => "nu", 'ξ' => "xi", 'ο' => "omicron", 'π' => "pi",
-    'ρ' => "rho", 'σ' => "sigma", 'ς' => "sigma", 'τ' => "tau",
-    'υ' => "upsilon", 'φ' => "phi", 'χ' => "chi", 'ψ' => "psi",
-    'ω' => "omega",
-    'Α' => "Alpha", 'Β' => "Beta", 'Γ' => "Gamma", 'Δ' => "Delta",
-    'Ε' => "Epsilon", 'Ζ' => "Zeta", 'Η' => "Eta", 'Θ' => "Theta",
-    'Ι' => "Iota", 'Κ' => "Kappa", 'Λ' => "Lambda", 'Μ' => "Mu",
-    'Ν' => "Nu", 'Ξ' => "Xi", 'Ο' => "Omicron", 'Π' => "Pi",
-    'Ρ' => "Rho", 'Σ' => "Sigma", 'Τ' => "Tau", 'Υ' => "Upsilon",
-    'Φ' => "Phi", 'Χ' => "Chi", 'Ψ' => "Psi", 'Ω' => "Omega"
-)
-
-# Spell one field name in Latin letters, at generation time only.
-function _transliterate_fieldname(s::Symbol)
-    str = String(s)
-    isascii(str) && return s
-    return Symbol(join(get(_GREEK_TO_LATIN, c, string(c)) for c in str))
-end
-
 # The parameter names of a distribution type, matched positionally to
 # `Distributions.params`: the first `N` transliterated fieldnames of `D`, where
 # `P` is the type of `params(d)`. Falls back to positional `:param_i` names when
@@ -46,7 +21,8 @@ end
     for i in 1:n
         fieldtype(D, i) === fieldtype(P, i) || return :($positional)
     end
-    names = ntuple(i -> _transliterate_fieldname(fns[i]), n)
+    spell = ComposedDistributions.transliterate_param_name
+    names = ntuple(i -> spell(fns[i]), n)
     return length(unique(names)) == n ? :($names) : :($positional)
 end
 

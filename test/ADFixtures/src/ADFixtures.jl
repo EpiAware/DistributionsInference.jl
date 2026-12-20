@@ -44,10 +44,9 @@ using EpiAwareADTools: EpiAwareADTools
 using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal, Normal,
     Weibull,
     cdf, logpdf, truncated
-# Loading `Bijectors`, `ComposedDistributions` and `DynamicPPL` here is what
-# puts `DistributionsInferenceBijectorsExt`,
-# `DistributionsInferenceComposedDistributionsExt` and
-# `DistributionsInferenceDynamicPPLExt` in the session, so the scenarios below
+# Loading `Bijectors` and `DynamicPPL` here is what puts
+# `DistributionsInferenceBijectorsExt` and `DistributionsInferenceDynamicPPLExt`
+# in the session, so the scenarios below
 # differentiate through the extensions themselves rather than through
 # core-only code paths.
 using Bijectors: Bijectors
@@ -408,7 +407,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "unconstrained wrapper logdensity (Gamma shape and scale)"
     )
 
-    # --- The `ComposedDistributions` extension ----------------------------
+    # --- The composed-distribution methods --------------------------------
     composed_prob = DistributionsInference.distribution_to_logdensity(
         _composed_tree(), _COMPOSED_DATA
     )
