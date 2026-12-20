@@ -17,13 +17,13 @@ A distribution names its own parameters and becomes fittable through a plain log
 
 - Fitting a distribution to data usually means rewriting it inside one probabilistic programming language's macros, so the same model has to be written again for each sampler.
 - Optimisers, random-walk samplers and Hamiltonian samplers all consume a plain log-density, so one description of a distribution's parameters should serve every one of them.
-- A fit needs the parameters, their priors and their bounds in one place, so that a prior is a property of the parameter and not of the sampler.
+- A fit needs the parameters, their priors and their bounds together, so that a prior is a property of the parameter and not of the sampler.
 - A fitted distribution should be the same kind of object as the one that went in, so a fitted `Gamma` is a `Gamma` and the next model can use it directly.
 - Models built from composed or modified distributions should be fittable as they stand, without reimplementing their parameters for inference.
 
 ## Getting started
 
-See [documentation](https://distributionsinference.epiaware.org/dev/) for a full walkthrough.
+See the [documentation](https://distributionsinference.epiaware.org/dev/) for worked examples.
 
 Start with a plain `Distributions.jl` `Gamma`.
 The standard families (`Normal`, `LogNormal`, `Gamma`, `Weibull`, `Exponential`, `Beta`, `NegativeBinomial`, `Poisson` and `Uniform`) are fittable as they stand.
@@ -114,9 +114,9 @@ For the rest, the two protocol methods are yours to write.
 
 ## Where to learn more
 
-- Want to get started running code? See the [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/).
-- Want to understand the API? See the [API reference](https://distributionsinference.epiaware.org/dev/lib/public).
-- Want to see the code? Check out our [GitHub repository](https://github.com/EpiAware/DistributionsInference.jl).
+- To start running code, see the [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/).
+- To understand the API, see the [API reference](https://distributionsinference.epiaware.org/dev/lib/public).
+- To see the code, check out our [GitHub repository](https://github.com/EpiAware/DistributionsInference.jl).
 
 ## Getting help
 
