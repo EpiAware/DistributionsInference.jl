@@ -32,14 +32,14 @@ Turing = "fce5fe82-541a-59a6-adf8-730c64b5f9a0"
 Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [sources]
-CensoredDistributions = {rev = "83943ff01d5d826a6d6f40854882eb0f3898687d", url = "https://github.com/EpiAware/CensoredDistributions.jl"}
-ComposedDistributions = {rev = "652a6f7089f8a7c381a0bb087253357bd3257357", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
+CensoredDistributions = {rev = "05697871c9bc330020094cd4acb66390560eabc2", url = "https://github.com/EpiAware/CensoredDistributions.jl"}
+ComposedDistributions = {rev = "bcc58c66d9d127e4f421ec33e931b59c8874a70e", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
 ConvolvedDistributions = {rev = "61cf8bcc24c8f2976deeb84c184547ef9ef901bd", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 DistributionsInference = {path = ".."}
-EpiAwareADTools = {rev = "a9b80cad31f04fcf2cf154e4e4733799dd3ce23a", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
-EpiAwarePackageTools = {rev = "d679a674448c463d57dd80821fd9466c5bdffac6", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
-LoweredDistributions = {rev = "073c70d0e4e0f9468d63e8488da993f5adc3adde", url = "https://github.com/EpiAware/LoweredDistributions.jl"}
-ModifiedDistributions = {rev = "858b287767abd0cdf9cd836276b59f439c328ac1", url = "https://github.com/EpiAware/ModifiedDistributions.jl"}
+EpiAwareADTools = {rev = "36cb2d21755426a0ce0d78cc03fd6e161f3ec8b8", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+EpiAwarePackageTools = {rev = "20f02cce20ea1e0e17d9a14b3df576142a8e883e", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
+LoweredDistributions = {rev = "683d4b3ff7f06250cc9ed06fe4dfca4f648c6796", url = "https://github.com/EpiAware/LoweredDistributions.jl"}
+ModifiedDistributions = {rev = "691df1931fb3de7c6345e7f5c5c441e916a4e5b4", url = "https://github.com/EpiAware/ModifiedDistributions.jl"}
 
 [compat]
 ADTypes = "1"
