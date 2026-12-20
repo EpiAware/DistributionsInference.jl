@@ -15,6 +15,7 @@ module DistributionsInferenceComposedDistributionsExt
 using ComposedDistributions: ComposedDistributions,
     AbstractComposedDistribution, Sequential, Parallel
 using DistributionsInference: DistributionsInference
+using Distributions: Distributions
 import DistributionsInference: parameter_rows, estimated_rows, flat_dimension,
     reconstruct, extra_logprior, extra_prior_state,
     _prepare_default_loglik_data, _share_tag
@@ -84,6 +85,32 @@ end
 
 function reconstruct(d::AbstractComposedDistribution, x::AbstractVector)
     return ComposedDistributions.reconstruct(d, x)
+end
+
+# A tree truncated on one event (`truncated(tree; on = event)`) is fitted
+# through the tree it wraps, and the truncation is put back on the rebuilt tree.
+function parameter_rows(d::ComposedDistributions.TruncatedTree)
+    return parameter_rows(d.tree)
+end
+function estimated_rows(d::ComposedDistributions.TruncatedTree)
+    return estimated_rows(d.tree)
+end
+function flat_dimension(d::ComposedDistributions.TruncatedTree)
+    return flat_dimension(d.tree)
+end
+function reconstruct(
+        d::ComposedDistributions.TruncatedTree{on}, x::AbstractVector
+    ) where {on}
+    return Distributions.truncated(reconstruct(d.tree, x); on = on)
+end
+function extra_prior_state(d::ComposedDistributions.TruncatedTree)
+    return extra_prior_state(d.tree)
+end
+function extra_logprior(
+        d::ComposedDistributions.TruncatedTree, reconstructed,
+        x::AbstractVector, state
+    )
+    return extra_logprior(d.tree, reconstructed.tree, x, state)
 end
 
 # The centred-pooled rows depend only on `d`, not on `x`, so this walk runs
