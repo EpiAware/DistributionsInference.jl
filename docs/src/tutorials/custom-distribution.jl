@@ -249,8 +249,8 @@ objective_to_distribution(ml_prob, Optim.minimizer(ml_result)).shape
 # - [Sampling with Turing](@ref turing-sampling) shows the corresponding
 #   `DynamicPPL` model interface (`distribution_to_turing`).
 # - [Fitting a composed distribution](@ref composed-distributions) runs both
-#   routes against a tree built by `ComposedDistributions`. Its extension
-#   writes the protocol methods.
+#   routes against a tree built by `ComposedDistributions`.
+#   Its extension writes the protocol methods.
 # - [Public API](@ref public-api) lists the rest of the protocol
 #   ([`with_priors`](@ref),
 #   [`estimated_rows`](@ref DistributionsInference.estimated_rows),
