@@ -5,8 +5,8 @@
 #
 # A censoring wrapper delegates to the delay it censors: the delay's rows are
 # the wrapper's rows (the primary event and the interval boundaries are fixed
-# structure and report no rows), and `reconstruct` rebuilds the delay from the
-# flat vector and censors it again in the same way. Nested wrappers
+# structure and report no rows), and `reconstruct_rows` rebuilds the delay from
+# the flat vector and censors it again in the same way. Nested wrappers
 # (`interval_censored(primary_censored(...))`, and a truncation around either)
 # resolve by recursion.
 module DistributionsInferenceCensoredDistributionsExt

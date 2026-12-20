@@ -1,11 +1,11 @@
 # The built-in fit protocol for standard `Distributions.jl` families:
 # `parameter_rows` names each parameter after the family's own fields (Greek
-# spelt in Latin), carries a default prior, and `reconstruct` rebuilds the
+# spelt in Latin), carries a default prior, and `reconstruct_rows` rebuilds the
 # family from a flat vector.
 
 @testsnippet FamilyFixture begin
     using DistributionsInference, Distributions, Random
-    import DistributionsInference: reconstruct
+    import DistributionsInference: reconstruct_rows
 
     # (distribution, expected names, expected parameter supports)
     families = [
@@ -44,20 +44,20 @@ end
     @test parameter_rows(Normal(1.0, 2.0))[1].prior isa Normal
 end
 
-@testitem "reconstruct: round-trips every family and is type stable" setup = [
+@testitem "reconstruct_rows: round-trips every family and is type stable" setup = [
     FamilyFixture,
 ] begin
     using Test
     for (d, _, _) in families
         x = collect(Float64, Distributions.params(d))
-        @test reconstruct(d, x) == d
-        @test @inferred(reconstruct(d, x)) isa typeof(d)
-        shifted = reconstruct(d, x .* 1.1)
+        @test reconstruct_rows(d, x) == d
+        @test @inferred(reconstruct_rows(d, x)) isa typeof(d)
+        shifted = reconstruct_rows(d, x .* 1.1)
         @test Distributions.params(shifted) == Tuple(x .* 1.1)
     end
 end
 
-@testitem "reconstruct: a boundary value rebuilds without throwing" setup = [
+@testitem "reconstruct_rows: a boundary value rebuilds without throwing" setup = [
     FamilyFixture,
 ] begin
     # Optimiser and sampler proposals can underflow a positive parameter to
@@ -65,16 +65,18 @@ end
     for (d, _, _) in families
         x = collect(Float64, Distributions.params(d))
         x[1] = 0.0
-        rebuilt = reconstruct(d, x)
+        rebuilt = reconstruct_rows(d, x)
         @test rebuilt isa typeof(d)
     end
 end
 
-@testitem "reconstruct: rejects a flat vector of the wrong length" setup = [
+@testitem "reconstruct_rows: rejects a flat vector of the wrong length" setup = [
     FamilyFixture,
 ] begin
-    @test_throws DimensionMismatch reconstruct(Gamma(2.0, 1.0), [1.0])
-    @test_throws DimensionMismatch reconstruct(Exponential(2.0), [1.0, 2.0])
+    @test_throws DimensionMismatch reconstruct_rows(Gamma(2.0, 1.0), [1.0])
+    @test_throws DimensionMismatch reconstruct_rows(
+        Exponential(2.0), [1.0, 2.0]
+    )
 end
 
 @testitem "with_priors: a wrapper overrides a built-in prior and reconstructs the family" setup = [FamilyFixture] begin
@@ -86,7 +88,7 @@ end
     @test rows[1].prior == LogNormal(0.0, 0.5)
     @test rows[2].prior == parameter_rows(Gamma(2.0, 1.0))[2].prior
     @test DistributionsInference.flat_dimension(template) == 2
-    @test reconstruct(template, [3.0, 1.5]) === Gamma(3.0, 1.5)
+    @test reconstruct_rows(template, [3.0, 1.5]) === Gamma(3.0, 1.5)
 end
 
 @testitem "with_priors: the wrapper goes through every verb and reads back a Gamma" setup = [FamilyFixture] begin

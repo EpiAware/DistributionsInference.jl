@@ -14,7 +14,7 @@
 # `-logdensity_to_objective(prob)`), covering the `Bijectors` extension's
 # log, identity and logit links; both paths over a `ComposedDistributions`
 # tree; and `distribution_to_turing`'s model through `LogDensityProblems`, the
-# `DynamicPPL` extension's `Vector{Real}` path into `reconstruct`.
+# `DynamicPPL` extension's `Vector{Real}` path into `reconstruct_rows`.
 # `point_estimate` and friends are absent: they map an already-sampled chain
 # onto a reconstructed object, so there is no parameter vector to
 # differentiate (their coverage is in `test/readback.jl`).
@@ -92,7 +92,7 @@ function DistributionsInference.parameter_rows(d::GammaFit)
     ]
 end
 
-function DistributionsInference.reconstruct(d::GammaFit, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(d::GammaFit, x::AbstractVector)
     return GammaFit(x[1], oftype(x[1], d.scale))
 end
 
@@ -123,7 +123,7 @@ function DistributionsInference.parameter_rows(d::GammaShapeScaleFit)
     ]
 end
 
-function DistributionsInference.reconstruct(
+function DistributionsInference.reconstruct_rows(
         d::GammaShapeScaleFit, x::AbstractVector
     )
     return GammaShapeScaleFit(x[1], x[2])
@@ -156,7 +156,9 @@ function DistributionsInference.parameter_rows(d::NormalFit)
     ]
 end
 
-function DistributionsInference.reconstruct(d::NormalFit, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(
+        d::NormalFit, x::AbstractVector
+    )
     return NormalFit(x[1], x[2])
 end
 
@@ -187,7 +189,7 @@ function DistributionsInference.parameter_rows(d::UnitIntervalFit)
     ]
 end
 
-function DistributionsInference.reconstruct(
+function DistributionsInference.reconstruct_rows(
         d::UnitIntervalFit, x::AbstractVector
     )
     return UnitIntervalFit(x[1], x[2])
@@ -226,18 +228,22 @@ function _scenario(f, θ, contexts, name::String; with_reference::Bool)
 end
 
 # The engine's own hot path: the gradient of `logdensity(prob, x)`, flowing
-# through the per-row prior sum, `reconstruct`, and the data likelihood.
+# through the per-row prior sum, `reconstruct_rows`, and the data likelihood.
 _engine_target(x, prob) = DistributionsInference.logdensity(prob, x)
 
 # A lowered phase type rebuilt from the flat vector and scored at one time. The
 # template is the `PhaseType` itself: reading it out of a constant
 # `PhaseTypeDist` argument needs runtime activity under Enzyme.
 function _phase_type_logpdf(x, template, t)
-    law = PhaseTypeDist(DistributionsInference.reconstruct(template, x), 1.0)
+    law = PhaseTypeDist(
+        DistributionsInference.reconstruct_rows(template, x), 1.0
+    )
     return logpdf(law, t)
 end
 function _phase_type_cdf(x, template, t)
-    law = PhaseTypeDist(DistributionsInference.reconstruct(template, x), 1.0)
+    law = PhaseTypeDist(
+        DistributionsInference.reconstruct_rows(template, x), 1.0
+    )
     return cdf(law, t)
 end
 
@@ -253,7 +259,7 @@ end
 # The turing model `distribution_to_turing` builds (the `DynamicPPL`
 # extension), reached through the same `LogDensityProblems` interface a
 # gradient-based sampler uses. The model threads the draw through an
-# abstractly-typed `Vector{Real}` before `reconstruct`, a path no other
+# abstractly-typed `Vector{Real}` before `reconstruct_rows`, a path no other
 # scenario takes.
 #
 # Its reference gradient is ForwardDiff over this target, like every other
@@ -285,13 +291,13 @@ const _CENSORED_DATA = [1.0, 2.0, 2.0, 3.0, 5.0, 4.0]
 const _CENSORED_TREE_DATA = [[2.0, 1.5], [1.0, 2.5], [3.0, 0.9]]
 
 # A two-leaf `ComposedDistributions` tree with BOTH leaves uncertain, so the
-# extension's `parameter_rows`/`reconstruct` translation is differentiated
+# extension's `parameter_rows`/`reconstruct_rows` translation is differentiated
 # through at a genuine multi-parameter flat vector rather than a single
 # coordinate. The two leaves carry DIFFERENT prior families (`LogNormal` vs a
 # truncated `Normal`) so the tree's `flat_priors` is abstractly typed, the
 # same shape `to_constrained` builds its per-row bijector list from — the
 # path a hand-written mixed-prior fit type (scenarios 7 and 8 above) already
-# covers, but which the extension's own `parameter_rows`/`reconstruct`
+# covers, but which the extension's own `parameter_rows`/`reconstruct_rows`
 # translation had not reached until now (DI#78).
 function _composed_tree()
     return compose(
@@ -424,7 +430,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # --- The built-in rows for standard Distributions families -------------
     # A plain family is fittable with no hand-written methods
     # (`src/distributions.jl`), so each of these differentiates through the
-    # package's own `parameter_rows`/`reconstruct`.
+    # package's own `parameter_rows`/`reconstruct_rows`.
     for (name, d, x, data) in (
             ("Gamma", Gamma(2.0, 1.5), [2.2, 1.3], _GAMMA_DATA),
             ("LogNormal", LogNormal(0.5, 0.6), [0.4, 0.7], _GAMMA_DATA),
@@ -495,7 +501,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "difference engine logdensity (Normal - Normal)"
     )
     # A shared component is one parameter set across nesting levels
-    # (`reconstruct` builds it once and reuses it).
+    # (`reconstruct_rows` builds it once and reuses it).
     inc = shared(:inc, Normal(0.8, 0.9))
     shared_prob = DistributionsInference.distribution_to_logdensity(
         convolved(Normal(0.5, 0.8), difference(inc, inc)), _NORMAL_DATA
@@ -504,7 +510,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [0.6, 0.9, 0.7, 1.0], (Constant(shared_prob),),
         "convolved engine logdensity (shared component)"
     )
-    # A `with_priors` wrapper forwards `reconstruct` to the family it wraps.
+    # A `with_priors` wrapper forwards `reconstruct_rows` to the family it
+    # wraps.
     wrapped_prob = DistributionsInference.distribution_to_logdensity(
         with_priors(
             Gamma(2.0, 1.5); priors = Dict(:alpha => LogNormal(log(2.5), 0.3))

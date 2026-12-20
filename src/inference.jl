@@ -3,7 +3,7 @@
 # has. `inference_to_distribution` is one verb with three results: the
 # `MixtureModel` over draws (no reduction), the plug-in point estimate (a
 # reduction), and the vector of every draw (`each = true`). Only the mixture
-# needs `reconstruct(obj, x)` to return a `Distribution`, since mixing
+# needs `reconstruct_rows(obj, x)` to return a `Distribution`, since mixing
 # non-distributions is meaningless. `chain` also accepts a raw `dim x ndraws`
 # matrix or a vector of `dim`-length vectors (with an `nchains` keyword),
 # built into a `FlexiChain` via `draws_to_chain` and dispatched on again.
@@ -64,7 +64,7 @@ function _resolve_pooled_draws(n::Int, k::Integer, rng)
     )
     # `randperm` allocates a length-n permutation regardless of k, rather
     # than a partial without-replacement sample. n is the pooled draw
-    # count (thousands at most in practice) and reconstruct(obj, x) below
+    # count (thousands at most in practice) and reconstruct_rows(obj, x) below
     # dominates the cost by 1-2 orders of magnitude even at k << n, so the
     # simpler, well-tested stdlib primitive wins over a hand-rolled partial
     # shuffle here.
@@ -102,26 +102,28 @@ function _require_nonempty_selection(f::Symbol, idx)
     return idx
 end
 
-# Reduce each estimated row's selected draws by `summary`, then `reconstruct`
-# once: the plug-in used by the 3-argument `inference_to_distribution`.
+# Reduce each estimated row's selected draws by `summary`, then
+# `reconstruct_rows` once: the plug-in used by the 3-argument
+# `inference_to_distribution`.
 function _reconstruct_summary(obj, chain::FlexiChains.FlexiChain, summary, idx)
     rows = estimated_rows(obj)
-    isempty(rows) && return reconstruct(obj, Float64[])
+    isempty(rows) && return reconstruct_rows(obj, Float64[])
     vals = [summary(vec(_chain_column(chain, row.name))[idx]) for row in rows]
-    return reconstruct(obj, vals)
+    return reconstruct_rows(obj, vals)
 end
 
 # Only the 2-argument `inference_to_distribution` (the `MixtureModel` form)
-# needs `reconstruct(obj, x)` to return a `Distribution`: mixing
+# needs `reconstruct_rows(obj, x)` to return a `Distribution`: mixing
 # non-distributions has no sensible meaning. the `each = true` and
-# plug-in (summarise-then-reconstruct) forms are generic, exactly as
-# `reconstruct` itself is — this is the one check, naming the actual eltype
-# reached.
+# plug-in (summarise-then-reconstruct_rows) forms are generic, exactly as
+# `reconstruct_rows` itself is — this is the one check, naming the actual
+# eltype reached.
 function _require_distribution_eltype(f::Symbol, dists::AbstractVector)
     eltype(dists) <: Distributions.Distribution && return dists
     throw(
         ArgumentError(
-            "`$f` needs `reconstruct(obj, x)` to return a `Distribution`; " *
+            "`$f` needs `reconstruct_rows(obj, x)` to return a " *
+                "`Distribution`; " *
                 "got element type $(eltype(dists)). Use `each = true` " *
                 "instead when the reconstructed object is not a " *
                 "`Distribution`."
@@ -139,10 +141,10 @@ Three results share this one verb, picked by the keyword and the optional
 `reduction`:
 
 - `inference_to_distribution(obj, result)`: the equal-weight `MixtureModel`
-  over the selected draws, one [`reconstruct`](@ref)`(obj, x)` per draw.
+  over the selected draws, one [`reconstruct_rows`](@ref)`(obj, x)` per draw.
   This is the Monte Carlo posterior predictive distribution and needs
-  `reconstruct` to return a `Distribution`, since mixing other objects has no
-  meaning.
+  `reconstruct_rows` to return a `Distribution`, since mixing other objects has
+  no meaning.
 - `inference_to_distribution(obj, result, reduction)`: the plug-in point
   estimate.
   Each estimated row's selected draws are reduced by `reduction` (for example
@@ -221,7 +223,9 @@ function DistributionsInference.parameter_rows(d::ReadbackLeaf)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(d::ReadbackLeaf, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(
+        d::ReadbackLeaf, x::AbstractVector
+    )
     return Gamma(x[1], d.scale)
 end
 
@@ -242,7 +246,7 @@ each_draw = inference_to_distribution(leaf, chain; each = true)
 
 # See also
 - [`inference_to_parameters`](@ref): the exact parameter draws, with no
-  `reconstruct`.
+  `reconstruct_rows`.
 - [`inference_to_parameter_distribution`](@ref): the joint Gaussian
   approximation to the posterior.
 - [`draws_to_chain`](@ref): the raw-draws-to-chain step.
@@ -317,10 +321,10 @@ across every chain it carries, exactly as [`inference_to_distribution`](@ref)
 does) and returns a `NamedTuple` keyed by [`estimated_rows`](@ref)`(obj)`'s
 dotted `name`s, one entry per row, each an exact vector of that row's
 selected draws.
-There is no summary and no [`reconstruct`](@ref): the values are read
+There is no summary and no [`reconstruct_rows`](@ref): the values are read
 straight off `chain`.
-[`inference_to_distribution`](@ref) needs `reconstruct(obj, x)` to run before
-its result is any use, so it does not hand back the parameter draws
+[`inference_to_distribution`](@ref) needs `reconstruct_rows(obj, x)` to run
+before its result is any use, so it does not hand back the parameter draws
 themselves.
 
 A `NamedTuple` of equal-length vectors already satisfies the Tables.jl

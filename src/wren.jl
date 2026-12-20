@@ -33,8 +33,9 @@ Sample such an object with [`distribution_to_logdensity`](@ref) +
 `LogDensityProblemsAD` instead.
 An unknown keyword is an `ArgumentError` naming it and the valid set.
 
-Because `Wren.nuts` evaluates `reconstruct` under automatic differentiation,
-each estimated field of `obj`'s type must be generically typed (`<: Real`).
+Because `Wren.nuts` evaluates `reconstruct_rows` under automatic
+differentiation, each estimated field of `obj`'s type must be generically typed
+(`<: Real`).
 
 The parameter block is always named `θ`, so unlike
 [`distribution_to_turing`](@ref) there is no `prefix` keyword.
@@ -68,7 +69,9 @@ function DistributionsInference.parameter_rows(d::WrenGammaLeaf)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(d::WrenGammaLeaf, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(
+        d::WrenGammaLeaf, x::AbstractVector
+    )
     return WrenGammaLeaf(x[1], d.scale)
 end
 

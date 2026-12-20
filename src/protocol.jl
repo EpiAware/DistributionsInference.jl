@@ -3,8 +3,8 @@
 # its estimated parameters. A row whose `prior` is not `nothing` is estimated;
 # the engine's flat vector spans exactly those rows, in `parameter_rows` order.
 #
-# A downstream package opts in by extending `parameter_rows`/`reconstruct` on
-# its own type; DistributionsInference need not be loaded at that end.
+# A downstream package opts in by extending `parameter_rows`/`reconstruct_rows`
+# on its own type; DistributionsInference need not be loaded at that end.
 
 @doc "
 
@@ -55,7 +55,8 @@ true
 
 # See also
 - [`estimated_rows`](@ref): the subset with an attached prior.
-- [`reconstruct`](@ref): the companion hook, flat vector -> concrete object.
+- [`reconstruct_rows`](@ref): the companion hook, flat vector -> concrete
+  object.
 "
 function parameter_rows(obj)
     throw(
@@ -109,7 +110,7 @@ The estimated parameter dimension of a fittable object.
 `flat_dimension(obj)` is the number of scalar estimated parameters: the count
 of [`parameter_rows`](@ref)`(obj)` rows whose `prior` is not `nothing`. An
 object with no estimated rows has flat dimension 0. It is the length of the
-flat vector [`reconstruct`](@ref) consumes and the engine's
+flat vector [`reconstruct_rows`](@ref) consumes and the engine's
 [`logdensity`](@ref) evaluates on.
 
 # Arguments
@@ -141,11 +142,11 @@ end
 Reconstruct a concrete fittable object from an estimated flat parameter
 vector.
 
-`reconstruct(obj, x)` returns a new object of the same kind as `obj` with each
-estimated parameter (an [`estimated_rows`](@ref)`(obj)` row, in
+`reconstruct_rows(obj, x)` returns a new object of the same kind as `obj` with
+each estimated parameter (an [`estimated_rows`](@ref)`(obj)` row, in
 [`parameter_rows`](@ref) order) taken from `x`, and every fixed parameter held
 at its value in `obj`. `x` is [`flat_dimension`](@ref)`(obj)` long — empty
-when `obj` estimates nothing, in which case `reconstruct(obj, x) == obj`.
+when `obj` estimates nothing, in which case `reconstruct_rows(obj, x) == obj`.
 
 This is the companion hook every fittable object implements with its own
 method, alongside [`parameter_rows`](@ref). An object with no method here is
@@ -184,11 +185,11 @@ function DistributionsInference.parameter_rows(d::DemoLeaf)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(d::DemoLeaf, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(d::DemoLeaf, x::AbstractVector)
     return DemoLeaf(x[1], d.scale)
 end
 
-rebuilt = DistributionsInference.reconstruct(DemoLeaf(2.0, 1.0), [3.5])
+rebuilt = DistributionsInference.reconstruct_rows(DemoLeaf(2.0, 1.0), [3.5])
 (rebuilt.shape, rebuilt.scale)
 
 # output
@@ -199,14 +200,14 @@ rebuilt = DistributionsInference.reconstruct(DemoLeaf(2.0, 1.0), [3.5])
 # See also
 - [`parameter_rows`](@ref): the row inventory whose order fixes `x`'s layout.
 - [`distribution_to_logdensity`](@ref): the engine assembler built on
-  `reconstruct`.
+  `reconstruct_rows`.
 "
-function reconstruct(obj, x::AbstractVector)
+function reconstruct_rows(obj, x::AbstractVector)
     return ComposedDistributions.reconstruct(obj, x)
 end
 
 # A bare row vector is its own minimal fittable object. The engine wraps it in
-# this type so `reconstruct` has a method on a type owned here: it
+# this type so `reconstruct_rows` has a method on a type owned here: it
 # substitutes the estimated rows' values from `x`, in row order, and holds
 # every fixed row unchanged.
 struct _RowsObject{R <: AbstractVector{<:NamedTuple}}
@@ -215,7 +216,7 @@ end
 
 parameter_rows(o::_RowsObject) = o.rows
 
-function reconstruct(o::_RowsObject, x::AbstractVector)
+function reconstruct_rows(o::_RowsObject, x::AbstractVector)
     rows = o.rows
     n = count(row -> row.prior !== nothing, rows)
     length(x) == n || throw(
@@ -237,7 +238,7 @@ function reconstruct(o::_RowsObject, x::AbstractVector)
     end
 end
 
-# The concrete-field-under-AD guard, run just before `reconstruct` at
+# The concrete-field-under-AD guard, run just before `reconstruct_rows` at
 # both call sites so a concretely-typed estimated field fails legibly rather
 # than as an opaque `MethodError` from inside the AD backend.
 
@@ -250,7 +251,8 @@ _is_plain_scalar(::Type{T}) where {T} = isconcretetype(T) && fieldcount(T) == 0
 @noinline function _throw_concrete_field_error(objtype, name, declared, xi_type)
     throw(
         ArgumentError(
-            "reconstruct(::$objtype, x) would assign estimated parameter " *
+            "reconstruct_rows(::$objtype, x) would assign estimated " *
+                "parameter " *
                 "`$name` into a field concretely typed $declared, which " *
                 "cannot hold a value of type $xi_type; leave the field " *
                 "generically typed (e.g. `$name::S`) so gradient dual " *
@@ -359,7 +361,7 @@ with its own method and gives the corresponding row(s) `prior = nothing` (see
 
 # Arguments
 - `obj`: the template fittable object.
-- `reconstructed`: `obj` rebuilt at `x` (i.e. [`reconstruct`](@ref)`(obj,
+- `reconstructed`: `obj` rebuilt at `x` (i.e. [`reconstruct_rows`](@ref)`(obj,
   x)`), the object the extra term is scored against.
 - `x`: the estimated flat parameter vector `reconstructed` was built from.
 - `state`: [`extra_prior_state`](@ref)`(obj)`, computed once at construction.
@@ -381,7 +383,9 @@ function DistributionsInference.parameter_rows(p::PooledPair)
         (name = :b, value = p.b, prior = nothing, support = (-Inf, Inf))]
 end
 
-function DistributionsInference.reconstruct(p::PooledPair, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(
+        p::PooledPair, x::AbstractVector
+    )
     return PooledPair(p.a, p.b, x[1])
 end
 

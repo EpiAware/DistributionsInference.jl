@@ -53,7 +53,7 @@ function DistributionsInference.parameter_rows(d::ConstrainedLeaf)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(
+function DistributionsInference.reconstruct_rows(
         d::ConstrainedLeaf, x::AbstractVector
     )
     return ConstrainedLeaf(x[1], d.scale)
@@ -76,7 +76,8 @@ x
 # See also
 - [`distribution_to_logdensity`](@ref): assemble `prob`.
 - [`logdensity`](@ref): the constrained-scale density this transform feeds.
-- [`parameter_rows`](@ref), [`reconstruct`](@ref): the fit protocol this reads.
+- [`parameter_rows`](@ref), [`reconstruct_rows`](@ref): the fit protocol this
+  reads.
 "
 function to_constrained(prob, z)
     return _extension_required(
@@ -244,7 +245,9 @@ function DistributionsInference.parameter_rows(d::OptimLeaf)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(d::OptimLeaf, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(
+        d::OptimLeaf, x::AbstractVector
+    )
     return OptimLeaf(x[1], d.scale)
 end
 
@@ -280,8 +283,9 @@ Rebuild a fitted distribution from an optimiser's minimiser.
 `objective_to_distribution(prob, z)` closes the round trip
 [`logdensity_to_objective`](@ref) opens: it maps the unconstrained point `z` an
 optimiser returned back to the constrained scale with [`to_constrained`](@ref)
-and rebuilds a concrete object there via [`reconstruct`](@ref). What comes back
-is the same kind of object `prob` was assembled from, not a parameter vector.
+and rebuilds a concrete object there via [`reconstruct_rows`](@ref). What comes
+back is the same kind of object `prob` was assembled from, not a parameter
+vector.
 
 This has no method until `Bijectors` is loaded; the implementation lives in
 the `DistributionsInferenceBijectorsExt` extension.
@@ -311,7 +315,9 @@ function DistributionsInference.parameter_rows(d::MinimiserLeaf)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(d::MinimiserLeaf, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(
+        d::MinimiserLeaf, x::AbstractVector
+    )
     return MinimiserLeaf(x[1], d.scale)
 end
 
@@ -326,7 +332,8 @@ round(objective_to_distribution(prob, [0.5]).shape; digits = 6)
 
 # See also
 - [`logdensity_to_objective`](@ref): the objective whose minimiser this reads.
-- [`to_constrained`](@ref), [`reconstruct`](@ref): the two steps it composes.
+- [`to_constrained`](@ref), [`reconstruct_rows`](@ref): the two steps it
+  composes.
 "
 function objective_to_distribution(prob, z)
     return _extension_required(

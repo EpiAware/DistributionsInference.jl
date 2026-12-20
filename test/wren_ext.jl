@@ -63,7 +63,7 @@ end
             ),
         ]
     end
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::ExtraPriorLeaf, x::AbstractVector
         )
         return ExtraPriorLeaf(x[1], d.scale)
@@ -108,7 +108,7 @@ end
             ),
         ]
     end
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::WrenGammaDist, x::AbstractVector
         )
         return Gamma(x[1], d.scale)
@@ -255,7 +255,7 @@ end
             ),
         ]
     end
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::WrenConcreteLeaf, x::AbstractVector
         )
         return WrenConcreteLeaf(x[1], d.scale, d.shape_prior)

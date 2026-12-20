@@ -1,6 +1,6 @@
 # DistributionsInference × ComposedDistributions (DI#5): `parameter_rows`,
-# `estimated_rows`, `flat_dimension`, `reconstruct` and `extra_logprior` for a
-# composed distribution over CD's public codec, checked against CD's own
+# `estimated_rows`, `flat_dimension`, `reconstruct_rows` and `extra_logprior`
+# for a composed distribution over CD's public codec, checked against CD's own
 # equivalents across plain, pooled, `Resolve`-Dirichlet and shared-tag trees.
 # `logdensity` is checked against reference values baked in from CD 0.1.1's
 # own `distribution_to_logdensity`/`logdensity`, since CD 0.2 removes both
@@ -108,14 +108,14 @@ end
         Set(Symbol.(["north.alpha", "south.alpha"]))
 end
 
-@testitem "reconstruct matches ComposedDistributions.reconstruct exactly" setup = [ComposedFixture] begin
+@testitem "reconstruct_rows matches ComposedDistributions.reconstruct exactly" setup = [ComposedFixture] begin
     for (tree, x) in (
             (plain_tree, [3.0]), (noncentred_tree, fill(0.1, 5)),
             (centred_tree, [0.3, 0.6]), (resolve_tree, [0.2]), (
                 shared_tree, [2.5],
             ),
         )
-        @test DistributionsInference.reconstruct(tree, x) ==
+        @test DistributionsInference.reconstruct_rows(tree, x) ==
             ComposedDistributions.reconstruct(tree, x)
     end
 end
@@ -142,7 +142,7 @@ end
     end
 
     x = [2.5]
-    reconstructed = DistributionsInference.reconstruct(plain_tree, x)
+    reconstructed = DistributionsInference.reconstruct_rows(plain_tree, x)
     rows = DistributionsInference.estimated_rows(plain_tree)
     lp_prior = sum(logpdf(rows[i].prior, x[i]) for i in eachindex(x))
     lp_records = lp_prior +
@@ -196,7 +196,7 @@ end
 @testitem "extra_logprior: centred-pool term matches a hand computation" setup =
     [ComposedFixture] begin
     x = [0.3, 0.6]
-    reconstructed = DistributionsInference.reconstruct(centred_tree, x)
+    reconstructed = DistributionsInference.reconstruct_rows(centred_tree, x)
     state = DistributionsInference.extra_prior_state(centred_tree)
     expected = logpdf(centred_pop, x[1]) + logpdf(centred_pop, x[2])
     @test DistributionsInference.extra_logprior(
@@ -209,7 +209,7 @@ end
     @test isempty(plain_state)
     @test DistributionsInference.extra_logprior(
         plain_tree,
-        DistributionsInference.reconstruct(plain_tree, [2.0]), [2.0],
+        DistributionsInference.reconstruct_rows(plain_tree, [2.0]), [2.0],
         plain_state
     ) == 0.0
 end
@@ -239,7 +239,7 @@ end
 
     # `draws_to_chain`'s own keying/pooling, checked directly against the raw
     # draws it was built from (#89's bug class) — independent of the
-    # summarise-then-reconstruct step below.
+    # summarise-then-reconstruct_rows step below.
     rows = DistributionsInference.estimated_rows(tree)
     for (i, row) in enumerate(rows)
         @test vec(chain[row.name]) == [d[i] for d in draws]
@@ -357,7 +357,7 @@ end
     prob = DistributionsInference.distribution_to_logdensity(tree, data)
     x = Float64[row.value for row in rows]
     @test isfinite(LogDensityProblems.logdensity(prob, x))
-    @test DistributionsInference.reconstruct(tree, x) isa
+    @test DistributionsInference.reconstruct_rows(tree, x) isa
         ComposedDistributions.Sequential
 end
 
@@ -378,7 +378,7 @@ end
     estimated = DistributionsInference.estimated_rows(truncated_tree)
     @test [r.name for r in estimated] == [Symbol("infection_onset.alpha")]
 
-    fitted = DistributionsInference.reconstruct(truncated_tree, [2.2])
+    fitted = DistributionsInference.reconstruct_rows(truncated_tree, [2.2])
     @test fitted isa TruncatedTree{:admit}
 
     data = [
@@ -407,7 +407,7 @@ end
     @test [r.name for r in rows] == [:alpha, :theta]
     @test DistributionsInference.flat_dimension(leaf) == 2
     @test length(DistributionsInference.estimated_rows(leaf)) == 2
-    fitted = DistributionsInference.reconstruct(leaf, [2.5, 1.0])
+    fitted = DistributionsInference.reconstruct_rows(leaf, [2.5, 1.0])
     @test fitted == Gamma(2.5, 1.0)
 
     data = rand(Xoshiro(1), Gamma(3.0, 1.0), 50)
@@ -440,7 +440,7 @@ end
     prob = DistributionsInference.distribution_to_logdensity(case, data)
     x = [1.4]
     rows = DistributionsInference.estimated_rows(case)
-    reconstructed = DistributionsInference.reconstruct(case, x)
+    reconstructed = DistributionsInference.reconstruct_rows(case, x)
     lp_prior = sum(logpdf(rows[i].prior, x[i]) for i in eachindex(x))
     lp_records = lp_prior + sum(r -> logpdf(reconstructed, r), data)
     @test isfinite(DistributionsInference.logdensity(prob, x))

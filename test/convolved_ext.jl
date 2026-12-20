@@ -23,18 +23,20 @@ end
     @test DistributionsInference.flat_dimension(d) == 4
 end
 
-@testitem "Convolved reconstruct rebuilds each component and keeps the solver" begin
+@testitem "Convolved reconstruct_rows rebuilds each component and keeps the solver" begin
     using DistributionsInference, ConvolvedDistributions, Distributions
     d = convolved(
         Gamma(2.0, 1.5), LogNormal(0.5, 0.4); method = NumericSolver()
     )
     x = [3.0, 1.0, 0.2, 0.7]
-    rebuilt = DistributionsInference.reconstruct(d, x)
+    rebuilt = DistributionsInference.reconstruct_rows(d, x)
     @test rebuilt isa ConvolvedDistributions.Convolved
     @test rebuilt.components[1] == Gamma(3.0, 1.0)
     @test rebuilt.components[2] == LogNormal(0.2, 0.7)
     @test rebuilt.method isa NumericSolver
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(d, x[1:3])
+    @test_throws DimensionMismatch DistributionsInference.reconstruct_rows(
+        d, x[1:3]
+    )
 end
 
 @testitem "Convolved with three components and a repeated family keeps names distinct" begin
@@ -43,11 +45,13 @@ end
     names = [row.name for row in parameter_rows(d)]
     @test length(unique(names)) == length(names) == 5
     @test Symbol("c3.theta") in names
-    rebuilt = DistributionsInference.reconstruct(d, [2.5, 1.0, 3.5, 0.6, 1.8])
+    rebuilt = DistributionsInference.reconstruct_rows(
+        d, [2.5, 1.0, 3.5, 0.6, 1.8]
+    )
     @test rebuilt.components[3] == Exponential(1.8)
 end
 
-@testitem "Difference rows are prefixed x and y, and reconstruct rebuilds both" begin
+@testitem "Difference rows are prefixed x and y, and reconstruct_rows rebuilds both" begin
     using DistributionsInference, ConvolvedDistributions, Distributions
     d = difference(Gamma(2.0, 1.5), Gamma(3.0, 0.5))
     rows = parameter_rows(d)
@@ -56,7 +60,7 @@ end
         Symbol("x.alpha"), Symbol("x.theta"), Symbol("y.alpha"),
         Symbol("y.theta"),
     ]
-    rebuilt = DistributionsInference.reconstruct(d, [2.2, 1.4, 3.3, 0.4])
+    rebuilt = DistributionsInference.reconstruct_rows(d, [2.2, 1.4, 3.3, 0.4])
     @test rebuilt isa ConvolvedDistributions.Difference
     @test rebuilt.x == Gamma(2.2, 1.4)
     @test rebuilt.y == Gamma(3.3, 0.4)
@@ -70,7 +74,7 @@ end
     @test Symbol("x.c1.alpha") in names
     @test Symbol("x.c2.theta") in names
     @test Symbol("y.alpha") in names
-    rebuilt = DistributionsInference.reconstruct(d, fill(1.5, 6))
+    rebuilt = DistributionsInference.reconstruct_rows(d, fill(1.5, 6))
     @test rebuilt.x isa ConvolvedDistributions.Convolved
 end
 
@@ -109,12 +113,12 @@ end
     ]
     @test DistributionsInference.flat_dimension(si) == 4
 
-    rebuilt = DistributionsInference.reconstruct(si, [2.5, 1.5, 1.2, 0.4])
+    rebuilt = DistributionsInference.reconstruct_rows(si, [2.5, 1.5, 1.2, 0.4])
     @test rebuilt.components[1] == Gamma(2.5, 1.5)
     diff = rebuilt.components[2]
     @test diff.x == diff.y
     @test diff.x == shared(:inc, LogNormal(1.2, 0.4))
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(
+    @test_throws DimensionMismatch DistributionsInference.reconstruct_rows(
         si, [2.5, 1.5, 1.2]
     )
 end
@@ -132,7 +136,7 @@ end
     ]
     plain = convolved(Gamma(2.0, 1.0), Gamma(2.0, 1.0))
     @test length(parameter_rows(plain)) == 4
-    rebuilt = DistributionsInference.reconstruct(d, [2.5, 1.2, 3.5, 0.6])
+    rebuilt = DistributionsInference.reconstruct_rows(d, [2.5, 1.2, 3.5, 0.6])
     @test rebuilt.components[1] == rebuilt.components[3]
     @test rebuilt.components[2] == shared(:b, Gamma(3.5, 0.6))
 end

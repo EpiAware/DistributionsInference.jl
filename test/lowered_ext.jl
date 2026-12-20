@@ -53,11 +53,13 @@ end
     )
     objs = (lower(Gamma(3.0, 2.0)), LD.Coxian([1.0, 2.0], [0.4, 0.0]), chain)
     for obj in objs
-        @test DistributionsInference.reconstruct(obj, flat(obj)) == obj
+        @test DistributionsInference.reconstruct_rows(obj, flat(obj)) == obj
     end
-    rebuilt = DistributionsInference.reconstruct(chain, [0.5, 0.6, 0.7])
+    rebuilt = DistributionsInference.reconstruct_rows(chain, [0.5, 0.6, 0.7])
     @test LD.parameters(rebuilt).rates == [0.5, 0.6, 0.7]
-    @test_throws ArgumentError DistributionsInference.reconstruct(chain, [0.5])
+    @test_throws ArgumentError DistributionsInference.reconstruct_rows(
+        chain, [0.5]
+    )
 end
 
 @testitem "a PhaseType fits weights, rates and exits" setup = [LowFixture] begin
@@ -77,16 +79,16 @@ end
 
 @testitem "a PhaseType rebuilds its sub-generator" setup = [LowFixture] begin
     for pt in (two_phase(), three_phase())
-        rebuilt = DistributionsInference.reconstruct(pt, flat(pt))
+        rebuilt = DistributionsInference.reconstruct_rows(pt, flat(pt))
         @test rebuilt.α ≈ pt.α
         @test rebuilt.S ≈ pt.S
     end
-    rebuilt = DistributionsInference.reconstruct(
+    rebuilt = DistributionsInference.reconstruct_rows(
         three_phase(), [1.0, 3.0, 2.0, 1.0, 1.5, 0.5, 1.0, 1.0]
     )
     @test rebuilt.α == [0.25, 0.75, 0.0]
     @test rebuilt.S == [-3.5 2.0 1.0; 0.0 -2.5 1.5; 0.0 0.0 -1.0]
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(
+    @test_throws DimensionMismatch DistributionsInference.reconstruct_rows(
         three_phase(), [1.0, 2.0]
     )
 end
@@ -97,7 +99,7 @@ end
     @test [row.name for row in rows] == [:rate_1_2, :exit_2, :occurrence]
     @test rows[end].prior === nothing
     @test DistributionsInference.flat_dimension(d) == 2
-    rebuilt = DistributionsInference.reconstruct(d, [3.0, 1.5])
+    rebuilt = DistributionsInference.reconstruct_rows(d, [3.0, 1.5])
     @test rebuilt.occurrence == 0.8
     @test rebuilt.pt.S == [-3.0 3.0; 0.0 -1.5]
     expected = LD.PhaseTypeDist(

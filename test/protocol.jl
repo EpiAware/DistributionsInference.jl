@@ -1,5 +1,6 @@
 # The fit protocol over a bare row vector (the identity fallback) and over a
-# toy protocol implementation, plus `reconstruct`'s round-trip contract (#2).
+# toy protocol implementation, plus `reconstruct_rows`'s round-trip contract
+# (#2).
 
 @testsnippet ToyFixture begin
     using DistributionsInference, Distributions
@@ -32,7 +33,7 @@
         ]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::ToyGammaLeaf, x::AbstractVector
         )
         n = DistributionsInference.flat_dimension(d)
@@ -46,7 +47,7 @@
     end
 end
 
-@testitem "parameter_rows/reconstruct: a type omitting the protocol is named" begin
+@testitem "parameter_rows/reconstruct_rows: a type omitting the protocol is named" begin
     using DistributionsInference
 
     # The generic `parameter_rows` fallback is the protocol's error surface for
@@ -63,7 +64,7 @@ end
     @test occursin("no `parameter_rows` method for Int", rows_err.msg)
     @test occursin("parameter_rows(obj)", rows_err.msg)
 
-    @test_throws MethodError DistributionsInference.reconstruct(1, [1.0])
+    @test_throws MethodError DistributionsInference.reconstruct_rows(1, [1.0])
 
     # Everything built on `parameter_rows` inherits the same clear error
     # rather than a `MethodError` from somewhere further in.
@@ -115,28 +116,28 @@ end
     @test DistributionsInference.flat_dimension(fixed_leaf) == 0
 end
 
-@testitem "reconstruct: rebuilds the estimated parameter, holds the fixed one" setup = [ToyFixture] begin
+@testitem "reconstruct_rows: rebuilds the estimated parameter, holds the fixed one" setup = [ToyFixture] begin
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    rebuilt = DistributionsInference.reconstruct(leaf, [3.5])
+    rebuilt = DistributionsInference.reconstruct_rows(leaf, [3.5])
     @test rebuilt.shape == 3.5
     @test rebuilt.scale == leaf.scale
     @test rebuilt.shape_prior === leaf.shape_prior
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
-    @test DistributionsInference.reconstruct(fixed_leaf, Float64[]) ==
+    @test DistributionsInference.reconstruct_rows(fixed_leaf, Float64[]) ==
         fixed_leaf
 
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(
+    @test_throws DimensionMismatch DistributionsInference.reconstruct_rows(
         leaf, Float64[]
     )
-    @test_throws DimensionMismatch DistributionsInference.reconstruct(
+    @test_throws DimensionMismatch DistributionsInference.reconstruct_rows(
         leaf, [1.0, 2.0]
     )
 end
 
 @testitem "extra_logprior: neutral by default, wired for an overriding type" setup = [ToyFixture] begin
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    rebuilt = DistributionsInference.reconstruct(leaf, [3.5])
+    rebuilt = DistributionsInference.reconstruct_rows(leaf, [3.5])
     @test DistributionsInference.extra_prior_state(leaf) === nothing
     @test DistributionsInference.extra_logprior(
         leaf, rebuilt, [3.5], nothing
@@ -167,7 +168,7 @@ end
         DistributionsInference.parameter_rows(d)[1],
     ]
     DistributionsInference.flat_dimension(::PenalisedLeaf) = 1
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::PenalisedLeaf, x::AbstractVector
         )
         return PenalisedLeaf(x[1], d.scale)
@@ -189,12 +190,12 @@ end
     @test DistributionsInference.logdensity(prob, x) ≈ expected
 end
 
-@testitem "reconstruct: a concrete estimated field is guarded against a tracer number (DI#48)" begin
+@testitem "reconstruct_rows: a concrete estimated field is guarded against a tracer number (DI#48)" begin
     using DistributionsInference, Distributions, ForwardDiff
 
     # The bug this guards: an estimated field typed to a concrete Float64
     # rejects a `ForwardDiff.Dual` with an opaque `MethodError` inside
-    # `reconstruct`.
+    # `reconstruct_rows`.
     struct ConcreteFitLeaf
         shape::Float64
         scale::Float64
@@ -217,7 +218,7 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::ConcreteFitLeaf, x::AbstractVector
         )
         return ConcreteFitLeaf(x[1], d.scale)
@@ -269,7 +270,7 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::GenericFitLeaf, x::AbstractVector
         )
         return GenericFitLeaf(x[1], d.scale)

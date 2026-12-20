@@ -48,7 +48,7 @@ end
         :flat_priors,
         :logdensity,
         :observations,
-        :reconstruct,
+        :reconstruct_rows,
         :template,
         :to_constrained,
         :to_unconstrained,

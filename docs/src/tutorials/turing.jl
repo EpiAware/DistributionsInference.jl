@@ -38,7 +38,7 @@ function DistributionsInference.parameter_rows(d::ToyDelay)
     ]
 end
 
-function DistributionsInference.reconstruct(d::ToyDelay, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(d::ToyDelay, x::AbstractVector)
     return ToyDelay(x[1], oftype(x[1], d.scale))
 end
 

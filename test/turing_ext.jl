@@ -7,7 +7,7 @@
 @testsnippet TuringFixture begin
     using DistributionsInference, Distributions
 
-    # `NUTS` evaluates `reconstruct` at a `ForwardDiff.Dual`-valued flat
+    # `NUTS` evaluates `reconstruct_rows` at a `ForwardDiff.Dual`-valued flat
     # vector, so the estimated field's type must be generic; a concretely
     # `Float64` field (like `ToyFixture`'s `ToyGammaLeaf`) errors under `NUTS`.
     struct TuringGammaLeaf{S <: Real}
@@ -33,7 +33,7 @@
         ]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::TuringGammaLeaf, x::AbstractVector
         )
         return TuringGammaLeaf(x[1], d.scale, d.shape_prior)
@@ -65,7 +65,7 @@
         ]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::TwoParamLeaf, x::AbstractVector
         )
         return TwoParamLeaf(x[1], x[2])
@@ -98,7 +98,7 @@
         DistributionsInference.parameter_rows(d)[1],
     ]
     DistributionsInference.flat_dimension(::NoPriorLeaf) = 1
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::NoPriorLeaf, x::AbstractVector
         )
         return NoPriorLeaf(x[1], d.scale)
@@ -135,7 +135,7 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             p::PooledPairLeaf, x::AbstractVector
         )
         return PooledPairLeaf(p.a, p.b, x[1])
@@ -187,7 +187,7 @@ end
     # A nonzero `extra_logprior` exercises the `@addlogprob!` term the
     # equality guarantee depends on, not just the per-row-prior + likelihood
     # terms the single-site test above covers.
-    rebuilt = DistributionsInference.reconstruct(leaf, x)
+    rebuilt = DistributionsInference.reconstruct_rows(leaf, x)
     @test DistributionsInference.extra_logprior(leaf, rebuilt, x, nothing) !=
         0.0
 
@@ -373,7 +373,7 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::TuringConcreteLeaf, x::AbstractVector
         )
         return TuringConcreteLeaf(x[1], d.scale)
@@ -495,7 +495,7 @@ end
                 support = (0.0, Inf))]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::AloneLeaf, x::AbstractVector)
         return AloneLeaf(x[1], d.scale)
     end
@@ -523,9 +523,9 @@ end
     using DynamicPPL: VarName, @varname
     using FlexiChains: FlexiChains, FlexiChain
 
-    # `reconstruct` returns a `Gamma` directly, so this exercises the
+    # `reconstruct_rows` returns a `Gamma` directly, so this exercises the
     # MixtureModel/plug-in paths (unlike `TuringFixture`'s leaves, which
-    # reconstruct back to their own wrapper type).
+    # reconstruct_rows back to their own wrapper type).
     struct TuringGammaDist{S <: Real}
         shape::S
         scale::Float64
@@ -549,7 +549,7 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::TuringGammaDist, x::AbstractVector
         )
         return Gamma(x[1], d.scale)

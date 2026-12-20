@@ -119,7 +119,7 @@ function DistributionsInference.objective_to_distribution(
         prob::FitLogDensity, z::AbstractVector
     )
     x, _ = DistributionsInference.to_constrained(prob, z)
-    return DistributionsInference.reconstruct(template(prob), x)
+    return DistributionsInference.reconstruct_rows(template(prob), x)
 end
 
 # `inference_to_parameter_distribution`'s joint Gaussian: reuses

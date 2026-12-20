@@ -135,7 +135,7 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::CountedLeaf, x::AbstractVector
         )
         return CountedLeaf(x[1], d.scale)
@@ -188,7 +188,7 @@ end
         ]
     end
 
-    function DistributionsInference.reconstruct(
+    function DistributionsInference.reconstruct_rows(
             d::GuardCountedLeaf, x::AbstractVector
         )
         return GuardCountedLeaf(x[1], d.scale)
@@ -250,7 +250,7 @@ end
     @test abs(post_mean - true_shape) < abs(prior_mean - true_shape)
     @test abs(post_mean - true_shape) < 0.5
 
-    fitted = DistributionsInference.reconstruct(leaf, [post_mean])
+    fitted = DistributionsInference.reconstruct_rows(leaf, [post_mean])
     @test fitted.scale == scale
     @test fitted.shape ≈ post_mean
 end

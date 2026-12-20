@@ -3,12 +3,12 @@
 # alongside this one already owns.
 
 # The fit protocol. A fittable object implements `parameter_rows` and
-# `reconstruct`; the rest is generic on top of them. `parameter_rows` is
+# `reconstruct_rows`; the rest is generic on top of them. `parameter_rows` is
 # exported because a caller reads it to see what a distribution declares;
-# `reconstruct` and `flat_dimension` are the engine's side of the protocol, so
-# they stay `public`.
+# `reconstruct_rows` and `flat_dimension` are the engine's side of the protocol,
+# so they stay `public`.
 export parameter_rows
-public estimated_rows, flat_dimension, reconstruct,
+public estimated_rows, flat_dimension, reconstruct_rows,
     extra_logprior, extra_prior_state
 
 # Default-prior assembly over the protocol. `default_prior` is the per-row

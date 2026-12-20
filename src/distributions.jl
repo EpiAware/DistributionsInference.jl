@@ -90,10 +90,10 @@ letters spelt in Latin (`Gamma` is `:alpha` and `:theta`, `Normal` is `:mu` and
 `:sigma`, `Exponential` is `:theta`). Each row's `support` is the parameter's
 own admissible domain and its `prior` is [`default_prior`](@ref), so a
 distribution is fittable as it stands. Use [`with_priors`](@ref) to override a
-prior, and [`reconstruct`](@ref) to rebuild the family from a flat vector.
+prior, and [`reconstruct_rows`](@ref) to rebuild the family from a flat vector.
 
 A family not listed here, or a distribution built from others, opts in by
-implementing `parameter_rows` and `reconstruct` itself.
+implementing `parameter_rows` and `reconstruct_rows` itself.
 
 # Arguments
 - `d`: a distribution of one of the families above.
@@ -114,7 +114,7 @@ rows = parameter_rows(Gamma(2.0, 1.0))
 
 # See also
 - [`with_priors`](@ref): override the default priors.
-- [`reconstruct`](@ref): rebuild the distribution from a flat vector.
+- [`reconstruct_rows`](@ref): rebuild the distribution from a flat vector.
 "
 function parameter_rows(d::_FitFamily)
     rows = _distribution_rows(d)

@@ -18,7 +18,7 @@ using DistributionsInference, Distributions, Random
 # [`parameter_rows`](@ref) returns one row per scalar parameter, carrying its
 # name, current value, prior and support.
 # A row with a prior is estimated; a row with `prior = nothing` is held fixed.
-# [`reconstruct`](@ref DistributionsInference.reconstruct) is the one place the
+# [`reconstruct_rows`](@ref DistributionsInference.reconstruct_rows) is the one place the
 # type says how to rebuild itself from the flat vector the engine works over.
 
 struct ToyDelay{T <: Real}
@@ -43,7 +43,7 @@ function DistributionsInference.parameter_rows(d::ToyDelay)
     ]
 end
 
-function DistributionsInference.reconstruct(d::ToyDelay, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(d::ToyDelay, x::AbstractVector)
     return ToyDelay(x[1], oftype(x[1], d.scale))
 end
 
@@ -53,11 +53,11 @@ data = [1.5, 2.0, 3.2, 1.8, 2.6]
 parameter_rows(delay)
 
 # The fields are typed `T <: Real` and the fixed `scale` is rebuilt through
-# `oftype`, so `reconstruct` returns whatever number type it is handed.
+# `oftype`, so `reconstruct_rows` returns whatever number type it is handed.
 # A gradient-based sampler differentiates through this call and passes a dual
 # number rather than a `Float64`; a concretely typed field would reject it.
 
-DistributionsInference.reconstruct(delay, [1 // 2])
+DistributionsInference.reconstruct_rows(delay, [1 // 2])
 
 # ## Scoring a parameter vector
 #
@@ -226,7 +226,7 @@ function DistributionsInference.parameter_rows(d::ToyDelayML)
     ]
 end
 
-function DistributionsInference.reconstruct(d::ToyDelayML, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(d::ToyDelayML, x::AbstractVector)
     return ToyDelayML(x[1], oftype(x[1], d.scale))
 end
 
