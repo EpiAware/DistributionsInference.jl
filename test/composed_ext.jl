@@ -148,7 +148,8 @@ end
     lp_prior = sum(logpdf(rows[i].prior, x[i]) for i in eachindex(x))
     lp_records = lp_prior +
         sum(r -> Distributions.logpdf(reconstructed, r), data)
-    @test DistributionsInference.logdensity(prob, x) ≈ lp_records rtol = 1.0e-12
+    @test DistributionsInference.logdensity(prob, x) ≈ lp_records rtol =
+        1.0e-12
 end
 
 @testitem "logdensity matches the CD reference for a plain tree" setup = [
@@ -379,5 +380,6 @@ end
     lp_prior = sum(logpdf(rows[i].prior, x[i]) for i in eachindex(x))
     lp_records = lp_prior + sum(r -> logpdf(reconstructed, r), data)
     @test isfinite(DistributionsInference.logdensity(prob, x))
-    @test DistributionsInference.logdensity(prob, x) ≈ lp_records rtol = 1.0e-12
+    @test DistributionsInference.logdensity(prob, x) ≈ lp_records rtol =
+        1.0e-12
 end
