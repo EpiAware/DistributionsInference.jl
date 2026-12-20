@@ -130,6 +130,9 @@ DistributionsInference.flat_dimension(rows)
 1
 ```
 
+This counts the estimated rows of this package's own layout, which differs from
+`ComposedDistributions.flat_dimension`.
+
 # See also
 - [`estimated_rows`](@ref): the rows this counts.
 "
@@ -151,9 +154,11 @@ when `obj` estimates nothing, in which case `reconstruct_rows(obj, x) == obj`.
 This is the companion hook every fittable object implements with its own
 method, alongside [`parameter_rows`](@ref). An object with no method here is
 passed to `ComposedDistributions.reconstruct`, which covers composed trees and
-the standard families. The engine's
-[`logdensity`](@ref) calls it once per evaluation to score the observations
-against the object collapsed at `x`.
+the standard families.
+This uses this package's row layout ([`parameter_rows`](@ref) order), which
+differs from the layout of `ComposedDistributions.reconstruct`.
+The engine's [`logdensity`](@ref) calls it once per evaluation to score the
+observations against the object collapsed at `x`.
 
 An estimated field's type must stay generic (e.g. `shape::S`, not
 `shape::Float64`): a gradient-based sampler threads a tracer number (a
@@ -203,7 +208,20 @@ rebuilt = DistributionsInference.reconstruct_rows(DemoLeaf(2.0, 1.0), [3.5])
   `reconstruct_rows`.
 "
 function reconstruct_rows(obj, x::AbstractVector)
+    hasmethod(
+        ComposedDistributions.reconstruct, Tuple{typeof(obj), typeof(x)}
+    ) || _throw_no_reconstruct(obj)
     return ComposedDistributions.reconstruct(obj, x)
+end
+
+@noinline function _throw_no_reconstruct(obj)
+    throw(
+        ArgumentError(
+            "no `reconstruct_rows` method for $(typeof(obj)); implement the " *
+                "fit protocol's `reconstruct_rows(obj, x::AbstractVector)` " *
+                "for this type"
+        )
+    )
 end
 
 # A bare row vector is its own minimal fittable object. The engine wraps it in
