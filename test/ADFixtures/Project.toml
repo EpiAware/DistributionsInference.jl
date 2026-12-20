@@ -23,12 +23,12 @@ DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 
 [sources]
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "337ecaa1fbef73ecea0d9457cf72721d301d603e"}
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "d16ce0c96f24c3f8162881323aa5163a03ee697b"}
-CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "dfe4c8a4083acadb3aea5a5c66d55e1f1eca9058"}
-LoweredDistributions = {url = "https://github.com/EpiAware/LoweredDistributions.jl", rev = "9e6e6b2b991de5583e4d139878198c01c11792f3"}
-ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "13fb6b42a4cac91e487324a7d78c06588bec9619"}
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "e582e19d50b24e08b823bb2b0e64e857d370267a"}
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "f01091d5d38e17897d16ce4dde091e8a15cb03a7"}
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "48a05e20c31a9dd1df319903ee519d76c520ce8c"}
+CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "440145395f5eaf46718ee23eeeda31156e12a286"}
+LoweredDistributions = {url = "https://github.com/EpiAware/LoweredDistributions.jl", rev = "5be7f11c7a40c921b2c99de7dc1d9218833cb0cc"}
+ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "ac9a0907643d9820268ecd59d9183529fd025ee2"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "15d0ad871350ed72cc0a5d727bbf15c9b9737e3a"}
 DistributionsInference = {path = "../.."}
 
 [compat]
