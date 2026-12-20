@@ -51,5 +51,7 @@ end
 @testitem "AD extensions load" tags = [:ad, :ad_extensions] begin
     using EpiAwarePackageTools
     using DistributionsInference
-    EpiAwarePackageTools.test_extensions_load(DistributionsInference)
+    EpiAwarePackageTools.test_extensions_load(
+        DistributionsInference
+    )
 end
