@@ -602,6 +602,19 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "engine logdensity (uncertain tree, default priors)"
     )
 
+    # --- A bare uncertain leaf, with no tree around it ----------------------
+    bare_leaf = DistributionsInference.distribution_to_logdensity(
+        uncertain(
+            Gamma(2.0, 1.5);
+            alpha = LogNormal(log(2.0), 0.2), theta = LogNormal(log(1.5), 0.2)
+        ),
+        _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(bare_leaf),),
+        "engine logdensity (bare uncertain leaf)"
+    )
+
     return out
 end
 

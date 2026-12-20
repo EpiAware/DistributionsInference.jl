@@ -85,6 +85,36 @@ function reconstruct(d::AbstractComposedDistribution, x::AbstractVector)
     return ComposedDistributions.reconstruct(d, x)
 end
 
+# A bare `uncertain` leaf (not inside a tree) is fitted as a one-leaf tree, with
+# the tree's `x.` edge prefix dropped from the row names and the fitted leaf
+# taken back out of the rebuilt tree.
+function _wrapped(d::ComposedDistributions.Uncertain)
+    return ComposedDistributions.compose((x = d,))
+end
+_bare(row) = merge(row, (; name = Symbol(chopprefix(string(row.name), "x."))))
+
+function parameter_rows(d::ComposedDistributions.Uncertain)
+    return [_bare(row) for row in parameter_rows(_wrapped(d))]
+end
+function estimated_rows(d::ComposedDistributions.Uncertain)
+    return [_bare(row) for row in estimated_rows(_wrapped(d))]
+end
+function flat_dimension(d::ComposedDistributions.Uncertain)
+    return flat_dimension(_wrapped(d))
+end
+function reconstruct(d::ComposedDistributions.Uncertain, x::AbstractVector)
+    return only(reconstruct(_wrapped(d), x).components)
+end
+function extra_prior_state(d::ComposedDistributions.Uncertain)
+    return extra_prior_state(_wrapped(d))
+end
+function extra_logprior(
+        d::ComposedDistributions.Uncertain, reconstructed, x::AbstractVector,
+        state
+    )
+    return extra_logprior(_wrapped(d), reconstructed, x, state)
+end
+
 # The centred-pooled rows depend only on `d`, not on `x`, so this walk runs
 # once at `distribution_to_logdensity` construction rather than per
 # evaluation.

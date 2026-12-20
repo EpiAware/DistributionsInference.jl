@@ -354,6 +354,30 @@ end
     @test DistributionsInference.reconstruct(tree, x) isa Sequential
 end
 
+@testitem "a bare uncertain leaf is fitted without a tree around it" setup = [
+    ComposedFixture,
+] begin
+    using ComposedDistributions: uncertain
+    using Random: Xoshiro
+    leaf = uncertain(
+        Gamma(2.0, 1.5);
+        alpha = LogNormal(log(2.0), 0.2), theta = LogNormal(log(1.5), 0.2)
+    )
+    rows = DistributionsInference.parameter_rows(leaf)
+    @test [r.name for r in rows] == [:alpha, :theta]
+    @test DistributionsInference.flat_dimension(leaf) == 2
+    @test length(DistributionsInference.estimated_rows(leaf)) == 2
+    fitted = DistributionsInference.reconstruct(leaf, [2.5, 1.0])
+    @test fitted == Gamma(2.5, 1.0)
+
+    data = rand(Xoshiro(1), Gamma(3.0, 1.0), 50)
+    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    x = [2.5, 1.0]
+    lp_prior = sum(logpdf(rows[i].prior, x[i]) for i in eachindex(x))
+    lp_data = sum(logpdf(Gamma(2.5, 1.0), y) for y in data)
+    @test DistributionsInference.logdensity(prob, x) ≈ lp_prior + lp_data
+end
+
 @testitem "event-keyed records of a from_event tree are scored" setup = [
     ComposedFixture,
 ] begin
