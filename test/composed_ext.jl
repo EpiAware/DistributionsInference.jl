@@ -129,50 +129,26 @@ end
     end
 end
 
-@testitem "NamedTuple-record batch: cached scoring matches uncached, missing preserved (#115)" setup = [
+@testitem "NamedTuple records are scored through logpdf as they are given" setup = [
     ComposedFixture,
 ] begin
-    using ComposedDistributions: named_value_vector
-
-    # A record with a `missing` field: the censored `AbstractVector{>:Missing}`
-    # `logpdf` specialisation must still be selected after the batch is
-    # converted once at construction, not the plain `AbstractVector` one.
+    # A record with a `missing` field stays a record: the default likelihood
+    # hands it to `logpdf(d, record)`, so any keying `logpdf` accepts works.
     data = [
         (onset_admit = 1.5, admit_death = missing),
         (onset_admit = 2.0, admit_death = 3.0),
     ]
     prob = DistributionsInference.distribution_to_logdensity(plain_tree, data)
-
-    # `observations` still returns exactly what was passed in — the
-    # conversion is held internally, not exposed through the public accessor.
     @test DistributionsInference.observations(prob) === data
+    @test prob.scored_data === data
 
-    # The internally-cached scoring batch is the by-name-matched,
-    # `Missing`-admitting vector form, matching CD's own per-record
-    # conversion exactly.
-    @test prob.scored_data isa Vector{Vector{Union{Missing, Float64}}}
-    for i in eachindex(data)
-        @test isequal(
-            prob.scored_data[i], named_value_vector(plain_tree, data[i])
-        )
-    end
-
-    # The method actually selected for the cached vector is the censored
-    # specialisation, not a plain-`AbstractVector` fallback.
-    m = which(
-        Distributions.logpdf, (typeof(plain_tree), typeof(prob.scored_data[1]))
-    )
-    @test occursin("Missing", string(m.sig))
-
-    # End-to-end: the cached-batch `logdensity` matches a hand-rolled
-    # uncached NamedTuple walk exactly, for a missing-admitting batch.
     x = [2.5]
     reconstructed = DistributionsInference.reconstruct(plain_tree, x)
     rows = DistributionsInference.estimated_rows(plain_tree)
     lp_prior = sum(logpdf(rows[i].prior, x[i]) for i in eachindex(x))
-    lp_uncached = lp_prior +
+    lp_records = lp_prior +
         sum(r -> Distributions.logpdf(reconstructed, r), data)
-    @test DistributionsInference.logdensity(prob, x) ≈ lp_uncached rtol =
+    @test DistributionsInference.logdensity(prob, x) ≈ lp_records rtol =
         1.0e-12
 end
 
@@ -376,4 +352,34 @@ end
     x = Float64[row.value for row in rows]
     @test isfinite(LogDensityProblems.logdensity(prob, x))
     @test DistributionsInference.reconstruct(tree, x) isa Sequential
+end
+
+@testitem "event-keyed records of a from_event tree are scored" setup = [
+    ComposedFixture,
+] begin
+    using ComposedDistributions: compose, compete, from_event, uncertain
+    case = compose(
+        (
+            infection_onset = uncertain(
+                LogNormal(1.5, 0.5); mu = Normal(1.5, 0.5)
+            ),
+            isolation = compete(
+                :self => from_event(:onset, Exponential(2.0)),
+                :traced => Gamma(4.0, 2.0),
+            ),
+        )
+    )
+    data = [
+        (infection = 0.0, onset = 4.0, self = 5.0, traced = missing),
+        (infection = 0.0, onset = 3.0, self = 4.5, traced = missing),
+    ]
+    prob = DistributionsInference.distribution_to_logdensity(case, data)
+    x = [1.4]
+    rows = DistributionsInference.estimated_rows(case)
+    reconstructed = DistributionsInference.reconstruct(case, x)
+    lp_prior = sum(logpdf(rows[i].prior, x[i]) for i in eachindex(x))
+    lp_records = lp_prior + sum(r -> logpdf(reconstructed, r), data)
+    @test isfinite(DistributionsInference.logdensity(prob, x))
+    @test DistributionsInference.logdensity(prob, x) ≈ lp_records rtol =
+        1.0e-12
 end
