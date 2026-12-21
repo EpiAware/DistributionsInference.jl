@@ -86,6 +86,46 @@ end
     @test ForwardDiff.gradient(score, [0.5])[1] ≈ expected(0.5)
 end
 
+@testitem "engine: hyperparameters of mixed prior types can be differentiated" begin
+    using DistributionsInference, Distributions, ForwardDiff
+
+    # Two estimated rows with different prior families, both carrying the
+    # tracer in their hyperparameters while the flat vector is plain floats.
+    struct MixedHyperLeaf{S <: Real, C <: Real}
+        shape::S
+        scale::C
+        mu::Any
+    end
+    function DistributionsInference.parameter_rows(d::MixedHyperLeaf)
+        return [
+            (
+                name = :shape, value = d.shape, prior = LogNormal(d.mu, 0.2),
+                support = (0.0, Inf),
+            ),
+            (
+                name = :scale, value = d.scale,
+                prior = Gamma(2.0 + d.mu, 0.5), support = (0.0, Inf),
+            ),
+        ]
+    end
+    function DistributionsInference.reconstruct_rows(
+            d::MixedHyperLeaf, x::AbstractVector
+        )
+        return MixedHyperLeaf(x[1], x[2], d.mu)
+    end
+
+    no_data = (obj, data) -> 0.0
+    score(m) = DistributionsInference.logdensity(
+        DistributionsInference.distribution_to_logdensity(
+            MixedHyperLeaf(2.0, 1.5, m[1]), Float64[]; loglik = no_data
+        ), [2.0, 1.5]
+    )
+    reference(m) = logpdf(LogNormal(m[1], 0.2), 2.0) +
+        logpdf(Gamma(2.0 + m[1], 0.5), 1.5)
+    @test ForwardDiff.gradient(score, [0.5]) ≈
+        ForwardDiff.gradient(reference, [0.5])
+end
+
 @testitem "engine: a bare row vector is fully fittable end-to-end" begin
     using DistributionsInference, Distributions
 

@@ -50,8 +50,10 @@ directly, so it is sampleable by any LogDensityProblems consumer.
   collected once at construction. An entry is `nothing` for an estimated row
   scored instead through [`extra_logprior`](@ref) (an object-dependent prior;
   see [`parameter_rows`](@ref)), which then contributes no per-row term. A tree
-  mixing several prior families makes this vector abstractly typed, costing one
-  dynamic dispatch per row in [`logdensity`](@ref).
+  mixing several prior families makes this vector abstractly typed.
+- `grouped_priors`: the same priors grouped by concrete type, each group with
+  the flat positions it scores, so [`logdensity`](@ref) sums them without a
+  dynamic dispatch per row.
 - `extra_state`: [`extra_prior_state`](@ref)`(obj)`, collected once at
   construction and threaded into every [`extra_logprior`](@ref) call.
 - `concrete_fields`: `_concrete_field_candidates(obj)`, the concrete-field-
@@ -62,14 +64,36 @@ directly, so it is sampleable by any LogDensityProblems consumer.
 - [`distribution_to_logdensity`](@ref): the assembler.
 - [`logdensity`](@ref): evaluate on a flat vector.
 "
-struct FitLogDensity{D, T, L, SD, FP, ES, CF}
+struct FitLogDensity{D, T, L, SD, FP, GP, ES, CF}
     obj::D
     data::T
     loglik::L
     scored_data::SD
     flat_priors::FP
+    grouped_priors::GP
     extra_state::ES
     concrete_fields::CF
+end
+
+# The priors of one concrete type, with the flat positions they score. A fit
+# mixing prior families has an abstractly typed `flat_priors`, whose per-row
+# terms infer `Any`; scoring group by group keeps every term concretely typed
+# whatever the element types (a tracer in a prior's hyperparameters included),
+# and the number of groups is the number of distinct prior types, not the
+# number of rows.
+struct PriorGroup{P}
+    idx::Vector{Int}
+    priors::Vector{P}
+end
+
+function _group_priors(priors::AbstractVector)
+    types = unique(typeof.(priors))
+    return Tuple(
+        PriorGroup(
+            findall(p -> typeof(p) === T, priors),
+            T[p for p in priors if typeof(p) === T],
+        ) for T in types
+    )
 end
 
 function FitLogDensity(obj, data, loglik)
@@ -80,7 +104,7 @@ function FitLogDensity(obj, data, loglik)
     scored_data = _prepare_scored_data(obj, data, loglik)
     return FitLogDensity(
         obj, data, loglik, scored_data, flat_priors,
-        extra_state, concrete_fields
+        _group_priors(flat_priors), extra_state, concrete_fields
     )
 end
 
@@ -471,7 +495,7 @@ function logdensity(prob::FitLogDensity, x::AbstractVector)
     flat_priors = prob.flat_priors
     length(x) == length(flat_priors) ||
         _throw_logdensity_dimmismatch(x, flat_priors, prob.obj)
-    lp = _logprior_sum(flat_priors, x)
+    lp = _logprior_sum(prob.grouped_priors, x)
     _check_generic_fields(typeof(prob.obj), prob.concrete_fields, x)
     obj = reconstruct_rows(prob.obj, x)
     lp += extra_logprior(prob.obj, obj, x, prob.extra_state)
@@ -503,15 +527,21 @@ function _row_logprior(prior, xi)
     return prior === nothing ? zero(xi) : Distributions.logpdf(prior, xi)
 end
 
-# The summed row priors, in an explicit loop: a `sum` over a generator of
-# loaded priors needs runtime activity under Enzyme, a plain loop does not.
-function _logprior_sum(priors, x::AbstractVector)
-    T = float(eltype(x))
-    lp = zero(T)
-    for i in eachindex(x)
-        # The priors are stored as an abstract `Distribution` vector, so the
-        # per-row term infers `Any`; its type is fixed by `x`.
-        lp += _fix_type(priors, T, _row_logprior(priors[i], x[i]))
+# The summed row priors, group by group. A `sum` over a generator of loaded
+# priors needs runtime activity under Enzyme, a plain loop does not; and a loop
+# over one concrete prior type infers its term, which a loop over the abstract
+# `flat_priors` vector does not.
+function _logprior_sum(groups::Tuple, x::AbstractVector)
+    return foldl(
+        (acc, group) -> acc + _group_logprior(group, x), groups;
+        init = zero(float(eltype(x)))
+    )
+end
+
+function _group_logprior(group::PriorGroup, x::AbstractVector)
+    lp = _row_logprior(group.priors[1], x[group.idx[1]])
+    for k in 2:length(group.priors)
+        lp += _row_logprior(group.priors[k], x[group.idx[k]])
     end
     return lp
 end
