@@ -35,6 +35,15 @@
     )
 end
 
+@testitem "engine: a Float32 flat vector scores against Float64 priors" setup = [ToyFixture] begin
+    leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
+    data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
+    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    reference = DistributionsInference.logdensity(prob, [2.5])
+    scored = DistributionsInference.logdensity(prob, Float32[2.5])
+    @test scored ≈ reference rtol = 1.0e-5
+end
+
 @testitem "engine: a bare row vector is fully fittable end-to-end" begin
     using DistributionsInference, Distributions
 
