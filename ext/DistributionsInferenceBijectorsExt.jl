@@ -66,7 +66,7 @@ function DistributionsInference.to_constrained(
         x[i] = xi
         # The transform is chosen by the row's prior, so its term infers
         # `Any`; its type is fixed by `z`.
-        logjac += logj::T
+        logjac += DistributionsInference._fix_type(T, logj)
     end
     return x, logjac
 end

@@ -137,7 +137,7 @@ function extra_logprior(
     T = float(eltype(x))
     isempty(state) && return zero(T)
     nt = ComposedDistributions.unflatten(d, x)
-    return ComposedDistributions.pool_centred_logprior(state, nt)::T
+    return _fix_type(T, ComposedDistributions.pool_centred_logprior(state, nt))
 end
 
 # A batch of step-keyed `NamedTuple` records is matched to `d`'s value-name

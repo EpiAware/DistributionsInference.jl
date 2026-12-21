@@ -69,13 +69,19 @@ end
 
 # Priors go through DynamicPPL's tilde pipeline at the readback `VarName` and
 # everything else through `@addlogprob!`, so there is no double counting and
-# the total equals `logdensity(prob, θ)`. `θ` has an abstract element type so
-# AD values flow through `reconstruct_rows` unchanged.
+# the total equals `logdensity(prob, θ)`. `θ` takes the element type of its
+# first draw, which every draw shares (they all come from the one parameter
+# vector), so the model infers a concrete type and AD values flow through
+# `reconstruct_rows` unchanged.
 @model function _fit_turing_model(prob::FitLogDensity, vns)
     fp = flat_priors(prob)
     n = length(fp)
-    θ = Vector{Real}(undef, n)
-    for i in 1:n
+    first_param, __varinfo__ = _assume_or_observe!!(
+        __model__.context, fp[1], vns[1], __varinfo__
+    )
+    θ = Vector{typeof(first_param)}(undef, n)
+    θ[1] = first_param
+    for i in 2:n
         param, __varinfo__ = _assume_or_observe!!(
             __model__.context, fp[i], vns[i], __varinfo__
         )

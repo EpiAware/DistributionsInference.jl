@@ -511,7 +511,7 @@ function _logprior_sum(priors, x::AbstractVector)
     for i in eachindex(x)
         # The priors are stored as an abstract `Distribution` vector, so the
         # per-row term infers `Any`; its type is fixed by `x`.
-        lp += _row_logprior(priors[i], x[i])::T
+        lp += _fix_type(T, _row_logprior(priors[i], x[i]))
     end
     return lp
 end
