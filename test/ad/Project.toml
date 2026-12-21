@@ -17,6 +17,7 @@ ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 LogDensityProblems = "6fdf6af0-433a-55f7-b3ed-c6c6e0b8df7c"
 LoweredDistributions = "8539b7eb-0b85-40d0-a8a6-65093c3d0137"
 ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
+ReparameterisedDistributions = "7cd6e41d-e337-45a7-b8fc-acb99a44bf42"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
@@ -33,6 +34,7 @@ EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "http
 EpiAwarePackageTools = {rev = "644176731ab030c05c0c993faf7420f797a39dbe", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 LoweredDistributions = {rev = "34f2d5e51ab4729d35f8712e5c719b463b92b699", url = "https://github.com/EpiAware/LoweredDistributions.jl"}
 ModifiedDistributions = {rev = "74fb5a0ad333942bae904172897e0b6f9f84cb59", url = "https://github.com/EpiAware/ModifiedDistributions.jl"}
+ReparameterisedDistributions = {rev = "aa7331dfe8ab4fbc78860b085239d965a4cb2ae5", url = "https://github.com/EpiAware/ReparameterisedDistributions.jl"}
 
 [compat]
 Bijectors = "0.13, 0.14, 0.15, 0.16"
@@ -46,3 +48,4 @@ FiniteDifferences = "0.12"
 LogDensityProblems = "2"
 LoweredDistributions = "0.2"
 ModifiedDistributions = "0.2"
+ReparameterisedDistributions = "0.3"

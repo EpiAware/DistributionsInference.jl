@@ -47,6 +47,7 @@ pages = [
             "DynamicPPL" => "extensions/dynamic-pplreadback.md",
             "LoweredDistributions" => "extensions/lowered-distributions.md",
             "ModifiedDistributions" => "extensions/modified-distributions.md",
+            "ReparameterisedDistributions" => "extensions/reparameterised-distributions.md",
             "Wren" => "extensions/wren.md",
         ],
     ],

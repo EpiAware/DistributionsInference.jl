@@ -42,7 +42,7 @@ import ForwardDiff, ReverseDiff, Enzyme
 using DistributionsInference
 using EpiAwareADTools: EpiAwareADTools
 using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal, Normal,
-    Weibull,
+    NegativeBinomial, Weibull,
     cdf, logpdf, truncated
 # Loading `Bijectors` and `DynamicPPL` here is what puts
 # `DistributionsInferenceBijectorsExt` and `DistributionsInferenceDynamicPPLExt`
@@ -53,6 +53,7 @@ using Bijectors: Bijectors
 using CensoredDistributions: CensoredDistributions, double_interval_censored,
     interval_censored
 using ModifiedDistributions: ModifiedDistributions, affine, modify
+using ReparameterisedDistributions: ReparameterisedDistributions, reparameterise
 using ModifiedDistributions: piecewise_effect, thin
 using ConvolvedDistributions: ConvolvedDistributions, convolved, difference
 using ComposedDistributions: ComposedDistributions, compose, sequential,
@@ -522,13 +523,15 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [2.2, 1.3], (Constant(wrapped_prob),),
         "engine logdensity (with_priors wrapper, Gamma)"
     )
-    # `NegBin(R, k)` delegates to the `(r, p)` negative binomial.
+    # A negative binomial in its mean and dispersion, rows `:dispersion` and
+    # `:mean`.
     negbin_prob = DistributionsInference.distribution_to_logdensity(
-        NegBin(1.5, 0.8), _COUNT_DATA
+        reparameterise(NegativeBinomial; mean = 1.5, dispersion = 0.8),
+        _COUNT_DATA
     )
     scen(
-        _engine_target, [1.7, 0.9], (Constant(negbin_prob),),
-        "engine logdensity (NegBin in mean and dispersion)"
+        _engine_target, [0.9, 1.7], (Constant(negbin_prob),),
+        "engine logdensity (reparameterised negative binomial)"
     )
     # A hazard effect is fitted with the base law: a scalar effect, and the
     # multipliers of a piecewise effect (its breakpoints stay fixed).
@@ -775,7 +778,7 @@ function benchmark_scenario_names()
         "censored leaf engine logdensity (interval-censored Gamma)",
         "modified leaf engine logdensity (affine Gamma)",
         "convolved engine logdensity (Normal + Normal)",
-        "engine logdensity (NegBin in mean and dispersion)",
+        "engine logdensity (reparameterised negative binomial)",
     ]
 end
 
