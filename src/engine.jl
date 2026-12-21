@@ -506,9 +506,12 @@ end
 # The summed row priors, in an explicit loop: a `sum` over a generator of
 # loaded priors needs runtime activity under Enzyme, a plain loop does not.
 function _logprior_sum(priors, x::AbstractVector)
-    lp = zero(float(eltype(x)))
+    T = float(eltype(x))
+    lp = zero(T)
     for i in eachindex(x)
-        lp += _row_logprior(priors[i], x[i])
+        # The priors are stored as an abstract `Distribution` vector, so the
+        # per-row term infers `Any`; its type is fixed by `x`.
+        lp += _row_logprior(priors[i], x[i])::T
     end
     return lp
 end

@@ -17,8 +17,8 @@ const _SteppedTree = Union{
 # A `Shared` leaf on its own (outside a tree) delegates to the leaf it tags, and
 # reports its tag so a convolution holding it in several places estimates its
 # parameters once.
-function _share_tag(d::ComposedDistributions.Shared)
-    return ComposedDistributions.shared_tag(d)
+function _share_tag(::ComposedDistributions.Shared{tag}) where {tag}
+    return tag
 end
 parameter_rows(d::ComposedDistributions.Shared) = parameter_rows(d.dist)
 
@@ -77,6 +77,14 @@ end
 function extra_prior_state(d::ComposedDistributions.TruncatedTree)
     return extra_prior_state(d.tree)
 end
+# Rebuilt with the tree's type in the result, so it infers concretely (the
+# `on` keyword of `truncated` is a run-time value).
+function reconstruct_rows(
+        d::ComposedDistributions.TruncatedTree{on}, x::AbstractVector
+    ) where {on}
+    tree = reconstruct_rows(d.tree, x)
+    return ComposedDistributions.TruncatedTree{on, typeof(tree)}(tree)
+end
 function extra_logprior(
         d::ComposedDistributions.TruncatedTree, reconstructed,
         x::AbstractVector, state
@@ -87,8 +95,10 @@ end
 # A bare `uncertain` leaf (not inside a tree) is fitted as a one-leaf tree, with
 # the tree's `x.` edge prefix dropped from the row names and the fitted leaf
 # taken back out of the rebuilt tree.
+# The one-leaf tree is built directly: `compose` of a `NamedTuple` infers an
+# abstract `Parallel`.
 function _wrapped(d::ComposedDistributions.Uncertain)
-    return ComposedDistributions.compose((x = d,))
+    return ComposedDistributions.Parallel{(:x,)}((d,))
 end
 _bare(row) = merge(row, (; name = Symbol(chopprefix(string(row.name), "x."))))
 
@@ -100,6 +110,9 @@ function estimated_rows(d::ComposedDistributions.Uncertain)
 end
 function extra_prior_state(d::ComposedDistributions.Uncertain)
     return extra_prior_state(_wrapped(d))
+end
+function reconstruct_rows(d::ComposedDistributions.Uncertain, x::AbstractVector)
+    return only(reconstruct_rows(_wrapped(d), x).components)
 end
 function extra_logprior(
         d::ComposedDistributions.Uncertain, reconstructed, x::AbstractVector,
@@ -115,14 +128,16 @@ function extra_prior_state(d::_ComposedTree)
     return ComposedDistributions.centred_pool_rows(d)
 end
 
-# The centred-pooled population term, `0.0` when `d` has no centred pooling.
+# The centred-pooled population term, zero when `d` has no centred pooling. Its
+# type is fixed by `x`, so the objective that adds it stays concretely typed.
 function extra_logprior(
         d::_ComposedTree, ::Any,
         x::AbstractVector, state
     )
-    isempty(state) && return 0.0
+    T = float(eltype(x))
+    isempty(state) && return zero(T)
     nt = ComposedDistributions.unflatten(d, x)
-    return ComposedDistributions.pool_centred_logprior(state, nt)
+    return ComposedDistributions.pool_centred_logprior(state, nt)::T
 end
 
 # A batch of step-keyed `NamedTuple` records is matched to `d`'s value-name
