@@ -58,11 +58,15 @@ function DistributionsInference.to_constrained(
     priors = flat_priors(prob)
     length(z) == length(priors) ||
         _throw_length_mismatch("unconstrained", length(z), prob)
-    x = Vector{eltype(z)}(undef, length(z))
-    logjac = zero(eltype(z))
+    T = float(eltype(z))
+    x = Vector{T}(undef, length(z))
+    logjac = zero(T)
     for i in eachindex(z)
-        x[i], logj = _row_transform(priors[i], i, z[i])
-        logjac += logj
+        xi, logj = _row_transform(priors[i], i, z[i])
+        x[i] = xi
+        # The transform is chosen by the row's prior, so its term infers
+        # `Any`; its type is fixed by `z`.
+        logjac += DistributionsInference._fix_type(T, logj)
     end
     return x, logjac
 end

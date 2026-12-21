@@ -73,47 +73,58 @@ function parameter_rows(d::_Convolution)
     return _collect!(NamedTuple[], Symbol[], d, nothing)
 end
 
-# Walk in the same order as `_collect!`, taking each leaf's slice of `x` the
-# first time it is seen and reusing the rebuilt law for a repeated tag. The
-# walk threads its state (the position in `x`, and the laws rebuilt so far
-# keyed by tag in a `NamedTuple`) through tuples, never a `Vector` of mixed
-# components or a `Dict`, so it stays type stable and the AD backends that
-# reject a union (Enzyme) can differentiate `reconstruct_rows`.
+# The slice of `x` each leaf takes, in the order `_collect!` visits them, as
+# `(offset, count)` pairs. A repeated share tag takes the slice of its first
+# occurrence, so the same law is rebuilt in every position. Only integers are
+# computed here, so the walk below threads a single position through its
+# recursion and every step infers a concrete type, which the AD backends that
+# reject a union (Enzyme) need to differentiate `reconstruct_rows`.
+function _plan(d::_Convolution)
+    plan = Tuple{Int, Int}[]
+    tags = Symbol[]
+    offsets = Int[]
+    _plan!(plan, tags, offsets, d, 0)
+    return plan
+end
+
+function _plan!(plan, tags, offsets, d::_Convolution, pos)
+    for (_, component) in _children(d)
+        pos = _plan!(plan, tags, offsets, component, pos)
+    end
+    return pos
+end
+
+function _plan!(plan, tags, offsets, leaf, pos)
+    n = length(estimated_rows(leaf))
+    tag = _share_tag(leaf)
+    seen = tag === nothing ? nothing : findfirst(==(tag), tags)
+    if seen !== nothing
+        push!(plan, (offsets[seen], n))
+        return pos
+    end
+    tag === nothing || (push!(tags, tag); push!(offsets, pos))
+    push!(plan, (pos, n))
+    return pos + n
+end
+
 _components(d::Convolved) = d.components
 _components(d::Difference) = (d.x, d.y)
 
-function _rebuild(d::_Convolution, x, pos, memo)
-    parts, pos, memo = _rebuild_all(_components(d), x, pos, memo)
-    return _assemble(d, parts), pos, memo
+function _rebuild(d::_Convolution, x, plan, k)
+    parts, k = _rebuild_all(_components(d), x, plan, k)
+    return _assemble(d, parts), k
 end
 
-_rebuild_all(::Tuple{}, x, pos, memo) = ((), pos, memo)
-function _rebuild_all(components::Tuple, x, pos, memo)
-    first_part, pos, memo = _rebuild(first(components), x, pos, memo)
-    rest, pos, memo = _rebuild_all(Base.tail(components), x, pos, memo)
-    return ((first_part, rest...), pos, memo)
+_rebuild_all(::Tuple{}, x, plan, k) = ((), k)
+function _rebuild_all(components::Tuple, x, plan, k)
+    first_part, k = _rebuild(first(components), x, plan, k)
+    rest, k = _rebuild_all(Base.tail(components), x, plan, k)
+    return ((first_part, rest...), k)
 end
 
-function _rebuild(leaf, x, pos, memo)
-    return _rebuild_leaf(Val(_share_tag(leaf)), leaf, x, pos, memo)
-end
-
-function _take(leaf, x, pos)
-    n = length(estimated_rows(leaf))
-    return reconstruct_rows(leaf, view(x, (pos + 1):(pos + n))), pos + n
-end
-
-function _rebuild_leaf(::Val{nothing}, leaf, x, pos, memo)
-    rebuilt, pos = _take(leaf, x, pos)
-    return (rebuilt, pos, memo)
-end
-
-function _rebuild_leaf(::Val{tag}, leaf, x, pos, memo) where {tag}
-    if tag in keys(memo)
-        return (getfield(memo, tag), pos, memo)
-    end
-    rebuilt, pos = _take(leaf, x, pos)
-    return (rebuilt, pos, merge(memo, NamedTuple{(tag,)}((rebuilt,))))
+function _rebuild(leaf, x, plan, k)
+    offset, n = plan[k]
+    return reconstruct_rows(leaf, view(x, (offset + 1):(offset + n))), k + 1
 end
 
 function reconstruct_rows(d::_Convolution, x::AbstractVector)
@@ -124,7 +135,7 @@ function reconstruct_rows(d::_Convolution, x::AbstractVector)
                 "estimates $expected parameter(s)"
         )
     )
-    rebuilt, _, _ = _rebuild(d, x, 0, (;))
+    rebuilt, _ = _rebuild(d, x, _plan(d), 1)
     return rebuilt
 end
 
