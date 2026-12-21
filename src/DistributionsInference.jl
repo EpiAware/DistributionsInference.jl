@@ -1,28 +1,26 @@
 @doc raw"""
     DistributionsInference
 
-The inference layer for the EpiAware composable-modelling stack: a
-PPL-neutral fit protocol (parameter rows, flat dimension, reconstruct_rows
-hook), a `LogDensityProblems`-based log-density engine, and a `FlexiChains`
-readback, with no probabilistic programming language in the core package.
+The inference layer for the EpiAware composable-modelling stack.
 
-The protocol (`parameter_rows`, `reconstruct_rows`), default-prior assembly over
-it (`default_prior`, `with_priors`), the engine (`distribution_to_logdensity`,
-`logdensity`, `FitLogDensity`, and with `unconstrained = true` the
-`UnconstrainedLogDensity` wrapper) and the dotted-name `FlexiChains` readback
-(`inference_to_distribution`, and `inference_to_parameters` for the exact
-draws themselves) are implemented here; `FlexiChains` is a hard dependency.
-Everything else arrives through an extension:
-`Wren` (`distribution_to_wren`, which returns the model for `Wren.nuts`, plus
-`VarName`-keyed chain readback), `DynamicPPL` (`distribution_to_turing`, which
-returns the model for `sample`, plus the `VarName`-keyed readback),
-`Bijectors` (`to_constrained`, `to_unconstrained`, the
-`logdensity_to_objective` / `objective_to_distribution` pair built on them,
-and `inference_to_parameter_distribution`, the joint posterior fitted as an
-`MvNormal` on the unconstrained scale),
-`ModifiedDistributions` and `CensoredDistributions` (the fit protocol for a
-standalone modifier or censored distribution, not only as a leaf inside a
-composed tree).
+A distribution names its own parameters (`parameter_rows`) and rebuilds itself
+from a flat vector of them (`reconstruct_rows`). This package turns that
+protocol into a `LogDensityProblems` log-density (`distribution_to_logdensity`,
+with `unconstrained = true` for the unconstrained scale) and reads fitted draws
+back onto the distribution (`inference_to_distribution`, and
+`inference_to_parameters` for the draws themselves). Default priors come from
+`default_prior` and `with_priors`.
+
+Extensions add the rest. `Bijectors` provides the unconstrained transform
+(`to_constrained`, `to_unconstrained`), the `logdensity_to_objective` and
+`objective_to_distribution` pair built on it, and
+`inference_to_parameter_distribution`, the joint posterior fitted as an
+`MvNormal` on the unconstrained scale. `DynamicPPL` (`distribution_to_turing`)
+and `Wren` (`distribution_to_wren`) return models for their samplers, with a
+`VarName`-keyed readback. `ModifiedDistributions`, `CensoredDistributions`,
+`ConvolvedDistributions` and `LoweredDistributions` make those types fittable
+on their own, not only as a leaf inside a composed tree.
+
 Sampling and optimising are left to each package's own tools.
 
 # Examples

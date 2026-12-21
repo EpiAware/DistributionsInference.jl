@@ -11,15 +11,14 @@
 <!-- badges:end -->
 
 The inference layer for the EpiAware composable-modelling stack.
-A distribution names its own parameters and becomes fittable through a plain log-density that any sampler can read.
+A distribution names its own parameters and becomes fittable through a plain log-density.
 
 ## Why DistributionsInference?
 
-- Fitting a distribution to data usually means rewriting it inside one probabilistic programming language's macros, so the same model has to be written again for each sampler.
-- Optimisers, random-walk samplers and Hamiltonian samplers all consume a plain log-density, so one description of a distribution's parameters should serve every one of them.
-- A fit needs the parameters, their priors and their bounds together, so that a prior is a property of the parameter and not of the sampler.
+- A fit needs the parameters, their priors and their bounds together, so that a prior is a property of the parameter.
 - A fitted distribution should be the same kind of object as the one that went in, so a fitted `Gamma` is a `Gamma` and the next model can use it directly.
 - Models built from composed or modified distributions should be fittable as they stand, without reimplementing their parameters for inference.
+- The fit is a plain log-density, so any optimiser or sampler that takes one can use it.
 
 ## Getting started
 
@@ -35,67 +34,37 @@ using DistributionsInference, Distributions, Random
 parameter_rows(Gamma(2.0, 1.0))
 ```
 
-A type outside this list opts in by writing `parameter_rows` and `reconstruct_rows` once; the [custom distribution tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) shows how.
-Nothing else about the distribution changes.
-
 `parameter_rows` sets the estimation boundary.
 A row carrying a prior is estimated; a row with `prior = nothing` stays at its value.
 The built-in rows carry a weakly informative default prior, which `with_priors` overrides per parameter.
+
 `distribution_to_logdensity` packages a template distribution and the data into a log-density over the estimated rows.
-
-```julia
-template = Gamma(2.0, 1.0)
-data = rand(Xoshiro(1), Gamma(2.0, 1.0), 200)
-prob = distribution_to_logdensity(template, data)
-DistributionsInference.flat_dimension(template)
-```
-
-Because `prob` is a `LogDensityProblems` problem, any sampler that consumes that interface can drive it.
-Each package then samples or optimises with its own tools, and this package supplies the model or the log-density.
-`distribution_to_turing` returns a `DynamicPPL` model, and `Turing`'s own `sample` draws from it.
-
-Sample it with `sample(distribution_to_turing(template, data), NUTS(), 1000; chain_type = FlexiChain{VarName})`, using `DynamicPPL`'s `VarName`, which is the chain `Turing` can build.
-`Turing`'s default chain type is not read back.
-The [Turing tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) runs a full fit.
-`Wren.nuts` returns its own `VNChain`, and `inference_to_distribution` reads either.
-
-`distribution_to_wren` returns a `Wren` model for `Wren.nuts`.
-`Wren.nuts` defaults to a reverse-mode Enzyme backend, so pass `adtype` unless that is loaded.
-
-```julia
-using Wren, ForwardDiff
-
-chain = Wren.nuts(
-    Xoshiro(1), distribution_to_wren(template, data), 1000, 1;
-    adtype = Wren.AutoForwardDiff(), progress = false)
-```
-
-For a point estimate, `unconstrained = true` gives the log-density on the unconstrained scale, with the transform's Jacobian included, so an optimiser needs no support guard.
-`to_unconstrained` gives a start point from the template's own values, and `objective_to_distribution` rebuilds the fitted distribution.
+With `unconstrained = true` it is on the unconstrained scale, so an optimiser needs no support guard.
+`objective_to_distribution` rebuilds the fitted distribution from the optimiser's answer.
 
 ```julia
 using Bijectors, Optim, LogDensityProblems
 
-uprob = distribution_to_logdensity(template, data; unconstrained = true)
+template = Gamma(2.0, 1.0)
+data = rand(Xoshiro(1), Gamma(3.0, 1.5), 200)
+
+prob = distribution_to_logdensity(template, data; unconstrained = true)
 result = Optim.optimize(
-    z -> -LogDensityProblems.logdensity(uprob, z),
-    DistributionsInference.to_unconstrained(uprob), LBFGS())
-objective_to_distribution(uprob, Optim.minimizer(result))
+    z -> -LogDensityProblems.logdensity(prob, z),
+    DistributionsInference.to_unconstrained(prob), LBFGS())
+fitted = objective_to_distribution(prob, Optim.minimizer(result))
 ```
 
-`inference_to_distribution` reads a chain back onto the distribution.
-Naming a reduction (here `mean`) returns the plug-in point estimate, a `Gamma`.
-Leaving it off returns the Monte Carlo posterior predictive, an equal-weight mixture over every draw, and `each = true` returns every reconstructed draw as a vector.
+The fitted `Gamma` follows the simulated data (`docs/readme_figure.jl` draws the figure).
 
-```julia
-inference_to_distribution(template, chain, mean)
-```
+![A Gamma fitted to 200 simulated observations, against the data and the true density](docs/src/assets/readme-fit.svg)
 
-A parameter is fitted only when it carries a prior.
-The thinning probability `p` of a `thin` layer, for example, stays fixed at its value unless you give it one.
+A type outside the standard families opts in by writing `parameter_rows` and `reconstruct_rows` once; the [custom distribution tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) shows how.
+Nothing else about the distribution changes.
+A parameter is fitted only when it carries a prior, so the thinning probability `p` of a `thin` layer, for example, stays fixed at its value unless you give it one.
 An object that estimates nothing is refused by every verb, with a message naming `parameter_rows`.
 
-The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with a distribution type of your own and sampling through `Wren` or `DynamicPPL`/`Turing`.
+The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with a distribution type of your own and sampling the posterior.
 
 ## Related packages
 

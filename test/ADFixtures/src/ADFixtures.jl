@@ -524,7 +524,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     # `NegBin(R, k)` delegates to the `(r, p)` negative binomial.
     negbin_prob = DistributionsInference.distribution_to_logdensity(
-        NegBin(1.5, 0.8), _COUNT_DATA
+        DistributionsInference.NegBin(1.5, 0.8), _COUNT_DATA
     )
     scen(
         _engine_target, [1.7, 0.9], (Constant(negbin_prob),),
