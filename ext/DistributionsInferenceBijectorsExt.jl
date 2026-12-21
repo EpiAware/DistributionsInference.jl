@@ -55,20 +55,30 @@ end
 function DistributionsInference.to_constrained(
         prob::FitLogDensity, z::AbstractVector
     )
-    priors = flat_priors(prob)
-    length(z) == length(priors) ||
+    length(z) == length(flat_priors(prob)) ||
         _throw_length_mismatch("unconstrained", length(z), prob)
     T = float(eltype(z))
     x = Vector{T}(undef, length(z))
-    logjac = zero(T)
-    for i in eachindex(z)
-        xi, logj = _row_transform(priors[i], i, z[i])
-        x[i] = xi
-        # The transform is chosen by the row's prior, so its term infers
-        # `Any`; its type is fixed by `z`.
-        logjac += DistributionsInference._fix_type(priors, T, logj)
-    end
+    logjac = foldl(
+        (acc, group) -> acc + _group_transform!(x, group, z),
+        prob.grouped_priors; init = zero(T)
+    )
     return x, logjac
+end
+
+# One group of priors of the same concrete type: each row's transform infers
+# its type, which a loop over the abstract `flat_priors` vector cannot.
+function _group_transform!(x, group, z)
+    i = group.idx[1]
+    xi, logjac = _row_transform(group.priors[1], i, z[i])
+    x[i] = xi
+    for k in 2:length(group.priors)
+        i = group.idx[k]
+        xi, logj = _row_transform(group.priors[k], i, z[i])
+        x[i] = xi
+        logjac += logj
+    end
+    return logjac
 end
 
 # The forward direction: no log-Jacobian, since a caller mapping known

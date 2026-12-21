@@ -140,8 +140,14 @@ function extra_logprior(
     T = float(eltype(x))
     isempty(state) && return zero(T)
     nt = ComposedDistributions.unflatten(d, x)
-    return _fix_type(T, ComposedDistributions.pool_centred_logprior(state, nt))
+    return _as_float(T, ComposedDistributions.pool_centred_logprior(state, nt))
 end
+
+# ComposedDistributions' pooled term infers `Any` (its state is an abstract
+# vector), so it is converted to the float type of `x`; any other element type
+# is left alone. This goes once the term infers a concrete type there.
+_as_float(::Type{T}, value) where {T <: AbstractFloat} = T(value)::T
+_as_float(::Type, value) = value
 
 # A batch of step-keyed `NamedTuple` records is matched to `d`'s value-name
 # layout by `ComposedDistributions.named_value_vector`, and that match is
