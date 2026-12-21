@@ -273,6 +273,16 @@ _is_plain_scalar(::Type{T}) where {T} = isconcretetype(T) && fieldcount(T) == 0
 _fix_type(::Type{T}, value) where {T <: AbstractFloat} = T(value)::T
 _fix_type(::Type, value) = value
 
+# The same for a term scored against `priors`. A vector of one concrete prior
+# type already infers its terms, and its terms may be wider than `x` (a prior
+# whose hyperparameters carry a tracer), so they are left as they are. Only a
+# vector of mixed prior types, whose terms infer `Any`, is converted.
+function _fix_type(priors::AbstractVector, ::Type{T}, value) where {T}
+    return _fix_type(Val(isconcretetype(eltype(priors))), T, value)
+end
+_fix_type(::Val{true}, ::Type, value) = value
+_fix_type(::Val{false}, ::Type{T}, value) where {T} = _fix_type(T, value)
+
 @noinline function _throw_concrete_field_error(objtype, name, declared, xi_type)
     throw(
         ArgumentError(
