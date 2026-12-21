@@ -64,6 +64,36 @@ end
         DistributionsInference.logdensity(uprob, [0.3]) rtol = 1.0e-5
 end
 
+@testitem "to_constrained: priors of interleaved types map at their own positions" begin
+    using DistributionsInference, Distributions
+    using Bijectors: bijector, inverse, with_logabsdet_jacobian
+
+    priors = [
+        LogNormal(0.0, 1.0), Gamma(2.0, 1.0), LogNormal(0.5, 0.3),
+        Normal(0.0, 2.0), Gamma(3.0, 0.5), Uniform(0.0, 4.0),
+        LogNormal(-0.2, 0.8),
+    ]
+    rows = [
+        (
+            name = Symbol(:p, i), value = 1.0, prior = priors[i],
+            support = (-Inf, Inf),
+        )
+            for i in eachindex(priors)
+    ]
+    prob = DistributionsInference.distribution_to_logdensity(
+        rows, Float64[]; loglik = (obj, data) -> 0.0
+    )
+    z = [0.3, -0.5, 1.1, 0.2, -0.9, 0.4, 0.7]
+    x, logjac = DistributionsInference.to_constrained(prob, z)
+
+    per_row = [
+        with_logabsdet_jacobian(inverse(bijector(priors[i])), z[i])
+            for i in eachindex(z)
+    ]
+    @test x ≈ first.(per_row)
+    @test logjac ≈ sum(last.(per_row))
+end
+
 @testitem "to_constrained: per-row transform across a multi-parameter object" setup = [TuringFixture] begin
     using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 
