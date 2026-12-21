@@ -38,8 +38,8 @@ ConvolvedDistributions = {rev = "be2d7fb2294b72edf64160a4f4bb437ce4d9426c", url 
 DistributionsInference = {path = ".."}
 EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 EpiAwarePackageTools = {rev = "644176731ab030c05c0c993faf7420f797a39dbe", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
-LoweredDistributions = {rev = "1fece63f80d6e4355ec1dcd76fb402e8354e8294", url = "https://github.com/EpiAware/LoweredDistributions.jl"}
-ModifiedDistributions = {rev = "35df69a1e7ef15b469d0c6147140ef123dc87ae3", url = "https://github.com/EpiAware/ModifiedDistributions.jl"}
+LoweredDistributions = {rev = "34f2d5e51ab4729d35f8712e5c719b463b92b699", url = "https://github.com/EpiAware/LoweredDistributions.jl"}
+ModifiedDistributions = {rev = "74fb5a0ad333942bae904172897e0b6f9f84cb59", url = "https://github.com/EpiAware/ModifiedDistributions.jl"}
 
 [compat]
 ADTypes = "1"

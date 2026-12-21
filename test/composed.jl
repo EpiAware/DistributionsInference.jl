@@ -193,6 +193,30 @@ end
         -15.433629679593508 rtol = 1.0e-10
 end
 
+@testitem "extra_logprior: a centred pool's hyperparameters can be differentiated" setup = [ComposedFixture] begin
+    using ForwardDiff
+
+    # The population's shape carries the tracer while the flat vector is plain
+    # floats, so the pooled term is wider than `x`.
+    x = [0.3, 0.6]
+    function pooled(a)
+        pop = Beta(a[1], 3.0)
+        tree = compose(
+            (
+                north = uncertain(Gamma(2.0, 1.0); alpha = pool(:region, pop)),
+                south = uncertain(Gamma(2.0, 1.0); alpha = pool(:region, pop)),
+            )
+        )
+        return DistributionsInference.extra_logprior(
+            tree, DistributionsInference.reconstruct_rows(tree, x), x,
+            DistributionsInference.extra_prior_state(tree)
+        )
+    end
+    reference(a) = logpdf(Beta(a[1], 3.0), x[1]) + logpdf(Beta(a[1], 3.0), x[2])
+    @test ForwardDiff.gradient(pooled, [2.0]) ≈
+        ForwardDiff.gradient(reference, [2.0])
+end
+
 @testitem "extra_logprior: centred-pool term matches a hand computation" setup =
     [ComposedFixture] begin
     x = [0.3, 0.6]

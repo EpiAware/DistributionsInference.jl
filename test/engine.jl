@@ -126,6 +126,34 @@ end
         ForwardDiff.gradient(reference, [0.5])
 end
 
+@testitem "engine: priors of interleaved types are scored at their own positions" begin
+    using DistributionsInference, Distributions
+
+    priors = [
+        LogNormal(0.0, 1.0), Gamma(2.0, 1.0), LogNormal(0.5, 0.3),
+        Normal(0.0, 2.0), Gamma(3.0, 0.5), Uniform(0.0, 4.0),
+        LogNormal(-0.2, 0.8),
+    ]
+    x = [1.2, 0.7, 2.1, -0.4, 1.5, 2.2, 0.9]
+    rows = [
+        (
+            name = Symbol(:p, i), value = x[i], prior = priors[i],
+            support = (-Inf, Inf),
+        )
+            for i in eachindex(priors)
+    ]
+    prob = DistributionsInference.distribution_to_logdensity(
+        rows, Float64[]; loglik = (obj, data) -> 0.0
+    )
+
+    # Four groups, each holding its positions in the original order.
+    groups = prob.grouped_priors
+    @test [group.idx for group in groups] == [[1, 3, 7], [2, 5], [4], [6]]
+    @test DistributionsInference.logdensity(prob, x) ≈
+        sum(logpdf(priors[i], x[i]) for i in eachindex(x))
+    @test @inferred(DistributionsInference.logdensity(prob, x)) isa Float64
+end
+
 @testitem "engine: a bare row vector is fully fittable end-to-end" begin
     using DistributionsInference, Distributions
 
