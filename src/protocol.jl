@@ -266,15 +266,22 @@ end
 # regardless, so it never trips the guard.
 _is_plain_scalar(::Type{T}) where {T} = isconcretetype(T) && fieldcount(T) == 0
 
-# Fix a value's type to `T` when `T` is a plain scalar (`Float64`, ...), so a
-# term that infers `Any` (a prior chosen at run time) no longer makes its sum
-# infer `Any`. A structured tracer type is left alone: its type parameters
-# (a tape, a tag) differ between the terms of one sum.
-function _fix_type(::Type{T}, value) where {T}
-    return _fix_type(Val(_is_plain_scalar(T)), T, value)
+# Convert a term to the float type `T` of the vector it was computed from, so
+# a term that infers `Any` (a prior chosen at run time) no longer makes its sum
+# infer `Any`. Any other element type (a tracer, whose type parameters differ
+# between the terms of one sum) is left as it is.
+_fix_type(::Type{T}, value) where {T <: AbstractFloat} = T(value)::T
+_fix_type(::Type, value) = value
+
+# The same for a term scored against `priors`. A vector of one concrete prior
+# type already infers its terms, and its terms may be wider than `x` (a prior
+# whose hyperparameters carry a tracer), so they are left as they are. Only a
+# vector of mixed prior types, whose terms infer `Any`, is converted.
+function _fix_type(priors::AbstractVector, ::Type{T}, value) where {T}
+    return _fix_type(Val(isconcretetype(eltype(priors))), T, value)
 end
-_fix_type(::Val{true}, ::Type{T}, value) where {T} = value::T
-_fix_type(::Val{false}, ::Type{T}, value) where {T} = value
+_fix_type(::Val{true}, ::Type, value) = value
+_fix_type(::Val{false}, ::Type{T}, value) where {T} = _fix_type(T, value)
 
 @noinline function _throw_concrete_field_error(objtype, name, declared, xi_type)
     throw(

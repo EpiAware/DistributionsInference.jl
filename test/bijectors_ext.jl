@@ -49,6 +49,21 @@ end
     end
 end
 
+@testitem "to_constrained: a Float32 vector maps through Float64 priors" setup = [ToyFixture] begin
+    leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
+    data = [1.5, 2.0, 3.2]
+    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    x, logjac = DistributionsInference.to_constrained(prob, [0.3])
+    x32, logjac32 = DistributionsInference.to_constrained(prob, Float32[0.3])
+    @test x32 ≈ x rtol = 1.0e-5
+    @test logjac32 ≈ logjac rtol = 1.0e-5
+    uprob = DistributionsInference.distribution_to_logdensity(
+        leaf, data; unconstrained = true
+    )
+    @test DistributionsInference.logdensity(uprob, Float32[0.3]) ≈
+        DistributionsInference.logdensity(uprob, [0.3]) rtol = 1.0e-5
+end
+
 @testitem "to_constrained: per-row transform across a multi-parameter object" setup = [TuringFixture] begin
     using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 

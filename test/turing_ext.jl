@@ -231,6 +231,25 @@ end
     )
 end
 
+@testitem "distribution_to_turing: a fixed parameter among AD ones still takes a gradient" setup = [TuringFixture] begin
+    using DistributionsInference, Distributions, DynamicPPL, ForwardDiff
+    using LogDensityProblems
+
+    leaf = TwoParamLeaf(2.0, 1.0)
+    data = [1.5, 2.0, 3.2, 2.8, 1.9]
+    model = DistributionsInference.distribution_to_turing(leaf, data)
+    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+
+    # `shape` is fixed to a plain float while `scale` carries the AD number
+    # type, so the parameter vector mixes the two.
+    fixed = DynamicPPL.fix(model, @varname(d.leaf.shape) => 2.0)
+    ldf = DynamicPPL.LogDensityFunction(fixed)
+    target(s) = DistributionsInference.logdensity(prob, [2.0, s[1]])
+    @test ForwardDiff.gradient(
+        θ -> LogDensityProblems.logdensity(ldf, θ), [1.1]
+    ) ≈ ForwardDiff.gradient(target, [1.1])
+end
+
 @testitem "distribution_to_turing round-trip: VarName chain reads back through inference_to_distribution" setup = [TuringFixture] begin
     using DistributionsInference, Distributions, DynamicPPL, Random
     using DynamicPPL: VarName, @varname

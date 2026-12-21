@@ -69,10 +69,24 @@ end
 
 # Priors go through DynamicPPL's tilde pipeline at the readback `VarName` and
 # everything else through `@addlogprob!`, so there is no double counting and
-# the total equals `logdensity(prob, θ)`. `θ` takes the element type of its
-# first draw, which every draw shares (they all come from the one parameter
-# vector), so the model infers a concrete type and AD values flow through
+# the total equals `logdensity(prob, θ)`. AD values flow through
 # `reconstruct_rows` unchanged.
+# Store draw `i` in `θ`, widening the vector when the draw does not fit its
+# element type. The draws share one type unless a parameter is fixed or
+# conditioned on (a plain float among values that carry the AD number type), so
+# the widening is rare and, when every draw has the same type, both branches
+# return the same vector type and the model infers a concrete type.
+function _store(θ::Vector{T}, i::Int, param) where {T}
+    if param isa T
+        θ[i] = param
+        return θ
+    end
+    widened = Vector{promote_type(T, typeof(param))}(undef, length(θ))
+    copyto!(widened, 1, θ, 1, i - 1)
+    widened[i] = param
+    return widened
+end
+
 @model function _fit_turing_model(prob::FitLogDensity, vns)
     fp = flat_priors(prob)
     n = length(fp)
@@ -85,7 +99,7 @@ end
         param, __varinfo__ = _assume_or_observe!!(
             __model__.context, fp[i], vns[i], __varinfo__
         )
-        θ[i] = param
+        θ = _store(θ, i, param)
     end
     obj_template = template(prob)
     _check_generic_fields(typeof(obj_template), prob.concrete_fields, θ)

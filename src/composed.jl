@@ -78,7 +78,9 @@ function extra_prior_state(d::ComposedDistributions.TruncatedTree)
     return extra_prior_state(d.tree)
 end
 # Rebuilt with the tree's type in the result, so it infers concretely (the
-# `on` keyword of `truncated` is a run-time value).
+# `on` keyword of `truncated` is a run-time value). This builds the type
+# directly, so it depends on ComposedDistributions' type parameters; it is
+# removed once Composed's own `reconstruct` infers a concrete type.
 function reconstruct_rows(
         d::ComposedDistributions.TruncatedTree{on}, x::AbstractVector
     ) where {on}
@@ -96,7 +98,8 @@ end
 # the tree's `x.` edge prefix dropped from the row names and the fitted leaf
 # taken back out of the rebuilt tree.
 # The one-leaf tree is built directly: `compose` of a `NamedTuple` infers an
-# abstract `Parallel`.
+# abstract `Parallel`. This depends on ComposedDistributions' type parameters
+# and is removed with the workaround above.
 function _wrapped(d::ComposedDistributions.Uncertain)
     return ComposedDistributions.Parallel{(:x,)}((d,))
 end

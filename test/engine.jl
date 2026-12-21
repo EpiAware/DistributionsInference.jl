@@ -35,6 +35,57 @@
     )
 end
 
+@testitem "engine: a Float32 flat vector scores against Float64 priors" setup = [ToyFixture] begin
+    leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
+    data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
+    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    reference = DistributionsInference.logdensity(prob, [2.5])
+    scored = DistributionsInference.logdensity(prob, Float32[2.5])
+    @test scored ≈ reference rtol = 1.0e-5
+end
+
+@testitem "engine: a prior's hyperparameters can be differentiated" begin
+    using DistributionsInference, Distributions, ForwardDiff
+
+    # The prior carries the tracer while the flat vector is plain floats, so
+    # the term is wider than `x`.
+    struct HyperLeaf{S <: Real}
+        shape::S
+        scale::Float64
+        mu::Any
+    end
+    function Distributions.logpdf(d::HyperLeaf, y::Real)
+        return logpdf(Gamma(d.shape, d.scale), y)
+    end
+    function DistributionsInference.parameter_rows(d::HyperLeaf)
+        return [
+            (
+                name = :shape, value = d.shape, prior = LogNormal(d.mu, 0.2),
+                support = (0.0, Inf),
+            ),
+            (
+                name = :scale, value = d.scale, prior = nothing,
+                support = (0.0, Inf),
+            ),
+        ]
+    end
+    function DistributionsInference.reconstruct_rows(
+            d::HyperLeaf, x::AbstractVector
+        )
+        return HyperLeaf(x[1], d.scale, d.mu)
+    end
+
+    data = [1.5, 2.0, 3.2]
+    score(m) = DistributionsInference.logdensity(
+        DistributionsInference.distribution_to_logdensity(
+            HyperLeaf(2.0, 1.0, m[1]), data
+        ), [2.0]
+    )
+    # d/dmu of the LogNormal log-density at 2.0
+    expected(m) = (log(2.0) - m) / 0.2^2
+    @test ForwardDiff.gradient(score, [0.5])[1] ≈ expected(0.5)
+end
+
 @testitem "engine: a bare row vector is fully fittable end-to-end" begin
     using DistributionsInference, Distributions
 
