@@ -50,8 +50,12 @@ const LINKCHECK_IGNORE = [
     r"github\.com/EpiAware/DistributionsInference\.jl/discussions",
 ]
 
-# README -> index.md link rewrites, `from => to`, applied line by line.
-const INDEX_REWRITES = Pair{String, String}[]
+# README -> index.md link rewrites, `from => to`, applied line by line. The
+# README figure is linked from the repository root for GitHub and from the
+# docs assets folder on the home page.
+const INDEX_REWRITES = Pair{String, String}[
+    "docs/src/assets/readme-fit.svg" => "assets/readme-fit.svg",
+]
 
 # Whether README ```julia blocks become runnable `@example readme` blocks on
 # the generated home page. Set `false` where they are illustrative.
