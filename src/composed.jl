@@ -77,16 +77,6 @@ end
 function extra_prior_state(d::ComposedDistributions.TruncatedTree)
     return extra_prior_state(d.tree)
 end
-# Rebuilt with the tree's type in the result, so it infers concretely (the
-# `on` keyword of `truncated` is a run-time value). This builds the type
-# directly, so it depends on ComposedDistributions' type parameters; it is
-# removed once Composed's own `reconstruct` infers a concrete type.
-function reconstruct_rows(
-        d::ComposedDistributions.TruncatedTree{on}, x::AbstractVector
-    ) where {on}
-    tree = reconstruct_rows(d.tree, x)
-    return ComposedDistributions.TruncatedTree{on, typeof(tree)}(tree)
-end
 function extra_logprior(
         d::ComposedDistributions.TruncatedTree, reconstructed,
         x::AbstractVector, state
@@ -97,11 +87,8 @@ end
 # A bare `uncertain` leaf (not inside a tree) is fitted as a one-leaf tree, with
 # the tree's `x.` edge prefix dropped from the row names and the fitted leaf
 # taken back out of the rebuilt tree.
-# The one-leaf tree is built directly: `compose` of a `NamedTuple` infers an
-# abstract `Parallel`. This depends on ComposedDistributions' type parameters
-# and is removed with the workaround above.
 function _wrapped(d::ComposedDistributions.Uncertain)
-    return ComposedDistributions.Parallel{(:x,)}((d,))
+    return ComposedDistributions.compose((x = d,))
 end
 _bare(row) = merge(row, (; name = Symbol(chopprefix(string(row.name), "x."))))
 
@@ -113,9 +100,6 @@ function estimated_rows(d::ComposedDistributions.Uncertain)
 end
 function extra_prior_state(d::ComposedDistributions.Uncertain)
     return extra_prior_state(_wrapped(d))
-end
-function reconstruct_rows(d::ComposedDistributions.Uncertain, x::AbstractVector)
-    return only(reconstruct_rows(_wrapped(d), x).components)
 end
 function extra_logprior(
         d::ComposedDistributions.Uncertain, reconstructed, x::AbstractVector,
@@ -140,14 +124,8 @@ function extra_logprior(
     T = float(eltype(x))
     isempty(state) && return zero(T)
     nt = ComposedDistributions.unflatten(d, x)
-    return _as_float(T, ComposedDistributions.pool_centred_logprior(state, nt))
+    return ComposedDistributions.pool_centred_logprior(state, nt)
 end
-
-# ComposedDistributions' pooled term infers `Any` (its state is an abstract
-# vector), so it is converted to the float type of `x`; any other element type
-# is left alone. This goes once the term infers a concrete type there.
-_as_float(::Type{T}, value) where {T <: AbstractFloat} = T(value)::T
-_as_float(::Type, value) = value
 
 # A batch of step-keyed `NamedTuple` records is matched to `d`'s value-name
 # layout by `ComposedDistributions.named_value_vector`, and that match is
