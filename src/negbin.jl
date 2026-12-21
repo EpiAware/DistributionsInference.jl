@@ -27,7 +27,6 @@ with fields `R` and `k`.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
-using DistributionsInference: NegBin
 
 d = NegBin(1.5, 0.5)
 (mean(d), var(d))

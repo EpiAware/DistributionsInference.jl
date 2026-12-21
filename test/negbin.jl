@@ -3,7 +3,6 @@
 
 @testitem "NegBin is the (r, p) negative binomial in mean and dispersion" begin
     using DistributionsInference, Distributions, Random
-    using DistributionsInference: NegBin
     d = NegBin(1.5, 0.5)
     ref = NegativeBinomial(0.5, 0.5 / (0.5 + 1.5))
     @test mean(d) == 1.5
@@ -23,7 +22,6 @@ end
 
 @testitem "NegBin rows are named R and k with positive supports and default priors" begin
     using DistributionsInference, Distributions
-    using DistributionsInference: NegBin
     rows = parameter_rows(NegBin(1.0, 0.5))
     @test [r.name for r in rows] == [:R, :k]
     @test [r.value for r in rows] == [1.0, 0.5]
@@ -44,7 +42,6 @@ end
 
 @testitem "NegBin fits offspring counts and reads back a NegBin in R and k" begin
     using DistributionsInference, Distributions, Bijectors, Optim
-    using DistributionsInference: NegBin
     using LogDensityProblems, Random
     truth = NegBin(1.8, 0.6)
     counts = rand(Random.Xoshiro(7), truth, 2000)
@@ -63,7 +60,6 @@ end
 
 @testitem "NegBin builds a Turing model and a Wren model whose log-density matches" begin
     using DistributionsInference, Distributions, DynamicPPL, Wren, ForwardDiff
-    using DistributionsInference: NegBin
     using LogDensityProblems
     counts = [0, 1, 3, 0, 2, 5, 1, 0, 0, 4]
     template = NegBin(1.5, 0.8)
