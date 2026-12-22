@@ -36,9 +36,9 @@ fields for every parameter kind. A type with such rows must give its own
 as fixed.
 
 Every fittable object implements this with its own method;
-[`estimated_rows`](@ref) and [`to_logdensity`](@ref) are built on it. A bare `AbstractVector` of
-already-built rows is its own `parameter_rows`, so a literal row list can
-stand in for a fittable object without a wrapping type.
+[`estimated_rows`](@ref) and [`to_logdensity`](@ref) are built on it. A bare
+`AbstractVector` of already-built rows is its own `parameter_rows`, so a literal
+row list can stand in for a fittable object without a wrapping type.
 
 # Arguments
 - `obj`: the fittable object.
@@ -105,9 +105,9 @@ function estimated_rows(obj)
     return filter(row -> row.prior !== nothing, collect(parameter_rows(obj)))
 end
 
-# The length of the flat vector of `obj`: one entry for each estimated number and
-# for each element of an estimated array. `ComposedDistributions.flat_dimension`
-# counts its own layout, which can differ.
+# The length of the flat vector of `obj`: one entry for each estimated number
+# and for each element of an estimated array.
+# `ComposedDistributions.flat_dimension` counts its own layout, which can differ.
 function _flat_length(obj)
     return sum(_row_length, estimated_rows(obj); init = 0)
 end
