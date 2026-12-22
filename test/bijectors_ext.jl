@@ -262,20 +262,37 @@ end
     @test rebuilt.scale == leaf.scale
 end
 
-@testitem "to_constrained rejects an estimated row with no per-row prior" setup = [TuringFixture] begin
+@testitem "a row scored by extra_logprior transforms through its support" setup = [TuringFixture] begin
     using Bijectors
 
     leaf = NoPriorLeaf(2.0, 1.0)
-    data = Float64[]
-    zero_lik(d, ds) = 0.0
     prob = DistributionsInference.distribution_to_logdensity(
-        leaf, data; loglik = zero_lik
+        leaf, Float64[]; loglik = (d, ds) -> 0.0
     )
-    @test DistributionsInference.flat_dimension(leaf) == 1
+    # The support is `(0, Inf)`, so the transform is `exp`.
+    x, logjac = DistributionsInference.to_constrained(prob, [0.1])
+    @test x ≈ [exp(0.1)]
+    @test logjac ≈ 0.1
+    @test DistributionsInference.to_unconstrained(prob, x) ≈ [0.1]
 
-    @test_throws ArgumentError DistributionsInference.to_constrained(
-        prob, [0.1]
-    )
+    # The one prior term is `extra_logprior`, and there is none outside the
+    # support.
+    @test DistributionsInference.logdensity(prob, x) ≈ -0.5 * exp(0.1)^2
+    @test DistributionsInference.logdensity(prob, [-1.0]) == -Inf
+end
+
+@testitem "the flat density of each kind of support" begin
+    using DistributionsInference: SupportFlat
+    using Bijectors, Distributions, Random
+
+    for (lower, upper) in ((0, Inf), (-Inf, 2.0), (1.0, 3.0), (-Inf, Inf))
+        d = SupportFlat(lower, upper)
+        x = rand(Xoshiro(1), d)
+        @test insupport(d, x)
+        @test logpdf(d, x) == 0.0
+        @test bijector(d) == Bijectors.TruncatedBijector(lower, upper)
+    end
+    @test logpdf(SupportFlat(0.0, 1.0), 2.0) == -Inf
 end
 
 @testitem "gradient: ForwardDiff through to_constrained ∘ logdensity" setup =
@@ -440,20 +457,6 @@ end
 
     @test_throws DimensionMismatch DistributionsInference.to_unconstrained(
         prob, x[1:(end - 1)]
-    )
-end
-
-@testitem "to_unconstrained rejects an estimated row with no per-row prior" setup = [TuringFixture] begin
-    using Bijectors
-
-    leaf = NoPriorLeaf(2.0, 1.0)
-    zero_lik(d, ds) = 0.0
-    prob = DistributionsInference.distribution_to_logdensity(
-        leaf, Float64[]; loglik = zero_lik
-    )
-
-    @test_throws ArgumentError DistributionsInference.to_unconstrained(
-        prob, [0.1]
     )
 end
 

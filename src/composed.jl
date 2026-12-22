@@ -30,12 +30,26 @@ function _di_prior(prior)
     return prior isa ComposedDistributions.CentredPoolPrior ? nothing : prior
 end
 
+# A centred member lies in the support of its population as well as its own
+# domain, and the row's support is all a sampler has to go on. A population with
+# estimated hyperparameters could move its bounds, so it keeps the domain.
+_di_support(_, support) = support
+function _di_support(prior::ComposedDistributions.CentredPoolPrior, support)
+    population = prior.pool.population
+    ComposedDistributions.has_uncertain(population) && return support
+    return (
+        max(support[1], minimum(population)),
+        min(support[2], maximum(population)),
+    )
+end
+
 # A parameter marked `no_prior()` is free with no prior chosen yet, so it takes
 # the package's default prior for its name, value and support.
 function _di_row(t, i::Int)
     row = (
         name = Symbol(t.edge[i], ".", t.param[i]), value = t.value[i],
-        prior = _di_prior(t.prior[i]), support = t.support[i],
+        prior = _di_prior(t.prior[i]),
+        support = _di_support(t.prior[i], t.support[i]),
     )
     t.prior[i] isa ComposedDistributions.NoPrior || return row
     return merge(row, (; prior = DistributionsInference.default_prior(row)))

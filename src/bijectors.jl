@@ -17,13 +17,8 @@ exp-type link, a simplex-valued prior through a logit/stick-breaking-type
 link, and so on). The unconstrained log-density a sampler works with is
 `logdensity(prob, x) + logjac`.
 
-An estimated row with no per-row prior (`prior === nothing`, scored instead
-through [`extra_logprior`](@ref) — an object-dependent prior, e.g. a
-hierarchical population term; see [`parameter_rows`](@ref)) has no
-distribution to build a bijector from, so it is rejected with a clear
-`ArgumentError`, mirroring [`distribution_to_turing`](@ref)'s rejection of the
-same row kind. A type needing an unconstrained transform for such a row
-supplies its own [`to_constrained`](@ref) method.
+An estimated row with no prior of its own (`prior === nothing`, scored through
+[`extra_logprior`](@ref)) takes its transform from its `support`.
 
 This has no method until `Bijectors` is loaded; the prior-driven transform
 lives in the `DistributionsInferenceBijectorsExt` extension.
@@ -97,10 +92,6 @@ estimated row's `Bijectors.bijector(prior)`). No log-Jacobian comes back, since
 the value of the transform is what a caller wants here — most often a starting
 point for an optimiser at the parameter values the template already carries,
 rather than an arbitrary zero.
-
-An estimated row with no per-row prior (`prior === nothing`, scored instead
-through [`extra_logprior`](@ref)) has no distribution to build a bijector from
-and is rejected with an `ArgumentError`, exactly as in [`to_constrained`](@ref).
 
 This has no method until `Bijectors` is loaded; the prior-driven transform
 lives in the `DistributionsInferenceBijectorsExt` extension.

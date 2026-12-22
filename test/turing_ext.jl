@@ -71,8 +71,8 @@
         return TwoParamLeaf(x[1], x[2])
     end
 
-    # A leaf whose sole estimated row has no per-row prior, scored instead
-    # through `extra_logprior`: `distribution_to_turing` has no `~` site for it.
+    # A leaf whose sole estimated row has no prior of its own and is scored
+    # through `extra_logprior`.
     struct NoPriorLeaf
         shape::Float64
         scale::Float64
@@ -426,14 +426,16 @@ end
     @test occursin("generically typed", err.msg)
 end
 
-@testitem "distribution_to_turing rejects an estimated row with no per-row prior" setup = [TuringFixture] begin
-    using DistributionsInference
+@testitem "distribution_to_turing: a row scored by extra_logprior is a site" setup = [TuringFixture] begin
+    using DistributionsInference, DynamicPPL
 
     leaf = NoPriorLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2]
-    @test_throws ArgumentError DistributionsInference.distribution_to_turing(
-        leaf, data
-    )
+    model = DistributionsInference.distribution_to_turing(leaf, data)
+    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    cm = DynamicPPL.condition(model, @varname(d.shape) => 2.3)
+    @test DynamicPPL.logjoint(cm, DynamicPPL.VarInfo(cm)) ≈
+        DistributionsInference.logdensity(prob, [2.3])
 end
 
 @testitem "inference_to_distribution: the VarName empty-chain shortcut guards on the chain, not obj" setup = [

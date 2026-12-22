@@ -9,7 +9,7 @@ module DistributionsInferenceWrenExt
 
 using DistributionsInference: DistributionsInference, template, flat_priors,
     extra_logprior, estimated_rows, reconstruct_rows,
-    distribution_to_logdensity, _check_generic_fields, _validate_sampled_rows,
+    distribution_to_logdensity, _check_generic_fields, _require_estimated,
     _check_keywords
 import DistributionsInference: distribution_to_wren,
     inference_to_distribution, inference_to_parameters
@@ -45,7 +45,8 @@ function distribution_to_wren(
         loglik = DistributionsInference._default_loglik, kwargs...
     )
     _check_keywords(:distribution_to_wren, kwargs, (:loglik,))
-    rows = _validate_sampled_rows(:distribution_to_wren, obj)
+    _require_estimated(:distribution_to_wren, obj)
+    rows = estimated_rows(obj)
     prob = distribution_to_logdensity(obj, data; loglik = loglik)
     nt_dist = _wren_product_prior(rows, flat_priors(prob))
     return _fit_wren_model(
@@ -57,7 +58,8 @@ end
 # Extract the `@vn(θ)` NamedTuple draws onto dotted `Symbol` parameters while
 # preserving `FlexiChains.Extra` diagnostics, iter/chain indices, and timings.
 function _wren_to_symbol_chain(obj, chain::FlexiChains.FlexiChain{<:VarName})
-    rows = _validate_sampled_rows(:distribution_to_wren, obj)
+    _require_estimated(:distribution_to_wren, obj)
+    rows = estimated_rows(obj)
     vn = @vn(θ)
     params = FlexiChains.parameters(chain)
     vn in params || throw(

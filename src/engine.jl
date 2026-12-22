@@ -47,9 +47,8 @@ directly, so it is sampleable by any LogDensityProblems consumer.
   `ComposedDistributions` converting a `NamedTuple`-record batch to its
   `Missing`-admitting vector form once, rather than on every evaluation).
 - `flat_priors`: the estimated rows' priors, in [`parameter_rows`](@ref) order,
-  collected once at construction. An entry is `nothing` for an estimated row
-  scored instead through [`extra_logprior`](@ref) (an object-dependent prior;
-  see [`parameter_rows`](@ref)), which then contributes no per-row term. A tree
+  collected once at construction. An estimated row scored through
+  [`extra_logprior`](@ref) has a flat density on its support here. A tree
   mixing several prior families makes this vector abstractly typed.
 - `grouped_priors`: the same priors grouped by concrete type, each group with
   the flat positions it scores, so [`logdensity`](@ref) sums them without a
@@ -75,6 +74,36 @@ struct FitLogDensity{D, T, L, SD, FP, GP, ES, CF}
     concrete_fields::CF
 end
 
+# The density an estimated row takes when `extra_logprior` scores it instead of a
+# prior of its own: zero on the log scale inside the row's support. The support
+# is all that the unconstrained transform and a model's `~` site need.
+struct SupportFlat{T <: Real} <: Distributions.ContinuousUnivariateDistribution
+    lower::T
+    upper::T
+end
+
+SupportFlat(lower::Real, upper::Real) = SupportFlat(promote(lower, upper)...)
+
+Base.minimum(d::SupportFlat) = d.lower
+Base.maximum(d::SupportFlat) = d.upper
+Distributions.insupport(d::SupportFlat, x::Real) = d.lower <= x <= d.upper
+function Distributions.logpdf(d::SupportFlat, x::Real)
+    lp = zero(float(x))
+    return Distributions.insupport(d, x) ? lp : oftype(lp, -Inf)
+end
+
+# Both model backends draw every site once to find a start point, so this returns
+# a point inside the support. It is not a draw from the parameter's prior.
+function Base.rand(rng::Random.AbstractRNG, d::SupportFlat)
+    lower, upper = isfinite(d.lower), isfinite(d.upper)
+    lower && upper && return d.lower + (d.upper - d.lower) * rand(rng)
+    lower && return d.lower + Random.randexp(rng)
+    upper && return d.upper - Random.randexp(rng)
+    return randn(rng)
+end
+
+_flat_prior(row) = row.prior === nothing ? SupportFlat(row.support...) : row.prior
+
 # The priors of one concrete type, with the flat positions they score. A fit
 # mixing prior families has an abstractly typed `flat_priors`, whose per-row
 # terms infer `Any`; scoring group by group keeps every term concretely typed
@@ -98,7 +127,7 @@ end
 
 function FitLogDensity(obj, data, loglik)
     rows = estimated_rows(obj)
-    flat_priors = [row.prior for row in rows]
+    flat_priors = [_flat_prior(row) for row in rows]
     extra_state = extra_prior_state(obj)
     concrete_fields = _concrete_field_candidates(typeof(obj), rows)
     scored_data = _prepare_scored_data(obj, data, loglik)
@@ -201,12 +230,12 @@ The estimated rows' priors a [`FitLogDensity`](@ref) was assembled with.
 
 `flat_priors(prob)` is the accessor onto `prob`'s `flat_priors` field: the
 [`estimated_rows`](@ref)`(template(prob))` priors, collected once at
-construction, in [`parameter_rows`](@ref) order. An entry is `nothing` for a
-row scored instead through [`extra_logprior`](@ref) (an object-dependent
-prior). An engine author reaches it through this function rather than
-`prob.flat_priors` directly, for the same reason as [`template`](@ref) — this
-is also the vector [`to_constrained`](@ref)/[`to_unconstrained`](@ref) build
-their per-row transform from.
+construction, in [`parameter_rows`](@ref) order. A row scored through
+[`extra_logprior`](@ref) has a flat density on its support. An engine author
+reaches it through this function rather than `prob.flat_priors` directly, for
+the same reason as [`template`](@ref) — this is also the vector
+[`to_constrained`](@ref)/[`to_unconstrained`](@ref) build their per-row
+transform from.
 
 # Arguments
 - `prob`: the assembled [`FitLogDensity`](@ref).
@@ -502,31 +531,6 @@ function logdensity(prob::FitLogDensity, x::AbstractVector)
     return lp + prob.loglik(obj, prob.scored_data)
 end
 
-# Validate that every estimated row has a sampling prior (for PPL extensions
-# such as `DynamicPPL` and `Wren` that draw each row from its own `~` prior).
-function _validate_sampled_rows(fn::Symbol, obj)
-    _require_estimated(fn, obj)
-    rows = estimated_rows(obj)
-    missing_prior = [row.name for row in rows if row.prior === nothing]
-    isempty(missing_prior) || throw(
-        ArgumentError(
-            "$fn does not support estimated parameter(s) $missing_prior with " *
-                "no fixed `~` prior (scored instead through " *
-                "`extra_logprior`, an object-dependent prior term whose " *
-                "sampling path does not exist here). Sample with " *
-                "`distribution_to_logdensity(obj, data)` + " *
-                "LogDensityProblemsAD instead."
-        )
-    )
-    return rows
-end
-
-# A `nothing` prior (a fixed row, or an estimated one scored through
-# `extra_logprior`) contributes nothing here.
-function _row_logprior(prior, xi)
-    return prior === nothing ? zero(xi) : Distributions.logpdf(prior, xi)
-end
-
 # The summed row priors, group by group. A `sum` over a generator of loaded
 # priors needs runtime activity under Enzyme, a plain loop does not; and a loop
 # over one concrete prior type infers its term, which a loop over the abstract
@@ -539,9 +543,9 @@ function _logprior_sum(groups::Tuple, x::AbstractVector)
 end
 
 function _group_logprior(group::PriorGroup, x::AbstractVector)
-    lp = _row_logprior(group.priors[1], x[group.idx[1]])
+    lp = Distributions.logpdf(group.priors[1], x[group.idx[1]])
     for k in 2:length(group.priors)
-        lp += _row_logprior(group.priors[k], x[group.idx[k]])
+        lp += Distributions.logpdf(group.priors[k], x[group.idx[k]])
     end
     return lp
 end
