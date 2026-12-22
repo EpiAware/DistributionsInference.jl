@@ -61,7 +61,7 @@ DistributionsInference.reconstruct_rows(delay, [1 // 2])
 
 # ## Scoring a parameter vector
 #
-# [`to_logdensity`](@ref) packages the distribution and the data
+# [`to_logdensity`](@ref DistributionsInference.to_logdensity) packages the distribution and the data
 # into a log-density over the estimated rows alone.
 # Its dimension is the number of values to estimate.
 
@@ -118,12 +118,12 @@ constrained_draws = [first(DistributionsInference.to_constrained(uprob, z)) for 
 chain = DistributionsInference.to_chain(delay, constrained_draws)
 
 # A gradient-based sampler such as `Wren.nuts` or `Turing` samples the model
-# from [`to_wren`](@ref) or [`to_turing`](@ref)
+# from [`to_wren`](@ref DistributionsInference.to_wren) or [`to_turing`](@ref DistributionsInference.to_turing)
 # instead, as the next two tutorials show.
 
 # ## Reading the fit back onto the distribution
 #
-# [`from_inference`](@ref) reduces the chain straight back to a
+# [`from_inference`](@ref DistributionsInference.from_inference) reduces the chain straight back to a
 # `ToyDelay`, the reduction (here the posterior mean) positional.
 
 fitted = from_inference(delay, chain, mean)
@@ -186,7 +186,7 @@ from_inference(delay, survival_chain, mean).shape
 # [`to_unconstrained`](@ref DistributionsInference.to_unconstrained)`(prob)`
 # gives the start point from the template's own parameter values, the
 # optimiser minimises the negative log-density, and
-# [`from_inference`](@ref) turns the minimiser into a `ToyDelay`.
+# [`from_inference`](@ref DistributionsInference.from_inference) turns the minimiser into a `ToyDelay`.
 # It reads the values on the scale of the problem, here the unconstrained one.
 # The optimiser is the caller's choice; `Optim` is used here.
 
@@ -296,7 +296,7 @@ walk_fit = from_inference(walk_prob, Optim.minimizer(walk_result))
 round.(exp.(log_mean(walk_fit)); digits = 1)
 
 # A chain from any of the samplers holds `z` as one parameter whose draws are
-# vectors, and [`from_inference`](@ref) averages it element by
+# vectors, and [`from_inference`](@ref DistributionsInference.from_inference) averages it element by
 # element.
 #
 # When each element has its own prior, use `product_distribution` on an array

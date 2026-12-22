@@ -1,7 +1,7 @@
 # # [Sampling with Wren](@id wren-sampling)
 #
 # The log-density is PPL-neutral, so `Wren` is a layer on top of it.
-# Loading `Wren` activates [`to_wren`](@ref), which wraps
+# Loading `Wren` activates [`to_wren`](@ref DistributionsInference.to_wren), which wraps
 # the same problem as a `WrenCore.Model` whose stochastic block `θ` draws from
 # a named product prior over the estimated rows, reconstructs the distribution,
 # and adds [`extra_logprior`](@ref DistributionsInference.extra_logprior) plus the data likelihood.
@@ -68,7 +68,7 @@ FlexiChains.extras(chain)
 
 # ## Reading the chain back
 #
-# [`from_inference`](@ref) and [`to_parameters`](@ref)
+# [`from_inference`](@ref DistributionsInference.from_inference) and [`to_parameters`](@ref DistributionsInference.to_parameters)
 # accept the returned `Wren` chain directly by mapping `θ`'s named fields back onto `delay`'s dotted names.
 
 from_inference(delay, chain, mean).shape
@@ -81,7 +81,7 @@ quantile([mean(Weibull(d.shape, d.scale)) for d in fits], [0.025, 0.5, 0.975])
 # ## A different likelihood
 #
 # `to_wren` accepts the same `loglik` reducer as
-# [`to_logdensity`](@ref).
+# [`to_logdensity`](@ref DistributionsInference.to_logdensity).
 
 weighted_loglik(obj, records) = sum(w * logpdf(obj, y) for (y, w) in records)
 counts = [(1.5, 12.0), (2.0, 30.0), (3.2, 8.0), (1.8, 21.0), (2.6, 15.0)]

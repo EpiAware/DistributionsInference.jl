@@ -107,7 +107,8 @@ end
 
 # The length of the flat vector of `obj`: one entry for each estimated number
 # and for each element of an estimated array.
-# `ComposedDistributions.flat_dimension` counts its own layout, which can differ.
+# `ComposedDistributions.flat_dimension` counts its own layout, which may differ
+# from this one.
 function _flat_length(obj)
     return sum(_row_length, estimated_rows(obj); init = 0)
 end

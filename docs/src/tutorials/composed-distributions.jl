@@ -47,7 +47,7 @@ tree_data[1]
 
 # From here the calls are the ones the hand-written distribution used, pointed
 # at `tree`.
-# [`to_wren`](@ref) builds the model over a tree, one stochastic
+# [`to_wren`](@ref DistributionsInference.to_wren) builds the model over a tree, one stochastic
 # parameter block across every estimated row, and `Wren.nuts` samples it.
 # A tree's own dotted row names come back on the chain with no manual
 # construction.

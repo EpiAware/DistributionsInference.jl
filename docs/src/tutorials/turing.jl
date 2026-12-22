@@ -1,7 +1,7 @@
 # # [Sampling with Turing](@id turing-sampling)
 #
 # The log-density is PPL-neutral, so `DynamicPPL` is a layer on top of it.
-# Loading `DynamicPPL` activates [`to_turing`](@ref), which wraps
+# Loading `DynamicPPL` activates [`to_turing`](@ref DistributionsInference.to_turing), which wraps
 # the same problem as a `DynamicPPL` model: each estimated row becomes a named
 # site drawn from its own prior, and the data likelihood is added from the
 # distribution rebuilt at the draw.
@@ -58,7 +58,7 @@ model = to_turing(delay, data)
 keys(VarInfo(model))
 
 # Conditioning at a draw evaluates the exact same log-posterior as
-# [`to_logdensity`](@ref).
+# [`to_logdensity`](@ref DistributionsInference.to_logdensity).
 
 conditioned = DynamicPPL.condition(model, @varname(d.shape) => 2.2)
 DynamicPPL.logjoint(conditioned, VarInfo(conditioned))
@@ -76,7 +76,7 @@ DynamicPPL.logjoint(conditioned, VarInfo(conditioned))
 # ## Reading a VarName chain back
 #
 # The sites are keyed by the same dotted names the protocol declared, under the
-# model's prefix, so [`from_inference`](@ref) reads a `VarName`-keyed
+# model's prefix, so [`from_inference`](@ref DistributionsInference.from_inference) reads a `VarName`-keyed
 # chain exactly as it reads a hand-rolled chain.
 
 draws = rand(Random.Xoshiro(1), LogNormal(log(2.0), 0.2), 200)
@@ -97,7 +97,7 @@ quantile([mean(Weibull(d.shape, d.scale)) for d in fits], [0.025, 0.5, 0.975])
 # ## A different likelihood
 #
 # `to_turing` takes the same `loglik` reducer as
-# [`to_logdensity`](@ref).
+# [`to_logdensity`](@ref DistributionsInference.to_logdensity).
 
 weighted_loglik(obj, records) = sum(w * logpdf(obj, y) for (y, w) in records)
 counts = [(1.5, 12.0), (2.0, 30.0), (3.2, 8.0), (1.8, 21.0), (2.6, 15.0)]
