@@ -43,6 +43,7 @@ using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES
 using LogDensityProblems: LogDensityProblems
 using FlexiChains: FlexiChains
+using PrecompileTools: @compile_workload, @setup_workload
 using Random: Random
 
 include("docstrings.jl")
@@ -61,5 +62,7 @@ include("turing.jl")
 include("wren.jl")
 include("bijectors.jl")
 include("public.jl")
+
+include("precompile.jl")
 
 end # module DistributionsInference

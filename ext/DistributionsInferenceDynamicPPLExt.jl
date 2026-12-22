@@ -1,8 +1,8 @@
 module DistributionsInferenceDynamicPPLExt
 
-# DistributionsInference x DynamicPPL: `to_turing(obj, data)` builds a DynamicPPL
-# model over the estimated rows, wrapping `to_logdensity` (docstring in
-# `src/turing.jl`). Each row's dotted `name` becomes the `VarName`
+# DistributionsInference x DynamicPPL: `to_turing(obj, data)` builds a
+# DynamicPPL model over the estimated rows, wrapping `to_logdensity` (docstring
+# in `src/turing.jl`). Each row's dotted `name` becomes the `VarName`
 # `<prefix>.<name>`, sampled from its own prior. The model is all this builds: a
 # caller samples it with `Turing`'s own `sample`, and `from_inference` and
 # `to_parameters` read the `VarName`-keyed chain that returns.
@@ -13,8 +13,10 @@ using DistributionsInference: DistributionsInference, FitLogDensity,
     _check_generic_fields, template,
     flat_priors, _check_keywords, _dimension, _write_slot!
 import DistributionsInference: from_inference, to_parameters, to_turing
+using Distributions: Gamma, mean
 using DynamicPPL: DynamicPPL, @model, VarName
 using FlexiChains: FlexiChains
+using PrecompileTools: @compile_workload, @setup_workload
 
 # There is no public constructor for a runtime dotted optic, so the two
 # primitives `@varname` lowers to are reached through `AbstractPPL` itself:
@@ -162,5 +164,24 @@ function to_parameters(
     symbol_chain = _to_symbol_chain(obj, chain, prefix)
     return to_parameters(obj, symbol_chain; kwargs...)
 end
+
+# The model of a `Gamma` fit, its first score, and reading its chain back. Left
+# out of coverage: it runs at precompile time only.
+# COV_EXCL_START
+@setup_workload begin
+    template = Gamma(2.0, 1.0)
+    chain = FlexiChains.FlexiChain{VarName}(
+        2, 1, Dict(
+            FlexiChains.Parameter(_row_varname(:d, name)) => [2.0; 2.1;;]
+                for name in (:alpha, :theta)
+        )
+    )
+    @compile_workload begin
+        model = to_turing(template, [1.5, 2.0, 3.2])
+        DynamicPPL.logjoint(model, DynamicPPL.VarInfo(model))
+        from_inference(template, chain, mean)
+    end
+end
+# COV_EXCL_STOP
 
 end # module DistributionsInferenceDynamicPPLExt

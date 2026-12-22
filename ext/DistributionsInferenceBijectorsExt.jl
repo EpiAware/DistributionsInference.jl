@@ -8,9 +8,11 @@ using DistributionsInference: DistributionsInference, FitLogDensity,
     _flatten, _group_read, _read_slot, _write_slot!,
     _check_keywords
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
-using Distributions: MvNormal
+using Distributions: Gamma, MvNormal
 using FlexiChains: FlexiChains
+using PrecompileTools: @compile_workload, @setup_workload
 using LinearAlgebra: isposdef
+using LogDensityProblems: LogDensityProblems
 using Random: Random
 using Statistics: mean, cov
 
@@ -185,5 +187,21 @@ function DistributionsInference.to_parameter_distribution(
         draws = draws, rng = rng
     )
 end
+
+# The unconstrained score of a `Gamma` fit, up to where an optimiser takes over.
+# Left out of coverage: it runs at precompile time only.
+# COV_EXCL_START
+@setup_workload begin
+    data = [1.5, 2.0, 3.2]
+    @compile_workload begin
+        prob = DistributionsInference.to_logdensity(
+            Gamma(2.0, 1.0), data; unconstrained = true
+        )
+        z = DistributionsInference.to_unconstrained(prob)
+        LogDensityProblems.logdensity(prob, z)
+        DistributionsInference.from_inference(prob, z)
+    end
+end
+# COV_EXCL_STOP
 
 end # module
