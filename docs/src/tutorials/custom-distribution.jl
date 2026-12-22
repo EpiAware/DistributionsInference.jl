@@ -11,7 +11,7 @@
 # maximum-a-posteriori point with an external optimiser.
 
 using DistributionsInference, Distributions, Random
-using DistributionsInference: from_inference, to_logdensity
+using DistributionsInference: from_inference, to_logdensity, to_objective
 
 # ## Declaring the parameters
 #
@@ -108,12 +108,12 @@ z_draws = random_walk(
 )
 
 # The draws are on the unconstrained scale.
-# `to_constrained` maps them back, and `draws_to_chain` keys them by the
+# `to_constrained` maps them back, and `to_chain` keys them by the
 # estimated rows' dotted names, the naming contract every readback verb here
 # uses.
 
 constrained_draws = [first(DistributionsInference.to_constrained(uprob, z)) for z in z_draws[1001:end]]
-chain = DistributionsInference.draws_to_chain(delay, constrained_draws)
+chain = DistributionsInference.to_chain(delay, constrained_draws)
 
 # A gradient-based sampler such as `Wren.nuts` or `Turing` samples the model
 # from [`to_wren`](@ref) or [`to_turing`](@ref)
@@ -163,7 +163,7 @@ survival_draws = random_walk(
     Random.Xoshiro(1), survival_uprob,
     DistributionsInference.to_unconstrained(survival_uprob), 3000
 )
-survival_chain = DistributionsInference.draws_to_chain(
+survival_chain = DistributionsInference.to_chain(
     delay,
     [first(DistributionsInference.to_constrained(survival_uprob, z)) for z in survival_draws[1001:end]]
 )
@@ -197,10 +197,10 @@ result = Optim.optimize(
 map_fit = from_inference(uprob, Optim.minimizer(result))
 map_fit.shape
 
-# [`logdensity_to_objective`](@ref) wraps the same negation as a callable when
+# [`to_objective`](@ref) wraps the same negation as a callable when
 # that reads better.
 
-f = logdensity_to_objective(uprob)
+f = to_objective(uprob)
 f(z0) == -LogDensityProblems.logdensity(uprob, z0)
 
 # That is the maximum-a-posteriori point, because `logdensity` always adds an
@@ -293,7 +293,7 @@ walk_prob = to_logdensity(
     walk, counts; loglik = count_loglik, unconstrained = true
 )
 walk_result = Optim.optimize(
-    logdensity_to_objective(walk_prob),
+    to_objective(walk_prob),
     DistributionsInference.to_unconstrained(walk_prob), LBFGS()
 )
 walk_fit = from_inference(walk_prob, Optim.minimizer(walk_result))

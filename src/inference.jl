@@ -6,7 +6,7 @@
 # needs `reconstruct_rows(obj, x)` to return a `Distribution`, since mixing
 # non-distributions is meaningless. `chain` also accepts a raw `dim x ndraws`
 # matrix or a vector of `dim`-length vectors (with an `nchains` keyword),
-# built into a `FlexiChain` via `draws_to_chain` and dispatched on again.
+# built into a `FlexiChain` via `to_chain` and dispatched on again.
 
 # An explicit range or vector selection must fall inside the pooled range. An
 # empty one is handled by the callers that need at least one draw.
@@ -157,7 +157,7 @@ Three results share this one verb, picked by the keyword and the optional
 `DynamicPPL` is loaded, or `Wren` for the `VNChain` `Wren.nuts` returns), or raw
 draws with no chain of their own: a `dim x ndraws` matrix or an
 `ndraws`-length vector of `dim`-length vectors, built into a chain through
-[`draws_to_chain`](@ref).
+[`to_chain`](@ref).
 An object that estimates nothing has no draws to read, and is an
 `ArgumentError`.
 
@@ -244,11 +244,11 @@ each_draw = from_inference(leaf, chain; each = true)
 ```
 
 # See also
-- [`inference_to_parameters`](@ref): the exact parameter draws, with no
+- [`to_parameters`](@ref): the exact parameter draws, with no
   `reconstruct_rows`.
-- [`inference_to_parameter_distribution`](@ref): the joint Gaussian
+- [`to_parameter_distribution`](@ref): the joint Gaussian
   approximation to the posterior.
-- [`draws_to_chain`](@ref): the raw-draws-to-chain step.
+- [`to_chain`](@ref): the raw-draws-to-chain step.
 - `from_inference(prob, z)`: the same for the answer of an optimiser.
 "
 function from_inference(
@@ -291,7 +291,7 @@ function from_inference(
         :from_inference, kwargs, (:draws, :nchains, :rng, :each)
     )
     return from_inference(
-        obj, draws_to_chain(obj, raw; nchains = nchains), reduction;
+        obj, to_chain(obj, raw; nchains = nchains), reduction;
         draws = draws, rng = rng, each = each
     )
 end
@@ -316,7 +316,7 @@ end
 
 Exact posterior draws, keyed by an object's dotted parameter names.
 
-`inference_to_parameters(obj, chain; draws = nothing)` reads `chain` (pooled
+`to_parameters(obj, chain; draws = nothing)` reads `chain` (pooled
 across every chain it carries, exactly as [`from_inference`](@ref)
 does) and returns a `NamedTuple` keyed by [`estimated_rows`](@ref)`(obj)`'s
 dotted `name`s, one entry per row, each an exact vector of that row's
@@ -356,6 +356,7 @@ naming the duplicate.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
+using DistributionsInference: to_parameters
 using FlexiChains: FlexiChain, Parameter
 
 struct ParameterLeaf
@@ -374,7 +375,7 @@ leaf = ParameterLeaf(2.0, 1.0)
 draws = [2.1, 2.4, 2.0, 2.6]
 chain = FlexiChain{Symbol}(
     4, 1, Dict(Parameter(:shape) => reshape(draws, 4, 1)))
-inference_to_parameters(leaf, chain)
+to_parameters(leaf, chain)
 
 # output
 
@@ -382,36 +383,36 @@ inference_to_parameters(leaf, chain)
 ```
 
 # See also
-- [`inference_to_parameter_distribution`](@ref): the joint Gaussian
+- [`to_parameter_distribution`](@ref): the joint Gaussian
   approximation fitted to these same draws, on the unconstrained scale.
 - [`from_inference`](@ref): the reconstructed-object analogue of
   this function.
 "
-function inference_to_parameters(
+function to_parameters(
         obj, chain::FlexiChains.FlexiChain;
         draws = nothing, rng = Random.default_rng(), kwargs...
     )
-    _check_keywords(:inference_to_parameters, kwargs, (:draws, :rng))
-    _require_estimated(:inference_to_parameters, obj)
+    _check_keywords(:to_parameters, kwargs, (:draws, :rng))
+    _require_estimated(:to_parameters, obj)
     idx = _resolve_pooled_draws(_pooled_ndraws(chain), draws, rng)
     rows = estimated_rows(obj)
     names = Tuple(row.name for row in rows)
-    _require_unique_parameter_names(:inference_to_parameters, names)
+    _require_unique_parameter_names(:to_parameters, names)
     vals = Tuple(vec(_chain_column(chain, row.name))[idx] for row in rows)
     return NamedTuple{names}(vals)
 end
 
-function inference_to_parameters(obj, chain; kwargs...)
-    return _wrong_chain_type(:inference_to_parameters, chain)
+function to_parameters(obj, chain; kwargs...)
+    return _wrong_chain_type(:to_parameters, chain)
 end
 
-function inference_to_parameters(
+function to_parameters(
         obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}};
         draws = nothing, nchains::Int = 1, rng = Random.default_rng(), kwargs...
     )
-    _check_keywords(:inference_to_parameters, kwargs, (:draws, :nchains, :rng))
-    return inference_to_parameters(
-        obj, draws_to_chain(obj, raw; nchains = nchains);
+    _check_keywords(:to_parameters, kwargs, (:draws, :nchains, :rng))
+    return to_parameters(
+        obj, to_chain(obj, raw; nchains = nchains);
         draws = draws, rng = rng
     )
 end

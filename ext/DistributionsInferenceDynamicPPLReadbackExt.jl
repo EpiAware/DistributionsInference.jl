@@ -12,7 +12,7 @@ module DistributionsInferenceDynamicPPLReadbackExt
 using DistributionsInference: DistributionsInference, estimated_rows,
     _row_varname
 import DistributionsInference: from_inference,
-    inference_to_parameters
+    to_parameters
 using DynamicPPL: VarName
 using FlexiChains: FlexiChains
 
@@ -61,12 +61,12 @@ function from_inference(
     return from_inference(obj, symbol_chain, reduction; kwargs...)
 end
 
-function inference_to_parameters(
+function to_parameters(
         obj, chain::FlexiChains.FlexiChain{<:VarName};
         prefix::Symbol = :d, kwargs...
     )
     symbol_chain = _to_symbol_chain(obj, chain, prefix)
-    return inference_to_parameters(obj, symbol_chain; kwargs...)
+    return to_parameters(obj, symbol_chain; kwargs...)
 end
 
 end # module DistributionsInferenceDynamicPPLReadbackExt

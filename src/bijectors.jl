@@ -133,7 +133,7 @@ round.(DistributionsInference.to_unconstrained(prob, [2.0]); digits = 6)
 
 # See also
 - [`to_constrained`](@ref): the inverse, plus its log-Jacobian.
-- [`logdensity_to_objective`](@ref): the objective this point starts.
+- [`to_objective`](@ref): the objective this point starts.
 "
 function to_unconstrained(prob, x)
     return _extension_required(
@@ -196,7 +196,7 @@ end
 The negative unconstrained log-posterior, as a plain callable for an
 external optimiser.
 
-`logdensity_to_objective(prob)` returns `f(z) -> Real`: the negative of
+`to_objective(prob)` returns `f(z) -> Real`: the negative of
 [`to_constrained`](@ref)'s unconstrained-scale log-target
 `logdensity(prob, x) + logjac` at `(x, logjac) = to_constrained(prob, z)`.
 Because [`to_logdensity`](@ref)'s objective is already a plain
@@ -224,7 +224,7 @@ the `DistributionsInferenceBijectorsExt` extension.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions, Bijectors
-using DistributionsInference: to_logdensity
+using DistributionsInference: to_logdensity, to_objective
 
 struct OptimLeaf
     shape::Float64
@@ -249,7 +249,7 @@ end
 leaf = OptimLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2, 2.8, 1.9]
 prob = to_logdensity(leaf, data)
-f = logdensity_to_objective(prob)
+f = to_objective(prob)
 # `f` is a plain callable, ready for any external optimiser.
 isfinite(f([0.0]))
 
@@ -264,9 +264,9 @@ true
   objective.
 - [`from_inference`](@ref): the minimiser back to a fitted object.
 "
-function logdensity_to_objective(prob)
+function to_objective(prob)
     return _extension_required(
-        :logdensity_to_objective, "Bijectors",
+        :to_objective, "Bijectors",
         "DistributionsInferenceBijectorsExt"
     )
 end
@@ -276,7 +276,7 @@ end
 Read an optimiser's minimiser back onto the template object.
 
 `from_inference(prob, z)` closes the round trip
-[`logdensity_to_objective`](@ref) opens: it maps the unconstrained point `z` an
+[`to_objective`](@ref) opens: it maps the unconstrained point `z` an
 optimiser returned back to the constrained scale with [`to_constrained`](@ref)
 and rebuilds a concrete object there via [`reconstruct_rows`](@ref). What comes
 back is the same kind of object `prob` was assembled from, not a parameter
@@ -329,7 +329,7 @@ round(from_inference(prob, [0.5]).shape; digits = 6)
 ```
 
 # See also
-- [`logdensity_to_objective`](@ref): the objective whose minimiser this reads.
+- [`to_objective`](@ref): the objective whose minimiser this reads.
 - [`to_constrained`](@ref), [`reconstruct_rows`](@ref): the two steps it
   composes.
 "
@@ -345,7 +345,7 @@ end
 
 The joint posterior approximated as a `MvNormal`, on the unconstrained scale.
 
-`inference_to_parameter_distribution(obj, chain; draws = nothing)` fits a
+`to_parameter_distribution(obj, chain; draws = nothing)` fits a
 `Distributions.MvNormal` to `chain`'s selected draws (pooled across every
 chain it carries, exactly as [`from_inference`](@ref) does) — the
 Gaussian approximation to the *joint* posterior, capturing the correlations
@@ -385,6 +385,7 @@ This has no method until `Bijectors` is loaded.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions, Bijectors
+using DistributionsInference: to_parameter_distribution
 using FlexiChains: FlexiChain, Parameter
 
 struct MeldLeaf
@@ -405,7 +406,7 @@ scale_draws = [0.9, 1.1, 1.0, 1.2]
 chain = FlexiChain{Symbol}(4, 1, Dict(
     Parameter(:shape) => reshape(shape_draws, 4, 1),
     Parameter(:scale) => reshape(scale_draws, 4, 1)))
-mvn = inference_to_parameter_distribution(leaf, chain)
+mvn = to_parameter_distribution(leaf, chain)
 mvn isa MvNormal
 
 # output
@@ -414,15 +415,15 @@ true
 ```
 
 # See also
-- [`inference_to_parameters`](@ref): the exact draws this fits over.
+- [`to_parameters`](@ref): the exact draws this fits over.
 - [`to_unconstrained`](@ref), [`to_constrained`](@ref): the transform this
   scale lives on.
 - [`extra_logprior`](@ref): where a downstream model scores this as a joint
   prior.
 "
-function inference_to_parameter_distribution(obj, chain; kwargs...)
+function to_parameter_distribution(obj, chain; kwargs...)
     return _extension_required(
-        :inference_to_parameter_distribution,
+        :to_parameter_distribution,
         "Bijectors", "DistributionsInferenceBijectorsExt"
     )
 end

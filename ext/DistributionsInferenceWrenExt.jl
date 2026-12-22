@@ -2,7 +2,7 @@ module DistributionsInferenceWrenExt
 
 # DistributionsInference x Wren: wraps the PPL-neutral fit protocol as a
 # `WrenCore.Model` and reads the `VNChain` `Wren.nuts` returns back through
-# `from_inference` and `inference_to_parameters`, preserving all
+# `from_inference` and `to_parameters`, preserving all
 # `FlexiChains.Extra` entries. The model's one parameter block is always `θ`
 # (`@wren` fixes the name at macro expansion), so there is no `prefix`.
 # Docstrings live on the stubs in `src/wren.jl` and `src/inference.jl`.
@@ -12,7 +12,7 @@ using DistributionsInference: DistributionsInference, template, flat_priors,
     to_logdensity, _check_generic_fields, _require_estimated,
     _check_keywords, _flatten
 import DistributionsInference: to_wren,
-    from_inference, inference_to_parameters
+    from_inference, to_parameters
 using Distributions: Distributions
 using FlexiChains: FlexiChains
 using Wren: @addloglikelihood, @vn, @wren, VarName
@@ -105,11 +105,11 @@ function from_inference(
     )
 end
 
-function inference_to_parameters(
+function to_parameters(
         obj, chain::FlexiChains.FlexiChain{<:VarName};
         kwargs...
     )
-    return inference_to_parameters(
+    return to_parameters(
         obj, _wren_to_symbol_chain(obj, chain); kwargs...
     )
 end

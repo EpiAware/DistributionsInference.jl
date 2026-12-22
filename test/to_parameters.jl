@@ -1,10 +1,10 @@
-# The raw-draws access verbs (#90): `inference_to_parameters` (exact draws,
+# The raw-draws access verbs (#90): `to_parameters` (exact draws,
 # keyed by dotted name — a Tables.jl-compatible column table) and
-# `inference_to_parameter_distribution` (the joint posterior fitted as a
+# `to_parameter_distribution` (the joint posterior fitted as a
 # `MvNormal`, on the unconstrained scale, for Markov melding). Additive:
 # every other posterior-output verb is unaffected.
 
-@testitem "inference_to_parameters: names and lengths match estimated_rows and the selected draw count" setup = [
+@testitem "to_parameters: names and lengths match estimated_rows and the selected draw count" setup = [
     TuringFixture,
 ] begin
     using FlexiChains: FlexiChains
@@ -26,19 +26,19 @@
         )
     )
 
-    nt = DistributionsInference.inference_to_parameters(leaf, chain)
+    nt = DistributionsInference.to_parameters(leaf, chain)
     @test keys(nt) == (Symbol("leaf.shape"), Symbol("leaf.scale"))
     @test length(nt[Symbol("leaf.shape")]) ==
         length(nt[Symbol("leaf.scale")]) == n
 
-    sub = DistributionsInference.inference_to_parameters(
+    sub = DistributionsInference.to_parameters(
         leaf, chain; draws = 2:4
     )
     @test length(sub[Symbol("leaf.shape")]) ==
         length(sub[Symbol("leaf.scale")]) == 3
 end
 
-@testitem "inference_to_parameters: exact values, not just shapes" setup = [
+@testitem "to_parameters: exact values, not just shapes" setup = [
     GammaLeafFixture,
 ] begin
     using FlexiChains: FlexiChains
@@ -49,17 +49,17 @@ end
         4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values_, 4, 1))
     )
 
-    nt = DistributionsInference.inference_to_parameters(leaf, chain)
+    nt = DistributionsInference.to_parameters(leaf, chain)
     @test keys(nt) == (:shape,)
     @test nt.shape == values_
 
-    sub = DistributionsInference.inference_to_parameters(
+    sub = DistributionsInference.to_parameters(
         leaf, chain; draws = [1, 3]
     )
     @test sub.shape == values_[[1, 3]]
 end
 
-@testitem "inference_to_parameters: every draws form agrees with from_inference(each = true)'s selection" setup = [
+@testitem "to_parameters: every draws form agrees with from_inference(each = true)'s selection" setup = [
     GammaLeafFixture,
 ] begin
     using DistributionsInference: from_inference
@@ -73,7 +73,7 @@ end
     )
 
     for draws in (nothing, 2:4, [1, 3, 5], 3)
-        nt = DistributionsInference.inference_to_parameters(
+        nt = DistributionsInference.to_parameters(
             leaf, chain; draws = draws, rng = Random.Xoshiro(11)
         )
         dists = DistributionsInference.from_inference(
@@ -83,7 +83,7 @@ end
     end
 end
 
-@testitem "inference_to_parameters: a multi-chain run pools chain-major, agreeing with the other verbs" setup = [
+@testitem "to_parameters: a multi-chain run pools chain-major, agreeing with the other verbs" setup = [
     GammaLeafFixture,
 ] begin
     using FlexiChains: FlexiChains
@@ -98,17 +98,17 @@ end
 
     # `draws = 1:3` on a 2-chain run is chain 1's own draws — the same
     # chain-major pooling trap `from_inference` documents.
-    @test DistributionsInference.inference_to_parameters(
+    @test DistributionsInference.to_parameters(
         leaf, chain; draws = 1:3
     ).shape == chain1
-    @test DistributionsInference.inference_to_parameters(
+    @test DistributionsInference.to_parameters(
         leaf, chain; draws = 4:6
     ).shape == chain2
-    @test DistributionsInference.inference_to_parameters(leaf, chain).shape ==
+    @test DistributionsInference.to_parameters(leaf, chain).shape ==
         vcat(chain1, chain2)
 end
 
-@testitem "inference_to_parameters: an object estimating nothing is refused" setup = [
+@testitem "to_parameters: an object estimating nothing is refused" setup = [
     GammaLeafFixture,
 ] begin
     using FlexiChains: FlexiChains
@@ -119,27 +119,27 @@ end
     chain = FlexiChains.FlexiChain{Symbol}(
         5, 1, Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
     )
-    @test_throws ArgumentError DistributionsInference.inference_to_parameters(
+    @test_throws ArgumentError DistributionsInference.to_parameters(
         fixed_leaf, chain
     )
 end
 
-@testitem "inference_to_parameters: raw draws with no chain, and nchains" setup = [
+@testitem "to_parameters: raw draws with no chain, and nchains" setup = [
     GammaLeafFixture,
 ] begin
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     raw = reshape([1.0, 2.0, 3.0, 10.0, 20.0, 30.0], 1, 6)
 
-    nt = DistributionsInference.inference_to_parameters(leaf, raw; nchains = 2)
+    nt = DistributionsInference.to_parameters(leaf, raw; nchains = 2)
     @test nt.shape == [1.0, 2.0, 3.0, 10.0, 20.0, 30.0]
 
-    chain2_only = DistributionsInference.inference_to_parameters(
+    chain2_only = DistributionsInference.to_parameters(
         leaf, raw; nchains = 2, draws = 4:6
     )
     @test chain2_only.shape == [10.0, 20.0, 30.0]
 end
 
-@testitem "inference_to_parameters: duplicate dotted names are refused" begin
+@testitem "to_parameters: duplicate dotted names are refused" begin
     using DistributionsInference, Distributions
     using FlexiChains: FlexiChains
 
@@ -165,17 +165,17 @@ end
     )
 
     err = try
-        DistributionsInference.inference_to_parameters(rows, chain)
+        DistributionsInference.to_parameters(rows, chain)
         nothing
     catch e
         e
     end
     @test err isa ArgumentError
-    @test occursin("inference_to_parameters", err.msg)
+    @test occursin("to_parameters", err.msg)
     @test occursin("shape", err.msg)
 end
 
-@testitem "inference_to_parameters: the NamedTuple satisfies the Tables.jl column-table contract structurally" setup = [
+@testitem "to_parameters: the NamedTuple satisfies the Tables.jl column-table contract structurally" setup = [
     GammaLeafFixture,
 ] begin
     using FlexiChains: FlexiChains
@@ -192,14 +192,14 @@ end
         4, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values_, 4, 1))
     )
 
-    nt = DistributionsInference.inference_to_parameters(leaf, chain)
+    nt = DistributionsInference.to_parameters(leaf, chain)
     @test nt isa NamedTuple
     @test all(v -> v isa AbstractVector, values(nt))
     lens = length.(values(nt))
     @test isempty(lens) || all(==(first(lens)), lens)
 end
 
-@testitem "inference_to_parameter_distribution: fits on the unconstrained scale, not the constrained one" setup = [
+@testitem "to_parameter_distribution: fits on the unconstrained scale, not the constrained one" setup = [
     GammaLeafFixture,
 ] begin
     using Bijectors
@@ -215,7 +215,7 @@ end
         6, 1, Dict(FlexiChains.Parameter(:shape) => reshape(values_, 6, 1))
     )
 
-    mvn = DistributionsInference.inference_to_parameter_distribution(
+    mvn = DistributionsInference.to_parameter_distribution(
         leaf, chain
     )
     @test mvn isa Distributions.MvNormal
@@ -224,7 +224,7 @@ end
     @test !(mean(mvn)[1] ≈ mean(values_))
 end
 
-@testitem "inference_to_parameter_distribution: captures correlation between parameters" setup = [
+@testitem "to_parameter_distribution: captures correlation between parameters" setup = [
     TuringFixture,
 ] begin
     using Bijectors
@@ -257,7 +257,7 @@ end
         )
     )
 
-    mvn = DistributionsInference.inference_to_parameter_distribution(
+    mvn = DistributionsInference.to_parameter_distribution(
         leaf, chain
     )
     Sigma = cov(mvn)
@@ -268,7 +268,7 @@ end
     @test abs(Sigma[1, 2]) > 1.0
 end
 
-@testitem "inference_to_parameter_distribution: collinear parameters are refused" setup = [
+@testitem "to_parameter_distribution: collinear parameters are refused" setup = [
     TuringFixture,
 ] begin
     using Bijectors
@@ -297,7 +297,7 @@ end
     )
 
     err = try
-        DistributionsInference.inference_to_parameter_distribution(
+        DistributionsInference.to_parameter_distribution(
             leaf, chain
         )
         nothing
@@ -309,7 +309,7 @@ end
     @test occursin("collinear", err.msg)
 end
 
-@testitem "inference_to_parameter_distribution: a multi-chain run pools chain-major" setup = [
+@testitem "to_parameter_distribution: a multi-chain run pools chain-major" setup = [
     GammaLeafFixture,
 ] begin
     using Bijectors
@@ -324,7 +324,7 @@ end
         4, 2, Dict(FlexiChains.Parameter(:shape) => mat)
     )
 
-    mvn_all = DistributionsInference.inference_to_parameter_distribution(
+    mvn_all = DistributionsInference.to_parameter_distribution(
         leaf, chain
     )
     @test mean(mvn_all)[1] ≈ mean(log.(vcat(chain1, chain2)))
@@ -332,13 +332,13 @@ end
     # The explicit pooled range is chain 1 only — the same chain-major
     # pooling trap every other verb in this family documents.
     mvn_chain1_only =
-        DistributionsInference.inference_to_parameter_distribution(
+        DistributionsInference.to_parameter_distribution(
         leaf, chain; draws = 1:4
     )
     @test mean(mvn_chain1_only)[1] ≈ mean(log.(chain1))
 end
 
-@testitem "inference_to_parameter_distribution: refuses a draw count at or below the parameter dimension" setup = [
+@testitem "to_parameter_distribution: refuses a draw count at or below the parameter dimension" setup = [
     TuringFixture,
 ] begin
     using Bijectors
@@ -364,7 +364,7 @@ end
     # has no residual degrees of freedom), so this must be refused too, not
     # just n < dim.
     err = try
-        DistributionsInference.inference_to_parameter_distribution(
+        DistributionsInference.to_parameter_distribution(
             leaf, chain
         )
         nothing
@@ -376,7 +376,7 @@ end
     @test occursin("2 parameter", err.msg)
 end
 
-@testitem "inference_to_parameter_distribution: an empty draws selection is refused" setup = [
+@testitem "to_parameter_distribution: an empty draws selection is refused" setup = [
     GammaLeafFixture,
 ] begin
     using Bijectors
@@ -392,7 +392,7 @@ end
     )
 
     err = try
-        DistributionsInference.inference_to_parameter_distribution(
+        DistributionsInference.to_parameter_distribution(
             leaf, chain; draws = 0
         )
         nothing
@@ -403,7 +403,7 @@ end
     @test occursin("selected draw", err.msg)
 end
 
-@testitem "inference_to_parameter_distribution: an object estimating nothing is refused" setup = [
+@testitem "to_parameter_distribution: an object estimating nothing is refused" setup = [
     GammaLeafFixture,
 ] begin
     using Bijectors
@@ -415,7 +415,7 @@ end
     )
 
     err = try
-        DistributionsInference.inference_to_parameter_distribution(
+        DistributionsInference.to_parameter_distribution(
             fixed_leaf, chain
         )
         nothing
@@ -426,7 +426,7 @@ end
     @test occursin("estimates nothing", err.msg)
 end
 
-@testitem "inference_to_parameter_distribution: raw draws with no chain, and nchains" setup = [
+@testitem "to_parameter_distribution: raw draws with no chain, and nchains" setup = [
     GammaLeafFixture,
 ] begin
     using Bijectors
@@ -435,7 +435,7 @@ end
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     raw = reshape([1.0, 2.0, 3.0, 10.0, 20.0, 30.0], 1, 6)
 
-    mvn = DistributionsInference.inference_to_parameter_distribution(
+    mvn = DistributionsInference.to_parameter_distribution(
         leaf, raw; nchains = 2
     )
     @test mvn isa Distributions.MvNormal
@@ -448,7 +448,7 @@ end
 # extension-backed stub names the package to load" item, which already runs
 # a fresh process for exactly this.
 
-@testitem "inference_to_parameters: a chain of the wrong type names the type" setup = [
+@testitem "to_parameters: a chain of the wrong type names the type" setup = [
     GammaLeafFixture,
 ] begin
     leaf = GammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
@@ -457,12 +457,12 @@ end
     # falls through to the shared wrong-chain-type fallback rather than
     # failing with a bare `MethodError`.
     err = try
-        DistributionsInference.inference_to_parameters(leaf, "not a chain")
+        DistributionsInference.to_parameters(leaf, "not a chain")
         nothing
     catch e
         e
     end
     @test err isa ArgumentError
-    @test occursin("inference_to_parameters", err.msg)
+    @test occursin("to_parameters", err.msg)
     @test occursin("String", err.msg)
 end

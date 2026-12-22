@@ -163,12 +163,13 @@ end
     ArrayRowFixture,
 ] begin
     using DistributionsInference, Distributions, Bijectors, Random, Statistics
-    using DistributionsInference: draws_to_chain, from_inference
+    using DistributionsInference: from_inference, to_chain,
+        to_parameter_distribution, to_parameters
 
     rng = Xoshiro(1)
     draws = rand(rng, 5, 40)
-    chain = draws_to_chain(rows, draws; nchains = 2)
-    params = inference_to_parameters(rows, chain)
+    chain = to_chain(rows, draws; nchains = 2)
+    params = to_parameters(rows, chain)
     @test keys(params) == (:A, :c)
     @test params.A[3] == reshape(draws[1:4, 3], 2, 2)
     @test params.c == draws[5, :]
@@ -178,7 +179,7 @@ end
     each = from_inference(rows, chain; each = true)
     @test each[7][1].value == reshape(draws[1:4, 7], 2, 2)
 
-    gaussian = inference_to_parameter_distribution(rows, chain)
+    gaussian = to_parameter_distribution(rows, chain)
     @test mean(gaussian)[1] ≈ mean(log.(draws[1, :]))
     @test mean(gaussian)[5] ≈ mean(log.(draws[5, :] ./ (1 .- draws[5, :])))
 end
@@ -212,6 +213,7 @@ end
     ArrayRowFixture,
 ] begin
     using DistributionsInference, Distributions, DynamicPPL, Turing, Random
+    using DistributionsInference: to_parameters
     using DistributionsInference: from_inference, logdensity, to_logdensity,
         to_turing
     using FlexiChains: FlexiChain
@@ -230,7 +232,7 @@ end
         Xoshiro(1), model, NUTS(), 20;
         chain_type = FlexiChain{VarName}, progress = false
     )
-    params = inference_to_parameters(walk, chain)
+    params = to_parameters(walk, chain)
     @test keys(params) == (:sigma, :z)
     @test all(z -> length(z) == 3, params.z)
     @test from_inference(walk, chain, mean).z ≈ mean(params.z)
@@ -238,6 +240,7 @@ end
 
 @testitem "array rows: a Wren model" setup = [ArrayRowFixture] begin
     using DistributionsInference, Distributions, Wren, ForwardDiff, Random
+    using DistributionsInference: to_parameters
     using DistributionsInference: from_inference, logdensity, to_logdensity,
         to_wren
 
@@ -252,7 +255,7 @@ end
         Xoshiro(1), model, 20, 1;
         adtype = Wren.AutoForwardDiff(), progress = false
     )
-    params = inference_to_parameters(walk, chain)
+    params = to_parameters(walk, chain)
     @test all(z -> length(z) == 3, params.z)
     @test from_inference(walk, chain, mean).z ≈ mean(params.z)
 end

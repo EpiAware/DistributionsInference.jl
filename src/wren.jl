@@ -21,8 +21,8 @@ returns a `VNChain`.
 `Wren.nuts` defaults to a reverse-mode Enzyme `adtype`, so pass `adtype`
 explicitly unless that backend is loaded.
 
-[`from_inference`](@ref), [`inference_to_parameters`](@ref) and
-(with `Bijectors`) [`inference_to_parameter_distribution`](@ref) accept the
+[`from_inference`](@ref), [`to_parameters`](@ref) and
+(with `Bijectors`) [`to_parameter_distribution`](@ref) accept the
 `VNChain` directly by mapping `θ`'s named fields back onto `obj`'s dotted
 names.
 
@@ -92,7 +92,7 @@ fitted.scale
 # See also
 - [`to_logdensity`](@ref): the PPL-neutral log-density this wraps.
 - [`to_turing`](@ref): the `DynamicPPL` alternative.
-- [`from_inference`](@ref) / [`inference_to_parameters`](@ref):
+- [`from_inference`](@ref) / [`to_parameters`](@ref):
   read a sampled chain back onto `obj`.
 "
 function to_wren end

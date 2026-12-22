@@ -1,7 +1,7 @@
 # The posterior-output API: `from_inference` (the equal-weight
 # `MixtureModel`, the `each = true`
 # vector and the plug-in reduction that replaced `point_estimate`/
-# `distribution_params`/`distribution_draws` (#90, #95). `draws_to_chain`
+# `distribution_params`/`distribution_draws` (#90, #95). `to_chain`
 # coverage lives separately in `test/readback.jl`.
 
 @testsnippet GammaLeafFixture begin

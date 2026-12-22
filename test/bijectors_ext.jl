@@ -329,13 +329,13 @@ end
     end
 end
 
-@testitem "logdensity_to_objective: the negative of to_constrained ∘ logdensity" setup = [TuringFixture] begin
+@testitem "to_objective: the negative of to_constrained ∘ logdensity" setup = [TuringFixture] begin
     using Bijectors
 
     leaf = TwoParamLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2, 2.8]
     prob = DistributionsInference.to_logdensity(leaf, data)
-    f = DistributionsInference.logdensity_to_objective(prob)
+    f = DistributionsInference.to_objective(prob)
 
     n = DistributionsInference.flat_dimension(leaf)
     z = fill(0.2, n)
@@ -354,14 +354,14 @@ end
     @test_throws DimensionMismatch f(z[1:(end - 1)])
 end
 
-@testitem "logdensity_to_objective: minimising it finds the MAP point (Optim.jl)" setup = [ToyFixture] begin
+@testitem "to_objective: minimising it finds the MAP point (Optim.jl)" setup = [ToyFixture] begin
     using Bijectors, Optim
 
     mu, sigma = log(2.0), 0.2
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(mu, sigma))
     data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
     prob = DistributionsInference.to_logdensity(leaf, data)
-    f = DistributionsInference.logdensity_to_objective(prob)
+    f = DistributionsInference.to_objective(prob)
 
     res = optimize(f, [0.0], LBFGS())
     z_hat = Optim.minimizer(res)
@@ -377,7 +377,7 @@ end
     @test fitted.scale == leaf.scale
 end
 
-@testitem "logdensity_to_objective: a diffuse prior tracks the MLE" setup = [
+@testitem "to_objective: a diffuse prior tracks the MLE" setup = [
     ToyFixture,
 ] begin
     using Bijectors, Optim, Distributions
@@ -388,7 +388,7 @@ end
     leaf = ToyGammaLeaf(2.0, 1.0, diffuse)
     data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
     prob = DistributionsInference.to_logdensity(leaf, data)
-    f = DistributionsInference.logdensity_to_objective(prob)
+    f = DistributionsInference.to_objective(prob)
 
     res = optimize(f, [0.0], LBFGS())
     z_hat = Optim.minimizer(res)
@@ -544,7 +544,7 @@ end
 end
 
 @testitem "unconstrained wrapper: objective and rebuild agree with the constrained problem" setup = [TuringFixture] begin
-    using DistributionsInference: from_inference, to_logdensity
+    using DistributionsInference: from_inference, to_logdensity, to_objective
     using Bijectors
 
     leaf = TwoParamLeaf(2.0, 1.0)
@@ -552,8 +552,8 @@ end
     plain = to_logdensity(leaf, data)
     prob = to_logdensity(leaf, data; unconstrained = true)
 
-    f_plain = logdensity_to_objective(plain)
-    f_wrapped = logdensity_to_objective(prob)
+    f_plain = to_objective(plain)
+    f_wrapped = to_objective(prob)
     for z in ([0.0, 0.0], [0.2, -0.4], [-1.1, 0.9])
         @test f_wrapped(z) ≈ f_plain(z)
     end
@@ -614,7 +614,7 @@ end
 
 @testitem "a point too extreme for the transform has no density" begin
     using DistributionsInference, Distributions, Bijectors
-    using DistributionsInference: to_logdensity
+    using DistributionsInference: to_logdensity, to_objective
 
     prob = to_logdensity(
         Gamma(2.0, 1.0), [1.0, 2.0]; unconstrained = true
@@ -624,7 +624,7 @@ end
     # `exp` overflows to `Inf` or underflows to zero in one parameter.
     for z in ([800.0, 0.0], [-800.0, 0.0], [0.0, 800.0], [0.0, -800.0])
         @test score(z) == -Inf
-        @test logdensity_to_objective(prob)(z) == Inf
-        @test logdensity_to_objective(prob.prob)(z) == Inf
+        @test to_objective(prob)(z) == Inf
+        @test to_objective(prob.prob)(z) == Inf
     end
 end

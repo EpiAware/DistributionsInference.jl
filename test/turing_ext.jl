@@ -354,7 +354,7 @@ end
     @test_throws ArgumentError DistributionsInference.from_inference(
         fixed_leaf, chain; each = true
     )
-    @test_throws ArgumentError DistributionsInference.inference_to_parameters(
+    @test_throws ArgumentError DistributionsInference.to_parameters(
         fixed_leaf, chain
     )
 end
