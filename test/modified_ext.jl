@@ -239,3 +239,48 @@ end
     d = thin(thin(Gamma(2.0, 1.0), [1.0], [0.2, 0.5]), [2.0], [0.3, 0.6])
     @test_throws ArgumentError parameter_rows(d)
 end
+
+@testitem "every modifier layer survives the rebuild" begin
+    using DistributionsInference, Distributions
+    using ModifiedDistributions: conditioned_on, cumulative, get_dist,
+        series_transform, thin
+
+    x = [3.0, 1.5]
+    base, rebuilt = Gamma(2.0, 1.0), Gamma(3.0, 1.5)
+    double(series) = 2 .* series
+    above_one = t -> t > 1.0
+    prob = b -> ccdf(b, 1.0)
+    for wrap in (
+            cumulative, d -> series_transform(d, double),
+            d -> thin(cumulative(d), 0.5),
+            d -> conditioned_on(d, above_one; prob = prob, max_tries = 50),
+        )
+        @test DistributionsInference.reconstruct_rows(wrap(base), x) ==
+            wrap(rebuilt)
+    end
+
+    # The number was the probability of the event under the old parameters.
+    @test_throws "give it as a function of the base law" begin
+        DistributionsInference.reconstruct_rows(
+            conditioned_on(base, above_one; prob = 0.7), x
+        )
+    end
+end
+
+@testitem "an unknown modifier layer is refused rather than dropped" begin
+    using DistributionsInference, Distributions
+    using ModifiedDistributions: ModifiedDistributions,
+        AbstractModifiedDistribution
+
+    struct UnknownLayer{D} <:
+        AbstractModifiedDistribution{Univariate, Continuous}
+        dist::D
+    end
+    ModifiedDistributions.get_dist(d::UnknownLayer) = d.dist
+
+    @test_throws "cannot rebuild a UnknownLayer" begin
+        DistributionsInference.reconstruct_rows(
+            UnknownLayer(Gamma(2.0, 1.0)), [3.0, 1.5]
+        )
+    end
+end

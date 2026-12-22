@@ -221,7 +221,8 @@ The fittable object [`with_priors`](@ref)`(obj; priors)` returns.
 `parameter_rows(w)` is `obj`'s rows with the prior overrides applied;
 `reconstruct_rows(w, x)` is `reconstruct_rows(obj, x)`. The object-dependent
 hooks ([`extra_logprior`](@ref), [`extra_prior_state`](@ref), the data
-preparation and the concrete-field guard) forward to `obj`.
+preparation and the concrete-field guard) forward to `obj`, which also decides
+which rows are estimated.
 "
 struct WithPriors{O, R <: AbstractVector{<:NamedTuple}}
     obj::O
@@ -229,6 +230,12 @@ struct WithPriors{O, R <: AbstractVector{<:NamedTuple}}
 end
 
 parameter_rows(w::WithPriors) = w.rows
+# `obj` decides which rows are estimated: a centred pooled row is, although it
+# has no prior of its own.
+function estimated_rows(w::WithPriors)
+    names = Set(row.name for row in estimated_rows(w.obj))
+    return filter(row -> row.name in names, w.rows)
+end
 function reconstruct_rows(w::WithPriors, x::AbstractVector)
     return reconstruct_rows(w.obj, x)
 end
