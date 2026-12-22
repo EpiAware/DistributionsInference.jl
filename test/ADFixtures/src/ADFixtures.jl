@@ -38,7 +38,7 @@ using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoMooncake,
     AutoMooncakeForward, AutoEnzyme
 using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
-import ForwardDiff, ReverseDiff, Enzyme
+import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using DistributionsInference
 using EpiAwareADTools: EpiAwareADTools
 using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal, Normal,

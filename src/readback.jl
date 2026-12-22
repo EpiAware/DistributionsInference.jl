@@ -10,8 +10,7 @@
 # `_reconstruct_pooled`/`_wrong_chain_type` from here.
 #
 # `draws_to_chain` (below) is `public`: an engine whose sampler hands back raw
-# draws rather than a chain of its own needs it to satisfy
-# `distribution_to_chain`'s `FlexiChain`-returning contract.
+# draws rather than a chain of its own uses it to return a `FlexiChain`.
 
 # Normalise raw sampler draws to a `dim x niter` matrix, checked against the
 # object's estimated dimension. Samplers hand draws back either as a
@@ -93,8 +92,8 @@ treats every column as one chain.
 [`inference_to_distribution`](@ref)
 directly on raw draws instead, which build this internally. This function is
 for an engine author whose sampler hands back raw draws rather than a chain
-of its own (e.g. a `LogDensityProblems`-driven sampler) and needs to satisfy
-[`distribution_to_chain`](@ref)'s `FlexiChain`-returning contract.
+of its own (e.g. a `LogDensityProblems`-driven sampler) and needs a
+`FlexiChain` keyed by the estimated rows' names.
 
 # Arguments
 - `obj`: the fittable object the draws were sampled for.
@@ -134,7 +133,7 @@ true
 # See also
 - [`inference_to_distribution`](@ref): the Monte Carlo posterior predictive
   over a chain (or these raw draws directly).
-- [`distribution_to_chain`](@ref): the engine contract this satisfies.
+- [`inference_to_parameters`](@ref): the parameters read off the chain.
 "
 function draws_to_chain(obj, draws; nchains::Int = 1)
     nchains >= 1 || throw(
