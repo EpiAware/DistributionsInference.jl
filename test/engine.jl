@@ -448,3 +448,70 @@ end
     DistributionsInference.logdensity(custom_prob, [2.5])
     @test seen[] === data
 end
+
+@testitem "repeated records are scored once and counted" setup = [
+    ToyFixture,
+] begin
+    using DistributionsInference: to_logdensity, logdensity, NegBin
+
+    # A law that counts how often it is asked for a density.
+    calls = Ref(0)
+    struct CountingLeaf{S <: Real}
+        shape::S
+        calls::Base.RefValue{Int}
+    end
+    function Distributions.logpdf(d::CountingLeaf, x)
+        d.calls[] += 1
+        return logpdf(Gamma(d.shape, 1.0), x)
+    end
+    DistributionsInference.parameter_rows(d::CountingLeaf) = [
+        (
+            name = :shape, value = d.shape, prior = LogNormal(0.0, 1.0),
+            support = (0.0, Inf),
+        ),
+    ]
+    function DistributionsInference.reconstruct_rows(
+            d::CountingLeaf, x::AbstractVector
+        )
+        return CountingLeaf(x[1], d.calls)
+    end
+    each(d, data) = sum(y -> logpdf(d, y), data)
+
+    leaf = CountingLeaf(2.0, calls)
+    data = [1.0, 3.0, 1.0, 2.0, 1.0, 3.0]
+    counted = to_logdensity(leaf, data)
+    calls[] = 0
+    value = logdensity(counted, [2.5])
+    @test calls[] == 3
+    @test value ≈ logdensity(to_logdensity(leaf, data; loglik = each), [2.5])
+    @test counted.data === data
+
+    # Too few repeats to be worth it, and no records at all.
+    distinct = [1.0, 3.0, 1.0, 2.0]
+    @test to_logdensity(leaf, distinct).scored_data === distinct
+    none = Float64[]
+    @test to_logdensity(leaf, none).scored_data === none
+
+    # Integer records, and records that are vectors.
+    counts = [0, 2, 2, 0, 1, 0, 2]
+    law = NegBin(1.5, 0.8)
+    @test logdensity(to_logdensity(law, counts), [1.2, 0.6]) ≈ logdensity(
+        to_logdensity(law, counts; loglik = each), [1.2, 0.6]
+    )
+end
+
+@testitem "repeated records of a composed distribution are counted" setup = [
+    ComposedFixture,
+] begin
+    using DistributionsInference: to_logdensity, logdensity
+
+    each(d, data) = sum(y -> logpdf(d, y), data)
+    records = [[1.0, 2.0], [1.0, missing], [1.0, 2.0], [1.0, missing]]
+    named = [(onset_admit = r[1], admit_death = r[2]) for r in records]
+    for data in (records, named)
+        prob = to_logdensity(plain_tree, data)
+        @test length(prob.scored_data.records) == 2
+        @test logdensity(prob, [2.2]) ≈
+            logdensity(to_logdensity(plain_tree, data; loglik = each), [2.2])
+    end
+end

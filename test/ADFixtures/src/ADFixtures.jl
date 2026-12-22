@@ -560,6 +560,19 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [2.2, 1.3], (Constant(double_prob),),
         "censored leaf engine logdensity (double-interval-censored Gamma)"
     )
+
+    # A hundred delays in whole days take eleven values between them, so each is
+    # scored once and weighted by its count.
+    daily = DistributionsInference.to_logdensity(
+        double_interval_censored(
+            Gamma(2.0, 1.5), Distributions.Uniform(0, 1); interval = 1.0
+        ),
+        [mod(7.0 * i, 11.0) for i in 1:100]
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(daily),),
+        "censored leaf engine logdensity (100 daily records)"
+    )
     # --- A plain Convolved / Difference delegates to its components -----------
     # Closed-form components only: a numerically integrated convolution carries
     # quadrature noise (~1e-7 relative) above this suite's tolerance, and that
@@ -851,6 +864,7 @@ function benchmark_scenario_names()
         "unconstrained wrapper logdensity (Gamma shape and scale)",
         "engine logdensity (ComposedDistributions tree)",
         "censored leaf engine logdensity (interval-censored Gamma)",
+        "censored leaf engine logdensity (100 daily records)",
         "modified leaf engine logdensity (affine Gamma)",
         "convolved engine logdensity (Normal + Normal)",
         "engine logdensity (NegBin in mean and dispersion)",
