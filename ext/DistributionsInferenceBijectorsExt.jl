@@ -13,30 +13,13 @@ using LinearAlgebra: isposdef
 using Random: Random
 using Statistics: mean, cov
 
-@noinline function _throw_no_bijector(i)
-    throw(
-        ArgumentError(
-            "no bijector for estimated row $i: its prior is " *
-                "`nothing` (an object-dependent prior scored through " *
-                "`extra_logprior`, e.g. a hierarchical population term); a " *
-                "type with such a row needs its own " *
-                "`to_constrained`/`to_unconstrained` methods"
-        )
-    )
-end
-
-function _row_bijector(prior, i)
-    prior === nothing && _throw_no_bijector(i)
-    return bijector(prior)
-end
-
 # One row's unconstrained -> constrained step, returning `(x_i, logjac_i)`.
 # The bijector is built and consumed here rather than materialised into a
 # per-row array: `flat_priors` is abstractly typed whenever a tree mixes
 # prior families, and Enzyme's reverse mode cannot build a shadow for such an
 # array.
-function _row_transform(prior, i, zi)
-    return with_logabsdet_jacobian(inverse(_row_bijector(prior, i)), zi)
+function _row_transform(prior, zi)
+    return with_logabsdet_jacobian(inverse(bijector(prior)), zi)
 end
 
 # The failure path stays out of line so the hot path carries no string
@@ -70,11 +53,11 @@ end
 # its type, which a loop over the abstract `flat_priors` vector cannot.
 function _group_transform!(x, group, z)
     i = group.idx[1]
-    xi, logjac = _row_transform(group.priors[1], i, z[i])
+    xi, logjac = _row_transform(group.priors[1], z[i])
     x[i] = xi
     for k in 2:length(group.priors)
         i = group.idx[k]
-        xi, logj = _row_transform(group.priors[k], i, z[i])
+        xi, logj = _row_transform(group.priors[k], z[i])
         x[i] = xi
         logjac += logj
     end
@@ -89,7 +72,7 @@ function DistributionsInference.to_unconstrained(
     priors = flat_priors(prob)
     length(x) == length(priors) ||
         _throw_length_mismatch("constrained", length(x), prob)
-    return [_row_bijector(priors[i], i)(x[i]) for i in eachindex(x)]
+    return [bijector(priors[i])(x[i]) for i in eachindex(x)]
 end
 
 # The `UnconstrainedLogDensity` wrapper carries the same transform: each

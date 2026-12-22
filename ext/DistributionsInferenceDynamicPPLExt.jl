@@ -16,7 +16,7 @@ module DistributionsInferenceDynamicPPLExt
 # module.
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    distribution_to_logdensity, _validate_sampled_rows,
+    distribution_to_logdensity, estimated_rows, _require_estimated,
     reconstruct_rows, extra_logprior,
     _check_generic_fields, template, observations,
     flat_priors, _check_keywords
@@ -38,8 +38,6 @@ function _row_varname(prefix::Symbol, name::Symbol)
     optic = foldl((acc, s) -> _Property{s}(acc), reverse(segs); init = _Iden())
     return VarName{prefix}(optic)
 end
-
-# Uses the shared `_validate_sampled_rows` guard from `src/engine.jl`.
 
 # Dispatch one runtime-named prior site directly through DynamicPPL's
 # tilde pipeline, mirroring `DynamicPPL.compiler.jl`. Handling
@@ -117,9 +115,9 @@ function distribution_to_turing(
         kwargs...
     )
     _check_keywords(:distribution_to_turing, kwargs, (:prefix, :loglik))
-    rows = _validate_sampled_rows(:distribution_to_turing, obj)
+    _require_estimated(:distribution_to_turing, obj)
     prob = distribution_to_logdensity(obj, data; loglik = loglik)
-    vns = [_row_varname(prefix, row.name) for row in rows]
+    vns = [_row_varname(prefix, row.name) for row in estimated_rows(obj)]
     return _fit_turing_model(prob, vns)
 end
 

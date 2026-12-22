@@ -35,12 +35,10 @@ That `VarName`-keyed dispatch lives in the
 `DistributionsInferenceDynamicPPLReadbackExt` extension;
 `distribution_to_turing` itself needs only `DynamicPPL`.
 
-An object that estimates nothing is an `ArgumentError`, as is an estimated row
-with no fixed `prior` (`prior === nothing`, scored instead through
-[`extra_logprior`](@ref), e.g. a hierarchical population term; see
-[`parameter_rows`](@ref)), which has no `~` site to sample it from.
-Sample such an object with [`distribution_to_logdensity`](@ref) +
-`LogDensityProblemsAD` instead.
+An estimated row with no prior of its own (`prior === nothing`, scored through
+[`extra_logprior`](@ref)) is a `~` site with a flat density on its `support`.
+Drawing such a site from the prior alone gives a start point, not a prior draw.
+An object that estimates nothing is an `ArgumentError`.
 An unknown keyword is an `ArgumentError` naming it and the valid set.
 
 A gradient-based sampler (e.g. `NUTS`) evaluates [`reconstruct_rows`](@ref) at a

@@ -207,7 +207,7 @@ end
     @test length(params[Symbol("leaf.shape")]) == 240
 end
 
-@testitem "distribution_to_wren guards: empty rows, missing prior, concrete fields, foreign chain, unavailable AD" setup = [
+@testitem "distribution_to_wren guards: empty rows, concrete fields, foreign chain, unavailable AD" setup = [
     ToyFixture, TuringFixture,
 ] begin
     using DistributionsInference, Distributions, Wren, ForwardDiff, Random
@@ -224,16 +224,6 @@ end
     end
     @test err_empty isa ArgumentError
     @test occursin("estimates nothing", err_empty.msg)
-
-    no_prior_leaf = NoPriorLeaf(2.0, 1.0)
-    no_prior_err = try
-        distribution_to_wren(no_prior_leaf, data)
-        nothing
-    catch err
-        err
-    end
-    @test no_prior_err isa ArgumentError
-    @test occursin("distribution_to_logdensity", no_prior_err.msg)
 
     struct WrenConcreteLeaf
         shape::Float64

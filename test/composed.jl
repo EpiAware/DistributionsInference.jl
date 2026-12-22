@@ -104,6 +104,8 @@ end
     est = DistributionsInference.estimated_rows(centred_tree)
     @test length(est) == 2
     @test all(row -> row.prior === nothing, est)
+    # The Beta population narrows the Gamma shape's own domain, `(0, Inf)`.
+    @test all(row -> row.support == (0.0, 1.0), est)
     @test Set(row.name for row in est) ==
         Set(Symbol.(["north.alpha", "south.alpha"]))
 end
@@ -293,13 +295,42 @@ end
     @test all_fitted[end] == ComposedDistributions.reconstruct(tree, draws[end])
 end
 
-@testitem "distribution_to_wren rejects a centred-pooled tree, mirroring CD's own guard" setup = [ComposedFixture] begin
-    using Wren
+@testitem "a centred pool fits through Wren, Turing and the unconstrained scale" setup = [ComposedFixture] begin
+    using Bijectors, DynamicPPL, ForwardDiff, Wren
+    using Random: Xoshiro
 
     data = [[0.4, 0.7], [0.6, 0.5]]
-    @test_throws ArgumentError DistributionsInference.distribution_to_wren(
-        centred_tree, data
+    x = [0.3, 0.6]
+    prob = DistributionsInference.distribution_to_logdensity(centred_tree, data)
+    expected = DistributionsInference.logdensity(prob, x)
+
+    model = DistributionsInference.distribution_to_wren(centred_tree, data)
+    names = Tuple(
+        row.name for row in DistributionsInference.estimated_rows(centred_tree)
     )
+    θ = NamedTuple{names}(Tuple(x))
+    @test Wren.logjoint(
+        model, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
+    ) ≈ expected
+
+    turing = DistributionsInference.distribution_to_turing(centred_tree, data)
+    ldf = DynamicPPL.LogDensityFunction(turing)
+    @test DynamicPPL.LogDensityProblems.logdensity(ldf, x) ≈ expected
+
+    z = DistributionsInference.to_unconstrained(prob, x)
+    back, logjac = DistributionsInference.to_constrained(prob, z)
+    @test back ≈ x
+    # The transform is the logit on the population's support, `(0, 1)`.
+    @test logjac ≈ sum(@. log(x * (1 - x)))
+
+    chain = Wren.nuts(
+        Xoshiro(1), model, 100, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
+    fitted = DistributionsInference.inference_to_distribution(
+        centred_tree, chain, mean
+    )
+    @test !ComposedDistributions.has_uncertain(fitted)
 end
 
 # The three round trips below exercise the trickiest ordering/dedup cases (a

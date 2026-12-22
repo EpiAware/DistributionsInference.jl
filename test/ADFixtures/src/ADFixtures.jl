@@ -55,8 +55,8 @@ using CensoredDistributions: CensoredDistributions, double_interval_censored,
 using ModifiedDistributions: ModifiedDistributions, affine, modify
 using ModifiedDistributions: piecewise_effect, thin
 using ConvolvedDistributions: ConvolvedDistributions, convolved, difference
-using ComposedDistributions: ComposedDistributions, compose, sequential,
-    shared, uncertain
+using ComposedDistributions: ComposedDistributions, compose, pool,
+    sequential, shared, uncertain
 using DynamicPPL: DynamicPPL
 using LoweredDistributions: LoweredDistributions, PhaseType, PhaseTypeDist
 using LogDensityProblems: LogDensityProblems
@@ -313,6 +313,17 @@ function _composed_tree()
     )
 end
 
+# Two leaves whose shapes share a centred population.
+function _centred_pool_tree()
+    region() = pool(:region, LogNormal(log(2.0), 0.3); noncentred = false)
+    return compose(
+        (
+            north = uncertain(Gamma(2.0, 1.0); alpha = region()),
+            south = uncertain(Gamma(2.0, 1.0); alpha = region()),
+        )
+    )
+end
+
 @doc raw"""
     scenarios(; with_reference = false, category = :marginal)
 
@@ -425,6 +436,20 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scen(
         _unconstrained_target, [0.7, 1.1], (Constant(composed_prob),),
         "unconstrained logdensity (ComposedDistributions tree)"
+    )
+
+    # A centred pool, whose rows `extra_logprior` scores and whose transform
+    # comes from their support.
+    centred_prob = DistributionsInference.distribution_to_logdensity(
+        _centred_pool_tree(), _COMPOSED_DATA
+    )
+    scen(
+        _engine_target, [2.2, 3.1], (Constant(centred_prob),),
+        "engine logdensity (centred pool)"
+    )
+    scen(
+        _unconstrained_target, [0.7, 1.1], (Constant(centred_prob),),
+        "unconstrained logdensity (centred pool)"
     )
 
     # --- The built-in rows for standard Distributions families -------------

@@ -26,11 +26,10 @@ explicitly unless that backend is loaded.
 `VNChain` directly by mapping `θ`'s named fields back onto `obj`'s dotted
 names.
 
-An object that estimates nothing is an `ArgumentError`, as is an estimated row
-with no fixed `prior` (`prior === nothing`, scored through
-[`extra_logprior`](@ref)), which cannot be sampled through per-row `~` priors.
-Sample such an object with [`distribution_to_logdensity`](@ref) +
-`LogDensityProblemsAD` instead.
+An estimated row with no prior of its own (`prior === nothing`, scored through
+[`extra_logprior`](@ref)) has a flat density on its `support`.
+Drawing it from the prior alone gives a start point, not a prior draw.
+An object that estimates nothing is an `ArgumentError`.
 An unknown keyword is an `ArgumentError` naming it and the valid set.
 
 Because `Wren.nuts` evaluates `reconstruct_rows` under automatic

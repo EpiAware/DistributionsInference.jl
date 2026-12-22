@@ -103,13 +103,12 @@ pooled_chain = Wren.nuts(
 
 event(inference_to_distribution(pooled, pooled_chain, mean), :north)
 
-# ## The one tree PPL samplers refuse
+# ## A centred pool
 #
-# A centred pool scores its members against the reconstructed population rather
-# than against a fixed prior of their own, and neither `Wren` nor `DynamicPPL`
-# has a sampling path for that yet.
-# `distribution_to_wren` (like `distribution_to_turing`) says so instead of
-# mis-scoring the model.
+# With `noncentred = false` each district's shape is itself a parameter, scored
+# against the population rebuilt from the other parameters.
+# Centring suits data that say a lot about each district.
+# The fitting code is the same.
 
 centred_pool() = pool(:region, LogNormal(log(2.0), 0.3); noncentred = false)
 centred = compose(
@@ -120,40 +119,10 @@ centred = compose(
 )
 
 centred_data = [rand(rng, centred) for _ in 1:200]
-
-try
-    distribution_to_wren(centred, centred_data)
-catch err
-    println(sprint(showerror, err))
-end
-
-# The log-density route has no such gap, and a sampler driven by hand reads it
-# on the *constrained* scale directly.
-# The trade is the hand-written `-Inf` guard a random-walk proposal needs
-# there, since nothing stops it stepping `alpha` negative.
-# (`unconstrained = true` would need a per-row prior to build its transform,
-# which a centred row's `extra_logprior` term does not have.)
-
-centred_prob = distribution_to_logdensity(centred, centred_data)
-
-function constrained_walk(rng, prob, x, niters; stepsize = 0.05)
-    lp = DistributionsInference.logdensity(prob, x)
-    draws = Vector{Vector{Float64}}(undef, niters)
-    for i in 1:niters
-        proposal = x .+ stepsize .* randn(rng, length(x))
-        lp_new = any(<=(0), proposal) ? -Inf :
-            DistributionsInference.logdensity(prob, proposal)
-        if log(rand(rng)) < lp_new - lp
-            x, lp = proposal, lp_new
-        end
-        draws[i] = copy(x)
-    end
-    return draws
-end
-
-centred_start = Float64[row.value for row in DistributionsInference.estimated_rows(centred)]
-centred_draws = constrained_walk(Xoshiro(1), centred_prob, centred_start, 2000)[1001:end]
-centred_chain = DistributionsInference.draws_to_chain(centred, centred_draws)
+centred_chain = Wren.nuts(
+    Random.Xoshiro(1), distribution_to_wren(centred, centred_data), 300, 1;
+    adtype = Wren.AutoForwardDiff(), progress = false
+)
 event(inference_to_distribution(centred, centred_chain, mean), :north)
 
 # ## Next
