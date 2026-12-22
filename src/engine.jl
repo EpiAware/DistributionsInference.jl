@@ -83,7 +83,7 @@ directly, so it is sampleable by any LogDensityProblems consumer.
   the flat positions it scores, so [`logdensity`](@ref) sums them without a
   dynamic dispatch per row.
 - `bounds`: the range of each entry of the flat vector, from the `support` of
-  its row. A value on or outside its range scores `-Inf`.
+  its row. A value outside its range scores `-Inf`.
 - `extra_state`: [`extra_prior_state`](@ref)`(obj)`, collected once at
   construction and threaded into every [`extra_logprior`](@ref) call.
 - `concrete_fields`: `_concrete_field_candidates(obj)`, the concrete-field-
@@ -225,13 +225,26 @@ _prior_range(prior::Distributions.UnivariateDistribution) =
     Float64.((minimum(prior), maximum(prior)))
 _prior_range(_) = (-Inf, Inf)
 
-# Whether a value is on or outside its range, where the law may not exist. A
-# value that is not a number is not hidden here: it makes the score one too.
+# Whether a value is outside its range, where no law exists. A value that is not
+# a number is not hidden here: it makes the score one too.
 function _out_of_range(bounds, x)
     for (range, value) in zip(bounds, x)
-        (value <= range[1] || value >= range[2]) && return true
+        (value < range[1] || value > range[2]) && return true
     end
     return false
+end
+
+function _on_an_end(bounds, x)
+    for (range, value) in zip(bounds, x)
+        (value == range[1] || value == range[2]) && return true
+    end
+    return false
+end
+
+# A law may exist at the end of a range, as a `Poisson` does at a rate of zero,
+# or not, as a `Gamma` does not at a scale of zero and then scores `NaN`.
+function _score_at_end(score, bounds, x)
+    return isnan(score) && _on_an_end(bounds, x) ? oftype(score, -Inf) : score
 end
 
 # Two rows with one name would overwrite each other in a chain.
@@ -411,7 +424,8 @@ Where the exact form does not apply, throw an error that names the reason.
 
 # Arguments
 - `obj`: the template fittable object, carrying its [`parameter_rows`](@ref).
-- `data`: the observed records.
+- `data`: the observed records. Build a new problem for new data, because a
+  change to `data` afterwards may have no effect.
 
 # Keyword Arguments
 - `loglik`: a reducer `(obj, data) -> Real` scoring `data` against the
@@ -558,9 +572,9 @@ observations(prob::UnconstrainedLogDensity) = observations(prob.prob)
 
 function logdensity(prob::UnconstrainedLogDensity, z::AbstractVector)
     x, logjac = to_constrained(prob.prob, z)
+    # Only rounding, far enough out, puts a value on the end of its range.
+    _on_an_end(prob.prob.bounds, x) && return oftype(logjac, -Inf)
     lp = logdensity(prob.prob, x)
-    # Far enough out, the transform rounds onto the end of a range, where the
-    # log-Jacobian can be infinite too.
     return lp == -Inf ? lp : lp + logjac
 end
 
@@ -642,7 +656,9 @@ function logdensity(prob::FitLogDensity, x::AbstractVector)
     obj = reconstruct_rows(prob.obj, x)
     lp += extra_logprior(prob.obj, obj, x, prob.extra_state)
     lp == -Inf && return lp
-    return lp + prob.loglik(obj, prob.scored_data)
+    return _score_at_end(
+        lp + prob.loglik(obj, prob.scored_data), prob.bounds, x
+    )
 end
 
 # The summed row priors, group by group. A `sum` over a generator of loaded

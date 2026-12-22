@@ -530,7 +530,12 @@ end
     @test logdensity(prob, [-0.5, 2.0]) == -Inf
     @test isfinite(logdensity(prob, [1.5, 2.0]))
     @test iszero(ForwardDiff.gradient(x -> logdensity(prob, x), [-0.5, 2.0]))
-    # The ends of a range too, where the law may not exist.
+    # At the end of a range the law may not exist, or it may.
+    for (count, expected) in ((0, 0.0), (1, -Inf))
+        counts = to_logdensity(Poisson(1.0), [count])
+        @test logdensity(counts, [0.0]) ==
+            logpdf(only(counts.flat_priors), 0.0) + expected
+    end
     for d in (Gamma(2.0, 1.0), Weibull(2.0, 1.0), Normal(2.0, 1.0))
         @test logdensity(to_logdensity(d, [0.2, 0.4]), [1.0, 0.0]) == -Inf
     end
