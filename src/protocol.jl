@@ -8,17 +8,23 @@
 
 @doc "
 
-The scalar parameter rows of a fittable object.
+The parameter rows of a fittable object.
 
-`parameter_rows(obj)` returns an iterable of rows, one per scalar parameter of
-`obj`, each a `NamedTuple` with fields:
+`parameter_rows(obj)` returns an iterable of rows, one per parameter of `obj`,
+each a `NamedTuple` with fields:
 
 - `name`: a `Symbol` identifying the parameter (a dotted path for a nested
   parameter, e.g. `Symbol(\"onset.shape\")`).
-- `value`: the parameter's current value.
-- `prior`: the attached prior (a `UnivariateDistribution`) if the parameter is
-  estimated, or `nothing` if it is fixed at `value`.
-- `support`: the `(lower, upper)` bounds of the parameter's admissible domain.
+- `value`: the parameter's current value, a number or an array of any shape.
+- `prior`: the attached prior if the parameter is estimated, or `nothing` if it
+  is fixed at `value`. It is a distribution of the same size as `value`: a
+  univariate one for a number, and one distribution over the whole array for an
+  array. `product_distribution(priors)` gives each element its own prior.
+- `support`: the `(lower, upper)` bounds of the parameter's admissible domain,
+  or of every element of an array.
+
+An array takes one entry of the flat vector per element, in column-major
+order.
 
 A parameter estimated under an object-dependent prior (e.g. a hierarchical
 population term whose log-density depends on other reconstructed parameters,
@@ -107,8 +113,9 @@ end
 
 The estimated parameter dimension of a fittable object.
 
-`flat_dimension(obj)` is the number of scalar estimated parameters: the count
-of [`parameter_rows`](@ref)`(obj)` rows whose `prior` is not `nothing`. An
+`flat_dimension(obj)` is the number of values an object estimates: one for each
+[`estimated_rows`](@ref)`(obj)` row that holds a number, and one per element
+for a row that holds an array. An
 object with no estimated rows has flat dimension 0. It is the length of the
 flat vector [`reconstruct_rows`](@ref) consumes and the engine's
 [`logdensity`](@ref) evaluates on.
@@ -137,8 +144,35 @@ This counts the estimated rows of this package's own layout, which differs from
 - [`estimated_rows`](@ref): the rows this counts.
 "
 function flat_dimension(obj)
-    return length(estimated_rows(obj))
+    return sum(_row_length, estimated_rows(obj); init = 0)
 end
+
+_row_size(row) = row.value isa AbstractArray ? size(row.value) : ()
+_row_length(row) = prod(_row_size(row))
+
+# Where each row sits in the flat vector: an index for a number, a range for an
+# array.
+function _row_slots(rows)
+    slots = Union{Int, UnitRange{Int}}[]
+    n = 0
+    for row in rows
+        len = _row_length(row)
+        push!(slots, row.value isa AbstractArray ? ((n + 1):(n + len)) : n + 1)
+        n += len
+    end
+    return slots
+end
+
+# One row's value read from the flat vector, in the row's own shape, and
+# written back to it.
+_read_slot(x, i::Int, ::Tuple{}) = x[i]
+_read_slot(x, r::UnitRange, ::Tuple{Int}) = x[r]
+_read_slot(x, r::UnitRange, dims::Dims) = reshape(x[r], dims)
+_write_slot!(x, i::Int, value) = (x[i] = value; x)
+_write_slot!(x, r::UnitRange, value) = copyto!(x, first(r), value, 1, length(r))
+
+# The flat vector of a collection of row values.
+_flatten(values) = vcat(map(v -> v isa AbstractArray ? vec(v) : v, values)...)
 
 @doc "
 
@@ -229,7 +263,8 @@ end
 function reconstruct_rows(
         rows::AbstractVector{<:NamedTuple}, x::AbstractVector
     )
-    n = count(row -> row.prior !== nothing, rows)
+    estimated = findall(row -> row.prior !== nothing, rows)
+    n = sum(i -> _row_length(rows[i]), estimated; init = 0)
     length(x) == n || throw(
         DimensionMismatch(
             "flat vector has length $(length(x)) but $(length(rows)) row(s) " *
@@ -237,17 +272,19 @@ function reconstruct_rows(
         )
     )
     n == 0 && return collect(rows)
-    idx = Vector{Int}(undef, length(rows))
-    j = 0
-    for i in eachindex(rows)
-        idx[i] = rows[i].prior === nothing ? 0 : (j += 1)
-    end
+    slot = Dict(zip(estimated, _row_slots(rows[estimated])))
     T = float(eltype(x))
-    return map(rows, idx) do row, k
-        value = k == 0 ? row.value : x[k]
-        return merge(row, (; value = convert(T, value)))
+    return map(eachindex(rows)) do i
+        row = rows[i]
+        value = haskey(slot, i) ? _read_slot(x, slot[i], _row_size(row)) :
+            row.value
+        return merge(row, (; value = _with_eltype(T, value)))
     end
 end
+
+_with_eltype(::Type{T}, value::Real) where {T} = convert(T, value)
+_with_eltype(::Type{T}, value::AbstractArray) where {T} =
+    convert(AbstractArray{T}, value)
 
 # The concrete-field-under-AD guard, run just before `reconstruct_rows` at
 # both call sites so a concretely-typed estimated field fails legibly rather
@@ -290,12 +327,12 @@ empty list and [`logdensity`](@ref)'s per-evaluation guard is a single
 function _concrete_field_candidates(objtype, rows)
     wrapper = objtype.name.wrapper
     out = Tuple{Int, Symbol, DataType}[]
-    for i in eachindex(rows)
-        name = rows[i].name
+    for (slot, row) in zip(_row_slots(rows), rows)
+        name = row.name
         hasfield(objtype, name) || continue
         declared = fieldtype(wrapper, name)
         isconcretetype(declared) || continue
-        push!(out, (i, name, declared))
+        push!(out, (first(slot), name, declared))
     end
     return out
 end

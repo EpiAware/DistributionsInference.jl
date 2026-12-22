@@ -1,8 +1,7 @@
 # # [Fitting a custom distribution](@id custom-distribution)
 #
 # A distribution written by hand becomes fittable by answering two questions:
-# what are its scalar parameters, and how does it rebuild itself from a flat
-# vector.
+# what are its parameters, and how does it rebuild itself from a flat vector.
 # Nothing else changes.
 #
 # This tutorial writes those two methods for a Weibull-backed delay, samples the
@@ -15,7 +14,7 @@ using DistributionsInference, Distributions, Random
 
 # ## Declaring the parameters
 #
-# [`parameter_rows`](@ref) returns one row per scalar parameter, carrying its
+# [`parameter_rows`](@ref) returns one row per parameter, carrying its
 # name, current value, prior and support.
 # A row with a prior is estimated; a row with `prior = nothing` is held fixed.
 # [`reconstruct_rows`](@ref DistributionsInference.reconstruct_rows) is the one place the
@@ -241,6 +240,73 @@ objective_to_distribution(ml_prob, Optim.minimizer(ml_result)).shape
 
 # The data pull the shape above the prior mean of 2 either way, and the diffuse
 # prior pulls it back less.
+
+# ## A parameter that is an array
+#
+# A row can hold an array, with one prior over the whole of it.
+# Here the weekly log mean of some counts follows a random walk.
+# The walk is built from standard normal steps `z` and a step size `sigma`, so
+# both are estimated under priors that do not depend on each other.
+
+using LinearAlgebra
+
+struct RandomWalkCounts{S <: Real, V <: AbstractVector}
+    sigma::S
+    z::V
+end
+
+log_mean(d::RandomWalkCounts) = cumsum(d.sigma .* d.z)
+
+function DistributionsInference.parameter_rows(d::RandomWalkCounts)
+    n = length(d.z)
+    return [
+        (
+            name = :sigma, value = d.sigma,
+            prior = LogNormal(log(0.5), 0.5), support = (0.0, Inf),
+        ),
+        (
+            name = :z, value = d.z, prior = MvNormal(zeros(n), I),
+            support = (-Inf, Inf),
+        ),
+    ]
+end
+
+# The flat vector holds the elements of `z` in the places after `sigma`.
+
+function DistributionsInference.reconstruct_rows(
+        d::RandomWalkCounts, x::AbstractVector
+    )
+    return RandomWalkCounts(x[1], x[2:end])
+end
+
+# The counts are one series rather than separate records, so the likelihood
+# scores them together.
+
+counts = [1, 2, 4, 5, 9, 14, 12, 8]
+function count_loglik(d, counts)
+    return sum(logpdf.(Poisson.(exp.(log_mean(d))), counts))
+end
+
+walk = RandomWalkCounts(0.5, zeros(length(counts)))
+walk_prob = distribution_to_logdensity(
+    walk, counts; loglik = count_loglik, unconstrained = true
+)
+walk_result = Optim.optimize(
+    logdensity_to_objective(walk_prob),
+    DistributionsInference.to_unconstrained(walk_prob), LBFGS()
+)
+walk_fit = objective_to_distribution(walk_prob, Optim.minimizer(walk_result))
+round.(exp.(log_mean(walk_fit)); digits = 1)
+
+# A chain from any of the samplers holds `z` as one parameter whose draws are
+# vectors, and [`inference_to_distribution`](@ref) averages it element by
+# element.
+#
+# When each element has its own prior, use `product_distribution` on an array
+# of priors.
+# The array can have any shape, and the prior must have the same one.
+
+product_distribution([LogNormal(0.0, 0.3), LogNormal(0.2, 0.3)])
 
 # ## Next
 #

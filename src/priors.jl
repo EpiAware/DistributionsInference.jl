@@ -49,6 +49,7 @@ parameter's own name (the last dotted segment of `name`, e.g. `:shape` from
 
 The spread `scale` is `max(abs(value), 1)`, a weakly-informative width that
 scales with the parameter's magnitude.
+A row that holds an array gets this prior for each element.
 
 # Arguments
 - `row`: a [`parameter_rows`](@ref) row `(; name, value, prior, support)`.
@@ -71,6 +72,11 @@ true
 - [`with_priors`](@ref): assembles a full row set from this default.
 "
 function default_prior(row)
+    if row.value isa AbstractArray
+        return Distributions.product_distribution(
+            map(v -> default_prior(merge(row, (; value = v))), row.value)
+        )
+    end
     lo, hi = row.support
     own = _own_param_name(row.name)
     kind = if lo == 0 && hi == 1

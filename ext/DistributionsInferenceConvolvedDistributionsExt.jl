@@ -24,7 +24,7 @@ module DistributionsInferenceConvolvedDistributionsExt
 
 using ConvolvedDistributions: ConvolvedDistributions, Convolved, Difference,
     convolved, difference
-using DistributionsInference: DistributionsInference, estimated_rows, _share_tag
+using DistributionsInference: DistributionsInference, flat_dimension, _share_tag
 import DistributionsInference: parameter_rows, reconstruct_rows
 
 const _Convolution = Union{Convolved, Difference}
@@ -95,7 +95,7 @@ function _plan!(plan, tags, offsets, d::_Convolution, pos)
 end
 
 function _plan!(plan, tags, offsets, leaf, pos)
-    n = length(estimated_rows(leaf))
+    n = flat_dimension(leaf)
     tag = _share_tag(leaf)
     seen = tag === nothing ? nothing : findfirst(==(tag), tags)
     if seen !== nothing
@@ -128,7 +128,7 @@ function _rebuild(leaf, x, plan, k)
 end
 
 function reconstruct_rows(d::_Convolution, x::AbstractVector)
-    expected = length(estimated_rows(d))
+    expected = flat_dimension(d)
     expected == length(x) || throw(
         DimensionMismatch(
             "flat vector has length $(length(x)) but $(nameof(typeof(d))) " *

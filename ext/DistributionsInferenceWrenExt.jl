@@ -10,7 +10,7 @@ module DistributionsInferenceWrenExt
 using DistributionsInference: DistributionsInference, template, flat_priors,
     extra_logprior, estimated_rows, reconstruct_rows,
     distribution_to_logdensity, _check_generic_fields, _require_estimated,
-    _check_keywords
+    _check_keywords, _flatten
 import DistributionsInference: distribution_to_wren,
     inference_to_distribution, inference_to_parameters
 using Distributions: Distributions
@@ -30,8 +30,7 @@ end
         obj_template, scored_data, loglik, extra_state, concrete_fields, nt_dist
     )
     θ ~ nt_dist
-    # `promote` avoids `Real[]` when priors mix `Int` and `Float64` params.
-    x = collect(promote(values(θ)...))
+    x = _flatten(values(θ))
     _check_generic_fields(typeof(obj_template), concrete_fields, x)
     obj = reconstruct_rows(obj_template, x)
     extra = extra_logprior(obj_template, obj, x, extra_state)

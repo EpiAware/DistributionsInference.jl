@@ -107,8 +107,19 @@ end
 # `inference_to_distribution`.
 function _reconstruct_summary(obj, chain::FlexiChains.FlexiChain, summary, idx)
     rows = estimated_rows(obj)
-    vals = [summary(vec(_chain_column(chain, row.name))[idx]) for row in rows]
-    return reconstruct_rows(obj, vals)
+    vals = [
+        _summarise(summary, vec(_chain_column(chain, row.name))[idx])
+            for row in rows
+    ]
+    return reconstruct_rows(obj, _flatten(vals))
+end
+
+_summarise(summary, draws) = summary(draws)
+# The draws of an array are reduced element by element.
+function _summarise(summary, draws::AbstractVector{<:AbstractArray})
+    return [
+        summary([draw[i] for draw in draws]) for i in eachindex(first(draws))
+    ]
 end
 
 # Only the 2-argument `inference_to_distribution` (the `MixtureModel` form)
