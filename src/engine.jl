@@ -356,7 +356,7 @@ An object that estimates nothing is an `ArgumentError` too. Read
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using DistributionsInference, Distributions, LogDensityProblems
 using DistributionsInference: to_logdensity
 
 struct ToyLeaf
@@ -380,7 +380,7 @@ end
 leaf = ToyLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
 prob = to_logdensity(leaf, data)
-DistributionsInference.flat_dimension(leaf)
+LogDensityProblems.dimension(prob)
 
 # output
 
@@ -391,7 +391,7 @@ A conditionally exact likelihood, chosen by predicate and passed straight in
 as `loglik`:
 
 ```jldoctest
-using DistributionsInference, Distributions
+using DistributionsInference, Distributions, LogDensityProblems
 using DistributionsInference: to_logdensity
 
 struct ToyLeaf2
@@ -427,7 +427,7 @@ end
 leaf2 = ToyLeaf2(2.0, 1.0)
 data2 = [1.5, 2.0, 3.2]
 prob2 = to_logdensity(leaf2, data2; loglik = chosen_loglik)
-DistributionsInference.flat_dimension(leaf2)
+LogDensityProblems.dimension(prob2)
 
 # output
 
@@ -528,13 +528,11 @@ directly, with no Jacobian correction (an unconstrained-scale transform is a
 log-densities at `x`, plus [`extra_logprior`](@ref) (an object-dependent
 prior term; `0.0` unless `prob.obj` overrides it), plus the data
 log-likelihood of the object reconstructed there via [`reconstruct_rows`](@ref).
-`x` is [`flat_dimension`](@ref)`(prob.obj)` long — empty when `prob.obj`
-estimates nothing, where `logdensity` is just the data likelihood.
+`x` is `LogDensityProblems.dimension(prob)` long.
 
 # Arguments
 - `prob`: the assembled [`FitLogDensity`](@ref).
-- `x`: an estimated flat parameter vector of length
-  [`flat_dimension`](@ref)`(prob.obj)`.
+- `x`: an estimated flat parameter vector, one entry per estimated value.
 
 # Examples
 ```jldoctest

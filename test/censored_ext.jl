@@ -38,7 +38,7 @@ end
         @test [row.name for row in rows] == [:alpha, :theta]
         @test [row.value for row in rows] == [2.0, 1.0]
         @test all(row -> row.prior !== nothing, rows)
-        @test DistributionsInference.flat_dimension(d) == 2
+        @test DistributionsInference._flat_length(d) == 2
     end
 end
 
@@ -111,7 +111,7 @@ end
     )
     data = [rand(Xoshiro(i), truth) for i in 1:400]
     template = mk(2.0, 1.0)
-    @test DistributionsInference.flat_dimension(template) == 2
+    @test DistributionsInference._flat_length(template) == 2
     fitted = optim_fit(template, data)
     fitted_a = get_dist(event(fitted, :a))
     @test abs(mean(fitted_a) - mean(Gamma(2.5, 1.2))) < 0.5

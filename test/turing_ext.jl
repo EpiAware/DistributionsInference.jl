@@ -97,7 +97,6 @@
     DistributionsInference.estimated_rows(d::NoPriorLeaf) = [
         DistributionsInference.parameter_rows(d)[1],
     ]
-    DistributionsInference.flat_dimension(::NoPriorLeaf) = 1
     function DistributionsInference.reconstruct_rows(
             d::NoPriorLeaf, x::AbstractVector
         )
@@ -334,7 +333,7 @@ end
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2]
-    @test DistributionsInference.flat_dimension(fixed_leaf) == 0
+    @test DistributionsInference._flat_length(fixed_leaf) == 0
     err = try
         DistributionsInference.to_turing(fixed_leaf, data)
         nothing

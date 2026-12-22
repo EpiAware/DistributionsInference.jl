@@ -1,5 +1,5 @@
 # DistributionsInference × ComposedDistributions (DI#5): `parameter_rows`,
-# `estimated_rows`, `flat_dimension`, `reconstruct_rows` and `extra_logprior`
+# `estimated_rows`, `reconstruct_rows` and `extra_logprior`
 # for a composed distribution over CD's public codec, checked against CD's own
 # equivalents across plain, pooled, `Resolve`-Dirichlet and shared-tag trees.
 # `logdensity` is checked against reference values baked in from CD 0.1.1's
@@ -81,21 +81,21 @@ end
     @test only(est).name == Symbol("onset_admit.alpha")
 end
 
-@testitem "flat_dimension/estimated_rows agree with CD across tree shapes" setup = [ComposedFixture] begin
+@testitem "estimated_rows agree with CD across tree shapes" setup = [ComposedFixture] begin
     for tree in (
             plain_tree, noncentred_tree, centred_tree, resolve_tree,
             shared_tree,
         )
         n = ComposedDistributions.flat_dimension(tree)
-        @test DistributionsInference.flat_dimension(tree) == n
+        @test DistributionsInference._flat_length(tree) == n
         @test length(DistributionsInference.estimated_rows(tree)) == n
     end
-    @test DistributionsInference.flat_dimension(noncentred_tree) == 5
-    @test DistributionsInference.flat_dimension(centred_tree) == 2
+    @test DistributionsInference._flat_length(noncentred_tree) == 5
+    @test DistributionsInference._flat_length(centred_tree) == 2
     # A K=2 Dirichlet Resolve estimates one stick coordinate.
-    @test DistributionsInference.flat_dimension(resolve_tree) == 1
+    @test DistributionsInference._flat_length(resolve_tree) == 1
     # A shared tag is inventoried once, not once per occurrence.
-    @test DistributionsInference.flat_dimension(shared_tree) == 1
+    @test DistributionsInference._flat_length(shared_tree) == 1
 end
 
 @testitem "estimated_rows: a centred-pooled row's DI prior is nothing" setup = [
@@ -270,7 +270,7 @@ end
     using FlexiChains
 
     tree = noncentred_tree
-    n = DistributionsInference.flat_dimension(tree)
+    n = DistributionsInference._flat_length(tree)
     # Distinct per-dimension offsets, so a row read back under the wrong
     # dotted name is caught rather than masked by a shared value.
     draws = [[0.05 * i + 0.01 * j for j in 1:n] for i in 1:20]
@@ -423,7 +423,7 @@ end
     @test [row.name for row in rows] ==
         Symbol.(["a.alpha", "a.theta", "b.mu", "b.sigma"])
     @test all(row -> row.prior isa Distributions.Distribution, rows)
-    @test DistributionsInference.flat_dimension(tree) == 4
+    @test DistributionsInference._flat_length(tree) == 4
     @test length(DistributionsInference.estimated_rows(tree)) == 4
     data = [rand(Random.Xoshiro(i), plain) for i in 1:50]
     prob = DistributionsInference.to_logdensity(tree, data)
@@ -446,7 +446,7 @@ end
         )
     )
     truncated_tree = truncated(tree; on = :admit)
-    @test DistributionsInference.flat_dimension(truncated_tree) == 1
+    @test DistributionsInference._flat_length(truncated_tree) == 1
     estimated = DistributionsInference.estimated_rows(truncated_tree)
     @test [r.name for r in estimated] == [Symbol("infection_onset.alpha")]
 
@@ -477,7 +477,7 @@ end
     )
     rows = DistributionsInference.parameter_rows(leaf)
     @test [r.name for r in rows] == [:alpha, :theta]
-    @test DistributionsInference.flat_dimension(leaf) == 2
+    @test DistributionsInference._flat_length(leaf) == 2
     @test length(DistributionsInference.estimated_rows(leaf)) == 2
     fitted = DistributionsInference.reconstruct_rows(leaf, [2.5, 1.0])
     @test fitted == Gamma(2.5, 1.0)

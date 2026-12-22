@@ -114,7 +114,7 @@ end
     using FlexiChains: FlexiChains
 
     fixed_leaf = GammaLeaf(2.0, 1.0)  # no prior: nothing estimated
-    @test DistributionsInference.flat_dimension(fixed_leaf) == 0
+    @test DistributionsInference._flat_length(fixed_leaf) == 0
 
     chain = FlexiChains.FlexiChain{Symbol}(
         5, 1, Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()

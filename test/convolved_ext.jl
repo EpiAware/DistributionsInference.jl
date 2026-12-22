@@ -20,7 +20,7 @@ end
     ]
     @test [row.value for row in rows] == [2.0, 1.5, 0.5, 0.4]
     @test all(row -> row.prior isa Distribution, rows)
-    @test DistributionsInference.flat_dimension(d) == 4
+    @test DistributionsInference._flat_length(d) == 4
 end
 
 @testitem "Convolved reconstruct_rows rebuilds each component and keeps the solver" begin
@@ -112,7 +112,7 @@ end
             "inc.sigma"
         ),
     ]
-    @test DistributionsInference.flat_dimension(si) == 4
+    @test DistributionsInference._flat_length(si) == 4
 
     rebuilt = DistributionsInference.reconstruct_rows(si, [2.5, 1.5, 1.2, 0.4])
     @test rebuilt.components[1] == Gamma(2.5, 1.5)

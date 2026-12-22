@@ -60,7 +60,7 @@ end
     using Statistics: mean
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)  # no prior: nothing estimated
-    @test DistributionsInference.flat_dimension(fixed_leaf) == 0
+    @test DistributionsInference._flat_length(fixed_leaf) == 0
 
     chain_mat = DistributionsInference.to_chain(fixed_leaf, zeros(0, 5))
     chain_vec = DistributionsInference.to_chain(

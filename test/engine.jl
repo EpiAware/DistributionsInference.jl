@@ -7,7 +7,7 @@
     data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
     prob = DistributionsInference.to_logdensity(leaf, data)
 
-    @test DistributionsInference.flat_dimension(leaf) == 1
+    @test DistributionsInference._flat_length(leaf) == 1
     x = [2.5]
     expected = logpdf(LogNormal(log(2.0), 0.2), 2.5) +
         sum(y -> logpdf(Gamma(2.5, leaf.scale), y), data)
@@ -23,7 +23,7 @@
     fixed_prob = DistributionsInference.FitLogDensity(
         fixed_leaf, data, DistributionsInference._default_loglik
     )
-    @test DistributionsInference.flat_dimension(fixed_leaf) == 0
+    @test DistributionsInference._flat_length(fixed_leaf) == 0
     @test DistributionsInference.logdensity(fixed_prob, Float64[]) ≈
         sum(y -> logpdf(Gamma(2.0, 1.0), y), data)
 
@@ -241,7 +241,7 @@ end
     prob = DistributionsInference.to_logdensity(leaf, data)
 
     @test LogDensityProblems.dimension(prob) ==
-        DistributionsInference.flat_dimension(leaf) == 1
+        DistributionsInference._flat_length(leaf) == 1
     @test LogDensityProblems.capabilities(typeof(prob)) ==
         LogDensityProblems.LogDensityOrder{0}()
 

@@ -26,8 +26,7 @@ lives in the `DistributionsInferenceBijectorsExt` extension.
 # Arguments
 - `prob`: the assembled [`FitLogDensity`](@ref) or
   [`UnconstrainedLogDensity`](@ref).
-- `z`: an unconstrained flat vector of length
-  [`flat_dimension`](@ref)`(prob.obj)`.
+- `z`: an unconstrained flat vector, one entry per estimated value.
 
 # Examples
 ```jldoctest
@@ -100,8 +99,7 @@ lives in the `DistributionsInferenceBijectorsExt` extension.
 
 # Arguments
 - `prob`: the assembled [`FitLogDensity`](@ref).
-- `x`: a constrained estimated flat vector of length
-  [`flat_dimension`](@ref)`(prob.obj)`.
+- `x`: a constrained estimated flat vector, one entry per estimated value.
 
 # Examples
 ```jldoctest

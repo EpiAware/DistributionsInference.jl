@@ -62,11 +62,13 @@ DistributionsInference.reconstruct_rows(delay, [1 // 2])
 # ## Scoring a parameter vector
 #
 # [`to_logdensity`](@ref) packages the distribution and the data
-# into a log-density over the estimated rows alone, and
-# [`flat_dimension`](@ref DistributionsInference.flat_dimension) counts them.
+# into a log-density over the estimated rows alone.
+# Its dimension is the number of values to estimate.
+
+using LogDensityProblems
 
 prob = to_logdensity(delay, data)
-DistributionsInference.flat_dimension(delay)
+LogDensityProblems.dimension(prob)
 
 # [`logdensity`](@ref DistributionsInference.logdensity) adds the prior's
 # log-density at that value to the data likelihood of the distribution rebuilt
@@ -85,7 +87,7 @@ DistributionsInference.logdensity(prob, [2.0])
 # It needs `Bijectors`.
 # The sampler is yours: a short random-walk Metropolis loop is enough here.
 
-using Bijectors, LogDensityProblems
+using Bijectors
 
 uprob = to_logdensity(delay, data; unconstrained = true)
 

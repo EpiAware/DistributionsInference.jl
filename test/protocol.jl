@@ -36,7 +36,7 @@
     function DistributionsInference.reconstruct_rows(
             d::ToyGammaLeaf, x::AbstractVector
         )
-        n = DistributionsInference.flat_dimension(d)
+        n = DistributionsInference._flat_length(d)
         length(x) == n || throw(
             DimensionMismatch(
                 "ToyGammaLeaf has $n estimated parameter(s), got $(length(x))"
@@ -77,7 +77,7 @@ end
     # Everything built on `parameter_rows` inherits the same clear error
     # rather than a `MethodError` from somewhere further in.
     @test_throws ArgumentError DistributionsInference.estimated_rows(1)
-    @test_throws ArgumentError DistributionsInference.flat_dimension(1)
+    @test_throws ArgumentError DistributionsInference._flat_length(1)
 end
 
 @testitem "parameter_rows: bare row vector is its own identity" setup = [
@@ -116,12 +116,12 @@ end
     @test isempty(DistributionsInference.estimated_rows(fixed_rows))
 end
 
-@testitem "flat_dimension: counts the estimated rows" setup = [ToyFixture] begin
+@testitem "the flat vector has an entry for each of the estimated rows" setup = [ToyFixture] begin
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    @test DistributionsInference.flat_dimension(leaf) == 1
+    @test DistributionsInference._flat_length(leaf) == 1
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
-    @test DistributionsInference.flat_dimension(fixed_leaf) == 0
+    @test DistributionsInference._flat_length(fixed_leaf) == 0
 end
 
 @testitem "reconstruct_rows: rebuilds the estimated parameter, holds the fixed one" setup = [ToyFixture] begin
@@ -175,7 +175,6 @@ end
     DistributionsInference.estimated_rows(d::PenalisedLeaf) = [
         DistributionsInference.parameter_rows(d)[1],
     ]
-    DistributionsInference.flat_dimension(::PenalisedLeaf) = 1
     function DistributionsInference.reconstruct_rows(
             d::PenalisedLeaf, x::AbstractVector
         )

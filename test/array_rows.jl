@@ -47,11 +47,11 @@ end
     ArrayRowFixture,
 ] begin
     using DistributionsInference, Distributions, LogDensityProblems
-    using DistributionsInference: flat_dimension, logdensity, reconstruct_rows,
+    using DistributionsInference: _flat_length, logdensity, reconstruct_rows,
         to_logdensity
 
     walk, y = WalkFit(0.3, zeros(3)), [1, 2, 4]
-    @test flat_dimension(walk) == 4
+    @test _flat_length(walk) == 4
     prob = to_logdensity(walk, y; loglik = walk_loglik)
     @test LogDensityProblems.dimension(prob) == 4
     x = [0.4, 0.3, -0.2, 0.7]
@@ -59,7 +59,7 @@ end
         sum(logpdf.(Normal(), x[2:4])) + walk_loglik(WalkFit(0.4, x[2:4]), y)
     @test_throws DimensionMismatch logdensity(prob, x[1:2])
 
-    @test flat_dimension(rows) == 5
+    @test _flat_length(rows) == 5
     x = [1.1, 0.9, 0.3, 1.7, 0.6]
     A = [1.1 0.3; 0.9 1.7]
     prob = to_logdensity(rows, nothing; loglik = none)

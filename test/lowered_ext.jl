@@ -42,7 +42,7 @@ end
     for obj in (erlang, coxian, chain), row in parameter_rows(obj)
         @test row.support == (0.0, Inf)
         @test row.prior isa Distribution
-        @test DistributionsInference.flat_dimension(obj) ==
+        @test DistributionsInference._flat_length(obj) ==
             length(parameter_rows(obj))
     end
 end
@@ -98,7 +98,7 @@ end
     rows = parameter_rows(d)
     @test [row.name for row in rows] == [:rate_1_2, :exit_2, :occurrence]
     @test rows[end].prior === nothing
-    @test DistributionsInference.flat_dimension(d) == 2
+    @test DistributionsInference._flat_length(d) == 2
     rebuilt = DistributionsInference.reconstruct_rows(d, [3.0, 1.5])
     @test rebuilt.occurrence == 0.8
     @test rebuilt.pt.S == [-3.0 3.0; 0.0 -1.5]

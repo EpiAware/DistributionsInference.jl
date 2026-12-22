@@ -29,7 +29,7 @@ end
         rows = DistributionsInference.estimated_rows(d)
         @test [row.name for row in rows] == [:alpha, :theta]
         @test [row.value for row in rows] == [2.0, 1.0]
-        @test DistributionsInference.flat_dimension(d) == 2
+        @test DistributionsInference._flat_length(d) == 2
     end
     rows = parameter_rows(modify(LogNormal(1.5, 0.5), 0.2; link = identity))
     @test [row.name for row in rows] == [:mu, :sigma, :effect]
@@ -42,7 +42,7 @@ end
     @test rows[3].value == 0.3
     @test rows[3].support == (0.0, 1.0)
     @test rows[3].prior === nothing
-    @test DistributionsInference.flat_dimension(d) == 2
+    @test DistributionsInference._flat_length(d) == 2
     @test length(DistributionsInference.estimated_rows(d)) == 2
 end
 
@@ -214,7 +214,7 @@ end
     ]
     @test [r.value for r in rows[3:end]] == [1.0, 3.0, 0.2, 0.5, 0.9]
     @test all(r -> r.prior === nothing, rows[3:end])
-    @test DistributionsInference.flat_dimension(d) == 2
+    @test DistributionsInference._flat_length(d) == 2
     rebuilt = DistributionsInference.reconstruct_rows(d, [3.0, 1.5])
     @test rebuilt isa ModifiedDistributions.TimeThinned
     @test ModifiedDistributions.get_dist(rebuilt) == Gamma(3.0, 1.5)

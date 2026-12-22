@@ -86,7 +86,7 @@ end
 
     # The result is directly usable as a fittable object.
     # All now priored.
-    @test DistributionsInference.flat_dimension(priored) == 3
+    @test DistributionsInference._flat_length(priored) == 3
 end
 
 @testitem "with_priors: a custom default function is honoured" begin

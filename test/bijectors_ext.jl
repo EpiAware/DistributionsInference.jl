@@ -104,7 +104,7 @@ end
     prob = DistributionsInference.to_logdensity(
         leaf, data; loglik = zero_lik
     )
-    n = DistributionsInference.flat_dimension(leaf)
+    n = DistributionsInference._flat_length(leaf)
     @test n == 2 == length(prob.flat_priors)
 
     z = [-0.4, 0.7]
@@ -173,7 +173,7 @@ end
     prob = DistributionsInference.to_logdensity(
         leaf, Float64[]; loglik = zero_lik
     )
-    @test DistributionsInference.flat_dimension(leaf) == 3
+    @test DistributionsInference._flat_length(leaf) == 3
 
     # Chosen so the three constrained values land in disjoint places: `mu` is
     # negative, `sigma` is above 1, and `p` is inside `(0, 1)`. A permuted
@@ -216,7 +216,7 @@ end
     data = Float64[]
     zero_lik(d, ds) = 0.0
     prob = DistributionsInference.FitLogDensity(fixed_leaf, data, zero_lik)
-    @test DistributionsInference.flat_dimension(fixed_leaf) == 0
+    @test DistributionsInference._flat_length(fixed_leaf) == 0
 
     x, logjac = DistributionsInference.to_constrained(prob, Float64[])
     @test isempty(x)
@@ -232,7 +232,7 @@ end
     prob = DistributionsInference.to_logdensity(
         leaf, data; loglik = zero_lik
     )
-    n = DistributionsInference.flat_dimension(leaf)
+    n = DistributionsInference._flat_length(leaf)
     z = [-0.3, 0.5]
     x, logjac = DistributionsInference.to_constrained(prob, z)
 
@@ -310,7 +310,7 @@ end
     data = [1.5, 2.0, 3.2, 2.8]
     prob = DistributionsInference.to_logdensity(leaf, data)
 
-    n = DistributionsInference.flat_dimension(leaf)
+    n = DistributionsInference._flat_length(leaf)
     z0 = fill(0.1, n)
     function target(z)
         x, logjac = DistributionsInference.to_constrained(prob, z)

@@ -76,7 +76,7 @@ order), so the result reads back onto `obj` with
 [`from_inference`](@ref).
 `draws` is accepted in either raw shape a `LogDensityProblems`-compatible
 sampler hands back: a `dim x niter` matrix, or a `niter`-length vector of
-`dim`-length vectors, where `dim` is [`flat_dimension`](@ref)`(obj)`. An
+`dim`-length vectors, where `dim` is the number of estimated values. An
 object estimating nothing (`dim == 0`) still needs `draws` to carry the draw
 count — pass a `(0, niter)` matrix or a `niter`-length vector of empty
 vectors.

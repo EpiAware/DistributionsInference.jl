@@ -35,7 +35,7 @@
     function DistributionsInference.reconstruct_rows(
             d::GammaLeaf, x::AbstractVector
         )
-        n = DistributionsInference.flat_dimension(d)
+        n = DistributionsInference._flat_length(d)
         n == 0 && return Gamma(d.shape, d.scale)
         return Gamma(x[1], d.scale)
     end
@@ -473,7 +473,7 @@ end
     using Statistics: mean
 
     fixed_leaf = GammaLeaf(2.0, 1.0)  # no prior: nothing estimated
-    @test DistributionsInference.flat_dimension(fixed_leaf) == 0
+    @test DistributionsInference._flat_length(fixed_leaf) == 0
 
     chain = FlexiChains.FlexiChain{Symbol}(
         5, 1, Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()

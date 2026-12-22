@@ -33,7 +33,7 @@ parameter_rows(tree)
 
 # One row of the four carries a prior, so the fit has one parameter.
 
-DistributionsInference.flat_dimension(tree)
+[row.name for row in DistributionsInference.estimated_rows(tree)]
 
 # ## Fitting it
 #

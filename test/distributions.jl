@@ -35,7 +35,7 @@ end
     for (d, _, _) in families
         rows = parameter_rows(d)
         @test all(row -> row.prior !== nothing, rows)
-        @test DistributionsInference.flat_dimension(d) == length(rows)
+        @test DistributionsInference._flat_length(d) == length(rows)
     end
     # The default follows the parameter, not the family.
     rows = parameter_rows(NegativeBinomial(3.0, 0.4))
@@ -88,7 +88,7 @@ end
     rows = parameter_rows(template)
     @test rows[1].prior == LogNormal(0.0, 0.5)
     @test rows[2].prior == parameter_rows(Gamma(2.0, 1.0))[2].prior
-    @test DistributionsInference.flat_dimension(template) == 2
+    @test DistributionsInference._flat_length(template) == 2
     @test reconstruct_rows(template, [3.0, 1.5]) === Gamma(3.0, 1.5)
 end
 

@@ -27,7 +27,7 @@ end
     @test [r.value for r in rows] == [1.0, 0.5]
     @test all(r -> r.support == (0.0, Inf), rows)
     @test all(r -> r.prior isa Distribution, rows)
-    @test DistributionsInference.flat_dimension(NegBin(1.0, 0.5)) == 2
+    @test DistributionsInference._flat_length(NegBin(1.0, 0.5)) == 2
     rebuilt = DistributionsInference.reconstruct_rows(
         NegBin(1.0, 0.5), [2.0, 3.0]
     )
