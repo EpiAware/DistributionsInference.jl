@@ -9,7 +9,8 @@ module DistributionsInferenceWrenExt
 
 using DistributionsInference: DistributionsInference, template, flat_priors,
     extra_logprior, estimated_rows, reconstruct_rows,
-    to_logdensity, _check_generic_fields, _out_of_range, _score_at_end,
+    to_logdensity, _check_generic_fields, _into_range, _out_of_range,
+    _score_at_end,
     _require_estimated, _check_keywords, _flatten
 import DistributionsInference: to_wren,
     from_inference, to_parameters
@@ -38,8 +39,9 @@ end
         return nothing
     end
     _check_generic_fields(typeof(obj_template), concrete_fields, x)
-    obj = reconstruct_rows(obj_template, x)
-    extra = extra_logprior(obj_template, obj, x, extra_state)
+    inside = _into_range(bounds, x)
+    obj = reconstruct_rows(obj_template, inside)
+    extra = extra_logprior(obj_template, obj, inside, extra_state)
     # A point the prior rules out may not be a valid law, so it is not scored.
     @addloglikelihood extra == -Inf ? extra :
         _score_at_end(extra + loglik(obj, scored_data), bounds, x)
