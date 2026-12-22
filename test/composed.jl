@@ -108,6 +108,19 @@ end
         Set(Symbol.(["north.alpha", "south.alpha"]))
 end
 
+@testitem "with_priors keeps the parameters of a centred pool" setup = [ComposedFixture] begin
+    template = with_priors(centred_tree)
+    @test DistributionsInference.estimated_rows(template) ==
+        DistributionsInference.estimated_rows(centred_tree)
+
+    data = [[0.4, 0.7], [0.6, 0.5]]
+    x = [0.3, 0.6]
+    score(obj) = DistributionsInference.logdensity(
+        DistributionsInference.distribution_to_logdensity(obj, data), x
+    )
+    @test score(template) ≈ score(centred_tree)
+end
+
 @testitem "reconstruct_rows matches ComposedDistributions.reconstruct exactly" setup = [ComposedFixture] begin
     for (tree, x) in (
             (plain_tree, [3.0]), (noncentred_tree, fill(0.1, 5)),

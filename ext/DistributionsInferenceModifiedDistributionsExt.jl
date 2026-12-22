@@ -22,12 +22,12 @@ module DistributionsInferenceModifiedDistributionsExt
 
 using DistributionsInference: DistributionsInference
 using ModifiedDistributions: ModifiedDistributions,
-    AbstractModifiedDistribution,
-    Affine, Modified, PiecewiseEffect, PiecewiseProbability, TimeThinned,
-    Tilted, Transformed, Weighted,
-    affine, get_breaks, get_dist, get_effect, get_factor, get_link,
-    get_multipliers, get_prob, get_rate, get_scale, get_shift, get_weight,
-    modify, piecewise_effect, thin, thin_factors, thin_layer_key, weight
+    AbstractModifiedDistribution, Affine, ConditionedOn, Modified,
+    PiecewiseEffect, PiecewiseProbability, TimeThinned, Tilted, Transformed,
+    Weighted, affine, get_breaks, get_dist, get_effect, get_factor, get_link,
+    get_multipliers, get_op, get_prob, get_rate, get_scale, get_shift,
+    get_weight, modify, piecewise_effect, series_transform, thin,
+    thin_factors, thin_layer_key, weight
 import DistributionsInference: parameter_rows, reconstruct_rows
 
 # The innermost non-modifier distribution, peeled with `get_dist`.
@@ -43,6 +43,14 @@ end
 # `Modified` layer is rebuilt with `effect` when one is given (the fitted effect
 # parameters), and with its own effect otherwise.
 _rewrap(d, inner, effect) = inner
+function _rewrap(d::AbstractModifiedDistribution, inner, effect)
+    throw(
+        ArgumentError(
+            "cannot rebuild a $(nameof(typeof(d))) layer around new " *
+                "parameters, so a law with one cannot be fitted"
+        )
+    )
+end
 _rewrap(d::Affine, inner, effect) = affine(
     _rewrap(get_dist(d), inner, effect);
     scale = get_scale(d), shift = get_shift(d)
@@ -51,9 +59,24 @@ function _rewrap(d::Weighted, inner, effect)
     return weight(_rewrap(get_dist(d), inner, effect), get_weight(d))
 end
 function _rewrap(d::Transformed, inner, effect)
+    rebuilt = _rewrap(get_dist(d), inner, effect)
     factor = get_factor(d)
-    factor === nothing && return inner
-    return thin(_rewrap(get_dist(d), inner, effect), factor)
+    return factor === nothing ? series_transform(rebuilt, get_op(d)) :
+        thin(rebuilt, factor)
+end
+# A numeric `prob` is the probability of the event under the original
+# parameters, so it does not hold for the rebuilt law.
+function _rewrap(d::ConditionedOn, inner, effect)
+    d.prob isa Real && throw(
+        ArgumentError(
+            "a `conditioned_on` law with a numeric `prob` cannot be fitted, " *
+                "because `prob` changes with the parameters; give it as a " *
+                "function of the base law"
+        )
+    )
+    return ConditionedOn(
+        _rewrap(get_dist(d), inner, effect), d.pred, d.prob, d.max_tries
+    )
 end
 function _rewrap(d::TimeThinned, inner, effect)
     return TimeThinned(_rewrap(get_dist(d), inner, effect), get_prob(d))
