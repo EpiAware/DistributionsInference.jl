@@ -74,9 +74,9 @@ struct FitLogDensity{D, T, L, SD, FP, GP, ES, CF}
     concrete_fields::CF
 end
 
-# The density an estimated row takes when `extra_logprior` scores it instead of a
-# prior of its own: zero on the log scale inside the row's support. The support
-# is all that the unconstrained transform and a model's `~` site need.
+# The density an estimated row takes when `extra_logprior` scores it instead of
+# a prior of its own: zero on the log scale inside the row's support. The
+# support is all that the unconstrained transform and a model's `~` site need.
 struct SupportFlat{T <: Real} <: Distributions.ContinuousUnivariateDistribution
     lower::T
     upper::T
@@ -92,8 +92,9 @@ function Distributions.logpdf(d::SupportFlat, x::Real)
     return Distributions.insupport(d, x) ? lp : oftype(lp, -Inf)
 end
 
-# Both model backends draw every site once to find a start point, so this returns
-# a point inside the support. It is not a draw from the parameter's prior.
+# Both model backends draw every site once to find a start point, so this
+# returns a point inside the support. It is not a draw from the parameter's
+# prior.
 function Base.rand(rng::Random.AbstractRNG, d::SupportFlat)
     lower, upper = isfinite(d.lower), isfinite(d.upper)
     lower && upper && return d.lower + (d.upper - d.lower) * rand(rng)
@@ -102,7 +103,9 @@ function Base.rand(rng::Random.AbstractRNG, d::SupportFlat)
     return randn(rng)
 end
 
-_flat_prior(row) = row.prior === nothing ? SupportFlat(row.support...) : row.prior
+function _flat_prior(row)
+    return row.prior === nothing ? SupportFlat(row.support...) : row.prior
+end
 
 # The priors of one concrete type, with the flat positions they score. A fit
 # mixing prior families has an abstractly typed `flat_priors`, whose per-row
