@@ -242,10 +242,10 @@ function reconstruct_rows(
     for i in eachindex(rows)
         idx[i] = rows[i].prior === nothing ? 0 : (j += 1)
     end
-    T = eltype(x)
+    T = float(eltype(x))
     return map(rows, idx) do row, k
-        return k == 0 ? merge(row, (value = convert(T, row.value),)) :
-            merge(row, (value = x[k],))
+        value = k == 0 ? row.value : x[k]
+        return merge(row, (; value = convert(T, value)))
     end
 end
 

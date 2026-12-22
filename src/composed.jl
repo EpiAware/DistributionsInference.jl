@@ -119,6 +119,7 @@ function extra_logprior(
         d::ComposedDistributions.Uncertain, reconstructed, x::AbstractVector,
         state
     )
+    isempty(state) && return zero(float(eltype(x)))
     return extra_logprior(_wrapped(d), reconstructed, x, state)
 end
 
@@ -158,7 +159,8 @@ function _prepare_default_loglik_data(
             ComposedDistributions.named_value_vector(d, record)
                 for record in data
         ]
-    catch
+    catch err
+        err isa ArgumentError || rethrow()
         return data
     end
 end

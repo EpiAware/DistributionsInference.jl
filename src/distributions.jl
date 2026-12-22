@@ -124,6 +124,12 @@ function parameter_rows(d::_FitFamily)
     end
 end
 
+# A `Uniform` with its bounds out of order is not a law.
+function extra_logprior(::Distributions.Uniform, d, x, state)
+    lp = zero(float(eltype(x)))
+    return d.a < d.b ? lp : oftype(lp, -Inf)
+end
+
 # A truncated family delegates to the law it truncates: its rows are the
 # untruncated law's rows.
 function parameter_rows(d::Distributions.Truncated{<:_FitFamily})

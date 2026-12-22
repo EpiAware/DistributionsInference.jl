@@ -60,9 +60,14 @@ end
 
 # --- PhaseType: initial weights, off-diagonal rates, exit rates --------------
 
-# The states that absorb directly, that is those whose row of `S` does not sum
-# to zero.
-_exiting(S::AbstractMatrix) = [i for i in axes(S, 1) if !iszero(sum(S[i, :]))]
+# The states that absorb directly, that is those whose row of `S` sums to less
+# than zero by more than rounding.
+function _exiting(S::AbstractMatrix)
+    return [
+        i for i in axes(S, 1)
+            if -sum(S[i, :]) > sqrt(eps(float(eltype(S)))) * abs(S[i, i])
+    ]
+end
 
 # The phases the process can start in. Their weights are fitted when there is
 # more than one; a single starting phase has weight one.

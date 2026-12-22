@@ -128,3 +128,13 @@ end
     rate_12, exit_2 = -fitted.pt.S[1, 1], -fitted.pt.S[2, 2]
     @test sort([rate_12, exit_2]) ≈ [1.5, 3.0] atol = 0.8
 end
+
+@testitem "rounding in a sub-generator adds no exit" setup = [LowFixture] begin
+    # The first row sums to -2.8e-17 rather than zero.
+    pt = LoweredDistributions.PhaseType(
+        [1.0, 0.0, 0.0], [-0.3 0.1 0.2; 0.0 -1.0 1.0; 0.0 0.0 -2.0]
+    )
+    @test !iszero(sum(pt.S[1, :]))
+    names = [row.name for row in parameter_rows(pt)]
+    @test names == [:rate_1_2, :rate_1_3, :rate_2_3, :exit_3]
+end
