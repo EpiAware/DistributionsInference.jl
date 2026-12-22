@@ -304,18 +304,21 @@ end
     prob = DistributionsInference.distribution_to_logdensity(centred_tree, data)
     expected = DistributionsInference.logdensity(prob, x)
 
-    model = DistributionsInference.distribution_to_wren(centred_tree, data)
     names = Tuple(
         row.name for row in DistributionsInference.estimated_rows(centred_tree)
     )
     θ = NamedTuple{names}(Tuple(x))
-    @test Wren.logjoint(
-        model, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
-    ) ≈ expected
+    # `with_priors` wraps the tree without changing what it estimates.
+    for obj in (centred_tree, with_priors(centred_tree))
+        model = DistributionsInference.distribution_to_wren(obj, data)
+        @test Wren.logjoint(
+            model, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
+        ) ≈ expected
 
-    turing = DistributionsInference.distribution_to_turing(centred_tree, data)
-    ldf = DynamicPPL.LogDensityFunction(turing)
-    @test DynamicPPL.LogDensityProblems.logdensity(ldf, x) ≈ expected
+        turing = DistributionsInference.distribution_to_turing(obj, data)
+        ldf = DynamicPPL.LogDensityFunction(turing)
+        @test DynamicPPL.LogDensityProblems.logdensity(ldf, x) ≈ expected
+    end
 
     z = DistributionsInference.to_unconstrained(prob, x)
     back, logjac = DistributionsInference.to_constrained(prob, z)
@@ -323,12 +326,13 @@ end
     # The transform is the logit on the population's support, `(0, 1)`.
     @test logjac ≈ sum(@. log(x * (1 - x)))
 
+    template = with_priors(centred_tree)
     chain = Wren.nuts(
-        Xoshiro(1), model, 100, 1;
-        adtype = Wren.AutoForwardDiff(), progress = false
+        Xoshiro(1), DistributionsInference.distribution_to_wren(template, data),
+        100, 1; adtype = Wren.AutoForwardDiff(), progress = false
     )
     fitted = DistributionsInference.inference_to_distribution(
-        centred_tree, chain, mean
+        template, chain, mean
     )
     @test !ComposedDistributions.has_uncertain(fitted)
 end
