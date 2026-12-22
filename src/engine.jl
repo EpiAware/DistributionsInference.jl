@@ -109,6 +109,7 @@ end
 function _flat_prior(row)
     dims = _row_size(row)
     if row.prior === nothing
+        isnothing(row.support) && _throw_no_range(row.name)
         flat = SupportFlat(row.support...)
         return isempty(dims) ? flat :
             Distributions.product_distribution(fill(flat, dims))
