@@ -473,16 +473,6 @@ end
     )
 end
 
-@testitem "the DynamicPPL x FlexiChains readback extension loads" begin
-    using DistributionsInference, DynamicPPL
-    using FlexiChains: FlexiChains
-
-    @test Base.get_extension(
-        DistributionsInference,
-        :DistributionsInferenceDynamicPPLReadbackExt
-    ) !== nothing
-end
-
 @testitem "to_turing works with just `using DynamicPPL`" begin
     using DistributionsInference
 
@@ -497,8 +487,8 @@ end
 
     Base.get_extension(
         DistributionsInference,
-        :DistributionsInferenceDynamicPPLReadbackExt) !== nothing ||
-        error("the DynamicPPL x FlexiChains extension did not load")
+        :DistributionsInferenceDynamicPPLExt) !== nothing ||
+        error("the DynamicPPL extension did not load")
 
     struct AloneLeaf{S <: Real}
         shape::S

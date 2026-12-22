@@ -3,7 +3,7 @@
 # parameter rows' dotted names. `FlexiChains` is a hard dependency, so
 # `to_chain` and its helpers are implemented directly here; the
 # `VarName`-keyed dispatch (a chain sampled from `to_turing`)
-# lives in the `DistributionsInferenceDynamicPPLReadbackExt` extension,
+# lives in the `DistributionsInferenceDynamicPPLExt` extension,
 # which needs `DynamicPPL` loaded alongside this package. The chain-to-object
 # readback itself (`from_inference`)
 # is in `src/inference.jl`, and shares `_chain_column`/`_pooled_ndraws`/
