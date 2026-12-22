@@ -15,6 +15,7 @@ import DistributionsInference: to_wren,
     from_inference, to_parameters
 using Distributions: Distributions
 using FlexiChains: FlexiChains
+using PrecompileTools: @compile_workload, @setup_workload
 using Wren: @addloglikelihood, @vn, @wren, VarName
 
 # Build the named product prior as a concrete `ProductNamedTupleDistribution`.
@@ -113,5 +114,21 @@ function to_parameters(
         obj, _wren_to_symbol_chain(obj, chain); kwargs...
     )
 end
+
+# The model of a `Gamma` fit, and reading its chain back. Left out of coverage:
+# it runs at precompile time only.
+# COV_EXCL_START
+@setup_workload begin
+    template = Distributions.Gamma(2.0, 1.0)
+    draws = [(alpha = 2.0, theta = 1.0); (alpha = 2.1, theta = 1.1);;]
+    chain = FlexiChains.FlexiChain{VarName}(
+        2, 1, Dict(FlexiChains.Parameter(@vn(θ)) => draws)
+    )
+    @compile_workload begin
+        to_wren(template, [1.5, 2.0, 3.2])
+        from_inference(template, chain, Distributions.mean)
+    end
+end
+# COV_EXCL_STOP
 
 end # module DistributionsInferenceWrenExt

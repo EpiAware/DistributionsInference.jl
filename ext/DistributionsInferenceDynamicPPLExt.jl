@@ -1,27 +1,22 @@
 module DistributionsInferenceDynamicPPLExt
 
-# DistributionsInference x DynamicPPL: `to_turing(obj, data)`
-# builds a DynamicPPL model over a fittable object's estimated rows, wrapping
-# the `to_logdensity` codec (docstring in `src/turing.jl`). Each
-# row's dotted `name` becomes the `VarName` `<prefix>.<name>`, sampled from
-# its own prior. The model is all this builds: a caller samples it with
-# `Turing`'s own `sample`, and the `VarName`-keyed chain that returns is read
-# by `from_inference`
-# (`DistributionsInferenceDynamicPPLReadbackExt`).
-#
-# `_row_varname` is the naming contract shared with the `VarName`-keyed
-# readback in `DistributionsInferenceDynamicPPLReadbackExt` (the
-# two-extension split); it is declared as a stub in `src/turing.jl` so that
-# extension reaches it by dispatch rather than through a sibling extension's
-# module.
+# DistributionsInference x DynamicPPL: `to_turing(obj, data)` builds a
+# DynamicPPL model over the estimated rows, wrapping `to_logdensity` (docstring
+# in `src/turing.jl`). Each row's dotted `name` becomes the `VarName`
+# `<prefix>.<name>`, sampled from its own prior. The model is all this builds: a
+# caller samples it with `Turing`'s own `sample`, and `from_inference` and
+# `to_parameters` read the `VarName`-keyed chain that returns.
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
     to_logdensity, estimated_rows, _require_estimated,
     reconstruct_rows, extra_logprior,
     _check_generic_fields, template,
     flat_priors, _check_keywords, _dimension, _write_slot!
-import DistributionsInference: to_turing, _row_varname
+import DistributionsInference: from_inference, to_parameters, to_turing
+using Distributions: Gamma, mean
 using DynamicPPL: DynamicPPL, @model, VarName
+using FlexiChains: FlexiChains
+using PrecompileTools: @compile_workload, @setup_workload
 
 # There is no public constructor for a runtime dotted optic, so the two
 # primitives `@varname` lowers to are reached through `AbstractPPL` itself:
@@ -116,5 +111,77 @@ function to_turing(
     vns = [_row_varname(prefix, row.name) for row in estimated_rows(obj)]
     return _fit_turing_model(prob, vns)
 end
+
+# --- Reading a chain back ----------------------------------------------------
+
+# Rename a `VarName`-keyed chain's parameters onto the estimated rows' dotted
+# `Symbol` names, the keying the `Symbol`-chain readback expects.
+function _to_symbol_chain(
+        obj, chain::FlexiChains.FlexiChain{<:VarName},
+        prefix::Symbol
+    )
+    lookup = Dict(
+        _row_varname(prefix, row.name) => row.name
+            for row in estimated_rows(obj)
+    )
+    if isempty(FlexiChains.parameters(chain))
+        # `FlexiChains.map_parameters` infers `Union{}` as the key type on a
+        # chain with zero parameters, and a `FlexiChain{Union{}}` stack
+        # overflows on its own reconstruction, so build the empty chain here.
+        # The guard is on the chain, not on `obj`'s rows: an `obj` with
+        # estimated rows against an empty chain is a mismatch and must still
+        # reach the readback's `has_parameter` check.
+        return FlexiChains.FlexiChain{Symbol}(
+            FlexiChains.niters(chain), FlexiChains.nchains(chain),
+            Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
+        )
+    end
+    return FlexiChains.map_parameters(chain) do vn
+        haskey(lookup, vn) || throw(
+            ArgumentError(
+                "chain parameter $vn is not one of $(typeof(obj))'s " *
+                    "estimated rows at prefix $(repr(prefix))"
+            )
+        )
+        lookup[vn]
+    end
+end
+
+# `prefix` must match the one `to_turing` was called with; every
+# other keyword forwards to the `Symbol`-keyed method.
+function from_inference(
+        obj, chain::FlexiChains.FlexiChain{<:VarName}, reduction = nothing;
+        prefix::Symbol = :d, kwargs...
+    )
+    symbol_chain = _to_symbol_chain(obj, chain, prefix)
+    return from_inference(obj, symbol_chain, reduction; kwargs...)
+end
+
+function to_parameters(
+        obj, chain::FlexiChains.FlexiChain{<:VarName};
+        prefix::Symbol = :d, kwargs...
+    )
+    symbol_chain = _to_symbol_chain(obj, chain, prefix)
+    return to_parameters(obj, symbol_chain; kwargs...)
+end
+
+# The model of a `Gamma` fit, its first score, and reading its chain back. Left
+# out of coverage: it runs at precompile time only.
+# COV_EXCL_START
+@setup_workload begin
+    template = Gamma(2.0, 1.0)
+    chain = FlexiChains.FlexiChain{VarName}(
+        2, 1, Dict(
+            FlexiChains.Parameter(_row_varname(:d, name)) => [2.0; 2.1;;]
+                for name in (:alpha, :theta)
+        )
+    )
+    @compile_workload begin
+        model = to_turing(template, [1.5, 2.0, 3.2])
+        DynamicPPL.logjoint(model, DynamicPPL.VarInfo(model))
+        from_inference(template, chain, mean)
+    end
+end
+# COV_EXCL_STOP
 
 end # module DistributionsInferenceDynamicPPLExt

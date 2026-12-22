@@ -31,9 +31,6 @@ an estimated row's dotted `name` (e.g. `Symbol(\"onset.shape\")`) becomes the
 `VarName` `<prefix>.onset.shape`, so the chain `sample` returns reads back
 through [`from_inference`](@ref) and
 [`to_parameters`](@ref) unchanged.
-That `VarName`-keyed dispatch lives in the
-`DistributionsInferenceDynamicPPLReadbackExt` extension;
-`to_turing` itself needs only `DynamicPPL`.
 
 An estimated row with no prior of its own (`prior === nothing`, scored through
 [`extra_logprior`](@ref)) is a `~` site with a flat density on its `support`.
@@ -117,11 +114,3 @@ function to_turing(obj, data, rest...; kwargs...)
     )
     return _model_only(:to_turing, "`sample(model, sampler, n)`")
 end
-
-# The `VarName` an estimated row's `~` site carries, given the model `prefix`
-# and the row's dotted `name` (e.g. prefix `:d`, name `Symbol("onset.shape")`
-# -> `d.onset.shape`). Its method lives in
-# `DistributionsInferenceDynamicPPLExt`, but it is declared in the core module
-# so the `VarName`-keyed readback in a sibling extension reaches it by
-# ordinary dispatch.
-function _row_varname end

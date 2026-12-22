@@ -44,7 +44,6 @@ pages = [
             "CensoredDistributions" => "extensions/censored-distributions.md",
             "ConvolvedDistributions" => "extensions/convolved-distributions.md",
             "DynamicPPL" => "extensions/dynamic-ppl.md",
-            "DynamicPPL" => "extensions/dynamic-pplreadback.md",
             "LoweredDistributions" => "extensions/lowered-distributions.md",
             "ModifiedDistributions" => "extensions/modified-distributions.md",
             "Wren" => "extensions/wren.md",

@@ -48,17 +48,9 @@ const QA_CONFIG = (
     # the core module's own methods.
     extensions = (
         (;
-            name = :DistributionsInferenceDynamicPPLReadbackExt,
-            triggers = ("DynamicPPL",),
-            prefixes = (
-                "DistributionsInference", "DynamicPPL",
-                "FlexiChains",
-            ),
-        ),
-        (;
             name = :DistributionsInferenceDynamicPPLExt,
             triggers = ("DynamicPPL",),
-            prefixes = ("DistributionsInference", "DynamicPPL"),
+            prefixes = ("DistributionsInference", "DynamicPPL", "FlexiChains"),
         ),
         (;
             name = :DistributionsInferenceBijectorsExt,
