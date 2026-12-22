@@ -82,17 +82,16 @@ Distributions.logcdf(d::NegBin, x::Real) = Distributions.logcdf(_nb(d), x)
 Base.rand(rng::Random.AbstractRNG, d::NegBin) = rand(rng, _nb(d))
 Base.:(==)(a::NegBin, b::NegBin) = a.R == b.R && a.k == b.k
 
+function ComposedDistributions.param_supports(::NegBin)
+    return ((0.0, Inf), (0.0, Inf))
+end
+
 function parameter_rows(d::NegBin)
-    return (
-        (
-            name = :R, value = d.R, support = (0.0, Inf),
-            prior = _kind_prior(:positive, d.R),
-        ),
-        (
-            name = :k, value = d.k, support = (0.0, Inf),
-            prior = _kind_prior(:positive, d.k),
-        ),
+    rows = (
+        (name = :R, value = d.R, prior = nothing, support = (0.0, Inf)),
+        (name = :k, value = d.k, prior = nothing, support = (0.0, Inf)),
     )
+    return map(row -> merge(row, (; prior = default_prior(row))), rows)
 end
 
 function reconstruct_rows(d::NegBin, x::AbstractVector)

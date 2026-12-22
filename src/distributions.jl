@@ -26,42 +26,12 @@
     return length(unique(names)) == n ? :($names) : :($positional)
 end
 
-# The admissible domain of each parameter, as a tuple matched to
-# `Distributions.params`. The families below have their own; any other
-# distribution reports its own support for every parameter.
-function _param_supports(d::Distributions.Distribution)
-    n = fieldcount(typeof(Distributions.params(d)))
-    leaf_support = (Distributions.minimum(d), Distributions.maximum(d))
-    return ntuple(_ -> leaf_support, Val(n))
-end
-_param_supports(::Distributions.Normal) = ((-Inf, Inf), (0.0, Inf))
-_param_supports(::Distributions.LogNormal) = ((-Inf, Inf), (0.0, Inf))
-_param_supports(::Distributions.Gamma) = ((0.0, Inf), (0.0, Inf))
-_param_supports(::Distributions.Weibull) = ((0.0, Inf), (0.0, Inf))
-_param_supports(::Distributions.Exponential) = ((0.0, Inf),)
-_param_supports(::Distributions.Beta) = ((0.0, Inf), (0.0, Inf))
-_param_supports(::Distributions.NegativeBinomial) = ((0.0, Inf), (0.0, 1.0))
-_param_supports(::Distributions.Poisson) = ((0.0, Inf),)
-_param_supports(::Distributions.Uniform) = ((-Inf, Inf), (-Inf, Inf))
-
-# The kind of each parameter, which sets its default prior (`:location`,
-# `:positive` or `:probability`), matched to `Distributions.params`.
-_param_kinds(::Distributions.Normal) = (:location, :positive)
-_param_kinds(::Distributions.LogNormal) = (:location, :positive)
-_param_kinds(::Distributions.Gamma) = (:positive, :positive)
-_param_kinds(::Distributions.Weibull) = (:positive, :positive)
-_param_kinds(::Distributions.Exponential) = (:positive,)
-_param_kinds(::Distributions.Beta) = (:positive, :positive)
-_param_kinds(::Distributions.NegativeBinomial) = (:positive, :probability)
-_param_kinds(::Distributions.Poisson) = (:positive,)
-_param_kinds(::Distributions.Uniform) = (:location, :location)
-
 # The parameter rows of a native distribution as a tuple (so the row types
 # are inferred), every row fixed (`prior = nothing`).
 function _distribution_rows(d::Distributions.Distribution)
     vals = Distributions.params(d)
     names = _native_param_names(typeof(d), typeof(vals))
-    supports = _param_supports(d)
+    supports = ComposedDistributions.param_supports(d)
     return ntuple(Val(length(vals))) do i
         (
             name = names[i], value = vals[i], prior = nothing,
@@ -117,10 +87,8 @@ rows = parameter_rows(Gamma(2.0, 1.0))
 - [`reconstruct_rows`](@ref): rebuild the distribution from a flat vector.
 "
 function parameter_rows(d::_FitFamily)
-    rows = _distribution_rows(d)
-    kinds = _param_kinds(d)
-    return ntuple(Val(length(rows))) do i
-        merge(rows[i], (; prior = _kind_prior(kinds[i], rows[i].value)))
+    return map(_distribution_rows(d)) do row
+        merge(row, (; prior = default_prior(row)))
     end
 end
 
