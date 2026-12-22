@@ -187,17 +187,18 @@ end
 
 @testitem "a hazard effect is fitted end to end" begin
     using DistributionsInference, ModifiedDistributions, Distributions
+    using DistributionsInference: to_logdensity
     using Bijectors, Optim, Random, LogDensityProblems
     truth = modify(Weibull(1.6, 2.0), 0.7)
     data = rand(Random.Xoshiro(4), truth, 400)
-    prob = distribution_to_logdensity(
+    prob = to_logdensity(
         modify(Weibull(1.2, 1.5), 0.0), data; unconstrained = true
     )
     z0 = DistributionsInference.to_unconstrained(prob)
     f(z) = -LogDensityProblems.logdensity(prob, z)
     res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 300))
     @test f(Optim.minimizer(res)) < f(z0)
-    fitted = DistributionsInference.objective_to_distribution(
+    fitted = DistributionsInference.from_inference(
         prob, Optim.minimizer(res)
     )
     @test ModifiedDistributions.get_dist(fitted) isa Weibull

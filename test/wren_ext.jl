@@ -1,15 +1,16 @@
-@testitem "distribution_to_wren: builds a Wren model whose logjoint matches logdensity" setup = [
+@testitem "to_wren: builds a Wren model whose logjoint matches logdensity" setup = [
     TuringFixture,
 ] begin
     using DistributionsInference, Distributions, Wren
+    using DistributionsInference: to_logdensity, to_wren
 
     leaf = TuringGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
     data = [1.5, 2.0, 3.2, 2.8, 1.9]
 
-    model = distribution_to_wren(leaf, data)
+    model = to_wren(leaf, data)
     @test model isa Wren.WrenCore.Model
 
-    prob = distribution_to_logdensity(leaf, data)
+    prob = to_logdensity(leaf, data)
     for x in (1.2, 2.5, 3.8)
         @test Wren.logjoint(
             model, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => (shape = x,)))
@@ -17,8 +18,8 @@
     end
 
     two = TwoParamLeaf(2.0, 1.0)
-    two_model = distribution_to_wren(two, data)
-    two_prob = distribution_to_logdensity(two, data)
+    two_model = to_wren(two, data)
+    two_prob = to_logdensity(two, data)
     expected_joint = DistributionsInference.logdensity(two_prob, [2.1, 1.3])
     got_joint = Wren.logjoint(
         two_model,
@@ -33,17 +34,18 @@
     @test got_joint ≈ expected_joint
 end
 
-@testitem "distribution_to_wren: custom loglik and extra_logprior match logdensity" setup = [
+@testitem "to_wren: custom loglik and extra_logprior match logdensity" setup = [
     TuringFixture,
 ] begin
     using DistributionsInference, Distributions, Wren
+    using DistributionsInference: to_logdensity, to_wren
 
     leaf = TuringGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
     data = [(1.5, 2.0), (2.0, 5.0), (3.2, 1.0)]
     weighted_ll(obj, recs) = sum(w * logpdf(obj, y) for (y, w) in recs)
 
-    model = distribution_to_wren(leaf, data; loglik = weighted_ll)
-    prob = distribution_to_logdensity(leaf, data; loglik = weighted_ll)
+    model = to_wren(leaf, data; loglik = weighted_ll)
+    prob = to_logdensity(leaf, data; loglik = weighted_ll)
     @test Wren.logjoint(
         model, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => (shape = 2.4,)))
     ) ≈ DistributionsInference.logdensity(prob, [2.4])
@@ -76,15 +78,16 @@ end
 
     extra_leaf = ExtraPriorLeaf(2.0, 1.5)
     obs = [1.5, 2.0, 3.2]
-    extra_model = distribution_to_wren(extra_leaf, obs)
-    extra_prob = distribution_to_logdensity(extra_leaf, obs)
+    extra_model = to_wren(extra_leaf, obs)
+    extra_prob = to_logdensity(extra_leaf, obs)
     @test Wren.logjoint(
         extra_model, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => (shape = 2.7,)))
     ) ≈ DistributionsInference.logdensity(extra_prob, [2.7])
 end
 
-@testitem "distribution_to_wren: a Wren.nuts chain reads back with Extra diagnostics" begin
+@testitem "to_wren: a Wren.nuts chain reads back with Extra diagnostics" begin
     using DistributionsInference, Distributions, Wren, ForwardDiff, Bijectors
+    using DistributionsInference: from_inference, to_wren
     using Random
     using FlexiChains: FlexiChains, FlexiChain, Extra
 
@@ -120,7 +123,7 @@ end
 
     Random.seed!(1)
     chain = Wren.nuts(
-        Random.default_rng(), distribution_to_wren(leaf, data), 150, 1;
+        Random.default_rng(), to_wren(leaf, data), 150, 1;
         adtype = Wren.AutoForwardDiff(), progress = false
     )
 
@@ -130,23 +133,23 @@ end
     @test Extra(:acceptance_rate) in keys(chain)
     @test Extra(:logjoint) in keys(chain)
 
-    fitted = inference_to_distribution(leaf, chain, mean)
+    fitted = from_inference(leaf, chain, mean)
     @test fitted isa Gamma
     @test Distributions.scale(fitted) == scale
     @test fitted.α > 0
 
-    all_fitted = inference_to_distribution(leaf, chain; each = true)
+    all_fitted = from_inference(leaf, chain; each = true)
     @test length(all_fitted) == 150
     @test mean(Distributions.shape, all_fitted) ≈ fitted.α
 
-    mm = inference_to_distribution(leaf, chain)
+    mm = from_inference(leaf, chain)
     @test mm isa MixtureModel
     @test Distributions.ncomponents(mm) == 150
     @test mean(mm) ≈ mean(mean.(all_fitted))
 
     # Aliases resolve through the same Wren VNChain methods.
-    @test length(inference_to_distribution(leaf, chain; each = true)) == 150
-    @test mean(inference_to_distribution(leaf, chain)) ≈ mean(mm)
+    @test length(from_inference(leaf, chain; each = true)) == 150
+    @test mean(from_inference(leaf, chain)) ≈ mean(mm)
 
     params = inference_to_parameters(leaf, chain)
     @test params isa NamedTuple
@@ -158,10 +161,11 @@ end
     @test length(param_dist) == 1
 end
 
-@testitem "distribution_to_wren acceptance: NUTS recovers the true parameter and handles Int priors" setup = [
+@testitem "to_wren acceptance: NUTS recovers the true parameter and handles Int priors" setup = [
     TuringFixture,
 ] begin
     using DistributionsInference, Distributions, Wren, ForwardDiff, Random
+    using DistributionsInference: from_inference, to_wren
 
     rng = Random.Xoshiro(1)
     true_shape = 3.0
@@ -173,10 +177,10 @@ end
 
     Random.seed!(2)
     chain = Wren.nuts(
-        Random.default_rng(), distribution_to_wren(leaf, data), 400, 2;
+        Random.default_rng(), to_wren(leaf, data), 400, 2;
         adtype = Wren.AutoForwardDiff(), progress = false
     )
-    fitted = inference_to_distribution(leaf, chain, mean)
+    fitted = from_inference(leaf, chain, mean)
 
     @test abs(fitted.shape - true_shape) < 0.5
     @test fitted.scale == scale
@@ -186,11 +190,12 @@ end
     TuringFixture,
 ] begin
     using DistributionsInference, Distributions, Wren, ForwardDiff, Random
+    using DistributionsInference: from_inference, to_wren
     using FlexiChains: FlexiChains
 
     leaf = TwoParamLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2, 2.8, 1.9]
-    model = distribution_to_wren(leaf, data)
+    model = to_wren(leaf, data)
 
     chain = Wren.nuts(
         Random.Xoshiro(7), model, 120, 2;
@@ -199,25 +204,26 @@ end
 
     @test FlexiChains.nchains(chain) == 2
     @test FlexiChains.niters(chain) == 120
-    dists = inference_to_distribution(leaf, chain; each = true)
+    dists = from_inference(leaf, chain; each = true)
     @test length(dists) == 240
-    @test inference_to_distribution(leaf, chain, mean) isa TwoParamLeaf
+    @test from_inference(leaf, chain, mean) isa TwoParamLeaf
     params = inference_to_parameters(leaf, chain)
     @test keys(params) == (Symbol("leaf.shape"), Symbol("leaf.scale"))
     @test length(params[Symbol("leaf.shape")]) == 240
 end
 
-@testitem "distribution_to_wren guards: empty rows, concrete fields, foreign chain, unavailable AD" setup = [
+@testitem "to_wren guards: empty rows, concrete fields, foreign chain, unavailable AD" setup = [
     ToyFixture, TuringFixture,
 ] begin
     using DistributionsInference, Distributions, Wren, ForwardDiff, Random
+    using DistributionsInference: from_inference, to_wren
     using FlexiChains: FlexiChains
 
     data = [1.5, 2.0, 3.2]
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
     err_empty = try
-        distribution_to_wren(fixed_leaf, data)
+        to_wren(fixed_leaf, data)
         nothing
     catch err
         err
@@ -254,7 +260,7 @@ end
     concrete_leaf = WrenConcreteLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     concrete_err = try
         Wren.nuts(
-            Random.default_rng(), distribution_to_wren(concrete_leaf, data),
+            Random.default_rng(), to_wren(concrete_leaf, data),
             10, 1;
             adtype = Wren.AutoForwardDiff(), progress = false
         )
@@ -275,14 +281,14 @@ end
         )
     )
     leaf = TuringGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
-    @test_throws ArgumentError inference_to_distribution(
+    @test_throws ArgumentError from_inference(
         leaf, foreign; each = true
     )
 
     # Keywords are validated at entry; `Wren.nuts` options belong to
     # `Wren.nuts`.
     unknown = try
-        distribution_to_wren(leaf, data; nchains = 2)
+        to_wren(leaf, data; nchains = 2)
         nothing
     catch err
         err
@@ -292,7 +298,7 @@ end
     @test occursin("loglik", unknown.msg)
 
     sampling = try
-        distribution_to_wren(leaf, data, 10)
+        to_wren(leaf, data, 10)
         nothing
     catch err
         err
@@ -301,19 +307,19 @@ end
     @test occursin("Wren.nuts", sampling.msg)
 end
 
-@testitem "distribution_to_wren: a with_priors wrapper builds a model and reads back a Gamma" begin
+@testitem "to_wren: a with_priors wrapper builds a model and reads back a Gamma" begin
     using DistributionsInference, Distributions, Wren, ForwardDiff, Random
 
     data = rand(Random.Xoshiro(2), Gamma(2.0, 1.0), 50)
     template = with_priors(
         Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(log(2.0), 0.3))
     )
-    model = DistributionsInference.distribution_to_wren(template, data)
+    model = DistributionsInference.to_wren(template, data)
     chain = Wren.nuts(
         Random.Xoshiro(1), model, 20, 1;
         adtype = Wren.AutoForwardDiff(), progress = false
     )
-    fitted = DistributionsInference.inference_to_distribution(
+    fitted = DistributionsInference.from_inference(
         template, chain, mean
     )
     draws = DistributionsInference.inference_to_parameters(template, chain)

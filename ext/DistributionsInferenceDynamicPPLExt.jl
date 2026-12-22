@@ -1,12 +1,12 @@
 module DistributionsInferenceDynamicPPLExt
 
-# DistributionsInference x DynamicPPL: `distribution_to_turing(obj, data)`
+# DistributionsInference x DynamicPPL: `to_turing(obj, data)`
 # builds a DynamicPPL model over a fittable object's estimated rows, wrapping
-# the `distribution_to_logdensity` codec (docstring in `src/turing.jl`). Each
+# the `to_logdensity` codec (docstring in `src/turing.jl`). Each
 # row's dotted `name` becomes the `VarName` `<prefix>.<name>`, sampled from
 # its own prior. The model is all this builds: a caller samples it with
 # `Turing`'s own `sample`, and the `VarName`-keyed chain that returns is read
-# by `inference_to_distribution`
+# by `from_inference`
 # (`DistributionsInferenceDynamicPPLReadbackExt`).
 #
 # `_row_varname` is the naming contract shared with the `VarName`-keyed
@@ -16,11 +16,11 @@ module DistributionsInferenceDynamicPPLExt
 # module.
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    distribution_to_logdensity, estimated_rows, _require_estimated,
+    to_logdensity, estimated_rows, _require_estimated,
     reconstruct_rows, extra_logprior,
     _check_generic_fields, template,
     flat_priors, _check_keywords, _dimension, _write_slot!
-import DistributionsInference: distribution_to_turing, _row_varname
+import DistributionsInference: to_turing, _row_varname
 using DynamicPPL: DynamicPPL, @model, VarName
 
 # There is no public constructor for a runtime dotted optic, so the two
@@ -105,14 +105,14 @@ end
     return obj
 end
 
-function distribution_to_turing(
+function to_turing(
         obj, data;
         prefix::Symbol = :d, loglik = DistributionsInference._default_loglik,
         kwargs...
     )
-    _check_keywords(:distribution_to_turing, kwargs, (:prefix, :loglik))
-    _require_estimated(:distribution_to_turing, obj)
-    prob = distribution_to_logdensity(obj, data; loglik = loglik)
+    _check_keywords(:to_turing, kwargs, (:prefix, :loglik))
+    _require_estimated(:to_turing, obj)
+    prob = to_logdensity(obj, data; loglik = loglik)
     vns = [_row_varname(prefix, row.name) for row in estimated_rows(obj)]
     return _fit_turing_model(prob, vns)
 end

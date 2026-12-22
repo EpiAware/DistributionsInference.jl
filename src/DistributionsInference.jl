@@ -5,18 +5,18 @@ The inference layer for the EpiAware composable-modelling stack.
 
 A distribution names its own parameters (`parameter_rows`) and rebuilds itself
 from a flat vector of them (`reconstruct_rows`). This package turns that
-protocol into a `LogDensityProblems` log-density (`distribution_to_logdensity`,
+protocol into a `LogDensityProblems` log-density (`to_logdensity`,
 with `unconstrained = true` for the unconstrained scale) and reads fitted draws
-back onto the distribution (`inference_to_distribution`, and
+back onto the distribution (`from_inference`, and
 `inference_to_parameters` for the draws themselves). Default priors come from
 `default_prior` and `with_priors`.
 
 Extensions add the rest. `Bijectors` provides the unconstrained transform
 (`to_constrained`, `to_unconstrained`), the `logdensity_to_objective` and
-`objective_to_distribution` pair built on it, and
+`from_inference` pair built on it, and
 `inference_to_parameter_distribution`, the joint posterior fitted as an
-`MvNormal` on the unconstrained scale. `DynamicPPL` (`distribution_to_turing`)
-and `Wren` (`distribution_to_wren`) return models for their samplers, with a
+`MvNormal` on the unconstrained scale. `DynamicPPL` (`to_turing`)
+and `Wren` (`to_wren`) return models for their samplers, with a
 `VarName`-keyed readback. `ModifiedDistributions`, `CensoredDistributions`,
 `ConvolvedDistributions` and `LoweredDistributions` make those types fittable
 on their own, not only as a leaf inside a composed tree.

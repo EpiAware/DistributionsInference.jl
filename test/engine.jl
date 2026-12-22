@@ -1,11 +1,11 @@
-# The PPL-neutral log-density engine: `distribution_to_logdensity`/`logdensity`
+# The PPL-neutral log-density engine: `to_logdensity`/`logdensity`
 # over a fit-protocol object, its direct `LogDensityProblems` implementation
 # (a hard dep, no glue extension), and the acceptance criterion for #2.
 
-@testitem "engine: distribution_to_logdensity/logdensity evaluate the estimated posterior" setup = [ToyFixture] begin
+@testitem "engine: to_logdensity/logdensity evaluate the estimated posterior" setup = [ToyFixture] begin
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
 
     @test DistributionsInference.flat_dimension(leaf) == 1
     x = [2.5]
@@ -18,7 +18,7 @@
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
     @test_throws(
         ArgumentError,
-        DistributionsInference.distribution_to_logdensity(fixed_leaf, data),
+        DistributionsInference.to_logdensity(fixed_leaf, data),
     )
     fixed_prob = DistributionsInference.FitLogDensity(
         fixed_leaf, data, DistributionsInference._default_loglik
@@ -38,7 +38,7 @@ end
 @testitem "engine: a Float32 flat vector scores against Float64 priors" setup = [ToyFixture] begin
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
     reference = DistributionsInference.logdensity(prob, [2.5])
     scored = DistributionsInference.logdensity(prob, Float32[2.5])
     @test scored ≈ reference rtol = 1.0e-5
@@ -77,7 +77,7 @@ end
 
     data = [1.5, 2.0, 3.2]
     score(m) = DistributionsInference.logdensity(
-        DistributionsInference.distribution_to_logdensity(
+        DistributionsInference.to_logdensity(
             HyperLeaf(2.0, 1.0, m[1]), data
         ), [2.0]
     )
@@ -116,7 +116,7 @@ end
 
     no_data = (obj, data) -> 0.0
     score(m) = DistributionsInference.logdensity(
-        DistributionsInference.distribution_to_logdensity(
+        DistributionsInference.to_logdensity(
             MixedHyperLeaf(2.0, 1.5, m[1]), Float64[]; loglik = no_data
         ), [2.0, 1.5]
     )
@@ -142,7 +142,7 @@ end
         )
             for i in eachindex(priors)
     ]
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         rows, Float64[]; loglik = (obj, data) -> 0.0
     )
 
@@ -172,7 +172,7 @@ end
     )
 
     data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         rows, data; loglik = loglik
     )
     x = [2.5]
@@ -183,6 +183,7 @@ end
 
 @testitem "engine: a fit of a bare row vector reads back" begin
     using DistributionsInference, Distributions, ForwardDiff
+    using DistributionsInference: from_inference, to_logdensity
     using Statistics: mean
 
     # `:size` is also a field of `Vector`, which must not be taken for the
@@ -200,13 +201,13 @@ end
         DistributionsInference.reconstruct_rows(rows, [1.0, 2.0])
 
     draws = [1.0 2.0 3.0; 4.0 5.0 6.0]
-    fitted = inference_to_distribution(rows, draws, mean)
+    fitted = from_inference(rows, draws, mean)
     @test [row.value for row in fitted] == [2.0, 5.0]
-    each = inference_to_distribution(rows, draws; each = true)
+    each = from_inference(rows, draws; each = true)
     @test [row.value for row in each[2]] == [2.0, 5.0]
 
     loglik(built, data) = logpdf(Gamma(built[1].value, built[2].value), data)
-    prob = distribution_to_logdensity(rows, 1.5; loglik = loglik)
+    prob = to_logdensity(rows, 1.5; loglik = loglik)
     score = x -> DistributionsInference.logdensity(prob, x)
     grad = ForwardDiff.gradient(score, [1.5, 2.0])
     h = 1.0e-6
@@ -220,7 +221,7 @@ end
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     data = [1.5, 2.0, 3.2]
     double_count = (obj, d) -> 2 * sum(y -> logpdf(obj, y), d)
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         leaf, data; loglik = double_count
     )
 
@@ -237,7 +238,7 @@ end
 
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
 
     @test LogDensityProblems.dimension(prob) ==
         DistributionsInference.flat_dimension(leaf) == 1
@@ -261,7 +262,7 @@ end
     using DistributionsInference, Distributions
 
     # The counter pins that `extra_prior_state` runs once at
-    # `distribution_to_logdensity` construction, not per `logdensity`
+    # `to_logdensity` construction, not per `logdensity`
     # evaluation (DI#28).
     calls = Ref(0)
 
@@ -299,7 +300,7 @@ end
 
     leaf = CountedLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
     @test calls[] == 1
 
     for x in ([2.0], [2.5], [3.0], [1.8])
@@ -348,7 +349,7 @@ end
 
     leaf = GuardCountedLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
     @test calls[] == 1
 
     for x in ([2.0], [2.5], [3.0], [1.8])
@@ -368,7 +369,7 @@ end
     data = rand(rng, Gamma(true_shape, scale), 500)
 
     leaf = ToyGammaLeaf(2.0, scale, LogNormal(log(2.0), 0.5))
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
     @test LogDensityProblems.dimension(prob) == 1
 
     # Hand-rolled rather than a sampler package, so
@@ -414,7 +415,7 @@ end
 
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
 
     @test DistributionsInference.template(prob) === leaf
     @test DistributionsInference.template(prob) === prob.obj
@@ -432,7 +433,7 @@ end
 
     # No batch-conversion hook registered for `ToyGammaLeaf`: the internal
     # scoring batch is exactly `data`, not a copy.
-    default_prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    default_prob = DistributionsInference.to_logdensity(leaf, data)
     @test default_prob.scored_data === data
 
     # A caller-supplied `loglik` always receives the untouched `data`, even
@@ -440,7 +441,7 @@ end
     # object/data shape: only the default reducer's batch may be swapped.
     seen = Ref{Any}(nothing)
     capture_loglik(obj, d) = (seen[] = d; sum(y -> logpdf(obj, y), d))
-    custom_prob = DistributionsInference.distribution_to_logdensity(
+    custom_prob = DistributionsInference.to_logdensity(
         leaf, data; loglik = capture_loglik
     )
     @test custom_prob.scored_data === data

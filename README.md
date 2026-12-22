@@ -38,21 +38,22 @@ parameter_rows(Gamma(2.0, 1.0))
 A row carrying a prior is estimated; a row with `prior = nothing` stays at its value.
 The built-in rows carry a weakly informative default prior, which `with_priors` overrides per parameter.
 
-`distribution_to_logdensity` packages a template distribution and the data into a log-density over the estimated rows.
+`to_logdensity` packages a template distribution and the data into a log-density over the estimated rows.
 With `unconstrained = true` it is on the unconstrained scale, so an optimiser needs no support guard.
-`objective_to_distribution` rebuilds the fitted distribution from the optimiser's answer.
+`from_inference` rebuilds the fitted distribution from the optimiser's answer.
 
 ```julia
 using Bijectors, Optim, LogDensityProblems
+using DistributionsInference: from_inference, to_logdensity
 
 template = Gamma(2.0, 1.0)
 data = rand(Xoshiro(1), Gamma(3.0, 1.5), 200)
 
-prob = distribution_to_logdensity(template, data; unconstrained = true)
+prob = to_logdensity(template, data; unconstrained = true)
 result = Optim.optimize(
     z -> -LogDensityProblems.logdensity(prob, z),
     DistributionsInference.to_unconstrained(prob), LBFGS())
-fitted = objective_to_distribution(prob, Optim.minimizer(result))
+fitted = from_inference(prob, Optim.minimizer(result))
 ```
 
 The fitted `Gamma` follows the simulated data (`docs/readme_figure.jl` draws the figure).

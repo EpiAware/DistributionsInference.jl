@@ -59,9 +59,10 @@ end
     @test sub.shape == values_[[1, 3]]
 end
 
-@testitem "inference_to_parameters: every draws form agrees with inference_to_distribution(each = true)'s selection" setup = [
+@testitem "inference_to_parameters: every draws form agrees with from_inference(each = true)'s selection" setup = [
     GammaLeafFixture,
 ] begin
+    using DistributionsInference: from_inference
     using FlexiChains: FlexiChains
     using Random
 
@@ -75,7 +76,7 @@ end
         nt = DistributionsInference.inference_to_parameters(
             leaf, chain; draws = draws, rng = Random.Xoshiro(11)
         )
-        dists = DistributionsInference.inference_to_distribution(
+        dists = DistributionsInference.from_inference(
             leaf, chain; draws = draws, rng = Random.Xoshiro(11), each = true
         )
         @test collect(nt.shape) == [d.α for d in dists]
@@ -96,7 +97,7 @@ end
     )
 
     # `draws = 1:3` on a 2-chain run is chain 1's own draws — the same
-    # chain-major pooling trap `inference_to_distribution` documents.
+    # chain-major pooling trap `from_inference` documents.
     @test DistributionsInference.inference_to_parameters(
         leaf, chain; draws = 1:3
     ).shape == chain1

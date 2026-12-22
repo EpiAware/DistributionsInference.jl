@@ -11,6 +11,7 @@
 # maximum-a-posteriori point with an external optimiser.
 
 using DistributionsInference, Distributions, Random
+using DistributionsInference: from_inference, to_logdensity
 
 # ## Declaring the parameters
 #
@@ -60,11 +61,11 @@ DistributionsInference.reconstruct_rows(delay, [1 // 2])
 
 # ## Scoring a parameter vector
 #
-# [`distribution_to_logdensity`](@ref) packages the distribution and the data
+# [`to_logdensity`](@ref) packages the distribution and the data
 # into a log-density over the estimated rows alone, and
 # [`flat_dimension`](@ref DistributionsInference.flat_dimension) counts them.
 
-prob = distribution_to_logdensity(delay, data)
+prob = to_logdensity(delay, data)
 DistributionsInference.flat_dimension(delay)
 
 # [`logdensity`](@ref DistributionsInference.logdensity) adds the prior's
@@ -77,7 +78,7 @@ DistributionsInference.logdensity(prob, [2.0])
 #
 # `prob` implements the `LogDensityProblems` interface, so any consumer of that
 # interface can drive it.
-# `distribution_to_logdensity(...; unconstrained = true)` gives the same
+# `to_logdensity(...; unconstrained = true)` gives the same
 # problem on the unconstrained scale, with the transform's log-Jacobian
 # included, so a random-walk proposal can never land outside `shape`'s
 # positive support in the first place, with no hand-written `-Inf` guard.
@@ -86,7 +87,7 @@ DistributionsInference.logdensity(prob, [2.0])
 
 using Bijectors, LogDensityProblems
 
-uprob = distribution_to_logdensity(delay, data; unconstrained = true)
+uprob = to_logdensity(delay, data; unconstrained = true)
 
 function random_walk(rng, prob, z, niters; stepsize = 0.2)
     lp = LogDensityProblems.logdensity(prob, z)
@@ -115,15 +116,15 @@ constrained_draws = [first(DistributionsInference.to_constrained(uprob, z)) for 
 chain = DistributionsInference.draws_to_chain(delay, constrained_draws)
 
 # A gradient-based sampler such as `Wren.nuts` or `Turing` samples the model
-# from [`distribution_to_wren`](@ref) or [`distribution_to_turing`](@ref)
+# from [`to_wren`](@ref) or [`to_turing`](@ref)
 # instead, as the next two tutorials show.
 
 # ## Reading the fit back onto the distribution
 #
-# [`inference_to_distribution`](@ref) reduces the chain straight back to a
+# [`from_inference`](@ref) reduces the chain straight back to a
 # `ToyDelay`, the reduction (here the posterior mean) positional.
 
-fitted = inference_to_distribution(delay, chain, mean)
+fitted = from_inference(delay, chain, mean)
 fitted.shape
 
 # The fixed row came back at its template value.
@@ -133,7 +134,7 @@ fitted.scale
 # `each = true` keeps every draw instead of reducing them, for a per-draw
 # posterior-predictive summary.
 
-all_fitted = inference_to_distribution(delay, chain; each = true)
+all_fitted = from_inference(delay, chain; each = true)
 quantile([mean(Weibull(d.shape, d.scale)) for d in all_fitted], [0.025, 0.975])
 
 # ## Swapping the likelihood
@@ -146,7 +147,7 @@ function survival_loglik(obj, records)
     return sum(y -> logccdf(Weibull(obj.shape, obj.scale), y), records)
 end
 bounds = [1.0, 1.5, 2.0]
-survival_prob = distribution_to_logdensity(
+survival_prob = to_logdensity(
     delay, bounds;
     loglik = survival_loglik
 )
@@ -155,7 +156,7 @@ DistributionsInference.logdensity(survival_prob, [2.0])
 # The parameter inventory, the priors and the readback never see the reducer,
 # so everything above works unchanged.
 
-survival_uprob = distribution_to_logdensity(
+survival_uprob = to_logdensity(
     delay, bounds; loglik = survival_loglik, unconstrained = true
 )
 survival_draws = random_walk(
@@ -166,7 +167,7 @@ survival_chain = DistributionsInference.draws_to_chain(
     delay,
     [first(DistributionsInference.to_constrained(survival_uprob, z)) for z in survival_draws[1001:end]]
 )
-inference_to_distribution(delay, survival_chain, mean).shape
+from_inference(delay, survival_chain, mean).shape
 
 # `logccdf` for a `Weibull` differentiates, so
 # [Sampling with Wren](@ref wren-sampling) hands this same reducer to
@@ -183,7 +184,7 @@ inference_to_distribution(delay, survival_chain, mean).shape
 # [`to_unconstrained`](@ref DistributionsInference.to_unconstrained)`(prob)`
 # gives the start point from the template's own parameter values, the
 # optimiser minimises the negative log-density, and
-# [`objective_to_distribution`](@ref) maps the minimiser back onto a
+# [`from_inference`](@ref) maps the minimiser back onto a
 # `ToyDelay`.
 # The optimiser is the caller's choice; `Optim` is used here.
 
@@ -193,7 +194,7 @@ z0 = DistributionsInference.to_unconstrained(uprob)
 result = Optim.optimize(
     z -> -LogDensityProblems.logdensity(uprob, z), z0, LBFGS()
 )
-map_fit = objective_to_distribution(uprob, Optim.minimizer(result))
+map_fit = from_inference(uprob, Optim.minimizer(result))
 map_fit.shape
 
 # [`logdensity_to_objective`](@ref) wraps the same negation as a callable when
@@ -229,14 +230,14 @@ function DistributionsInference.reconstruct_rows(d::ToyDelayML, x::AbstractVecto
     return ToyDelayML(x[1], oftype(x[1], d.scale))
 end
 
-ml_prob = distribution_to_logdensity(
+ml_prob = to_logdensity(
     ToyDelayML(2.0, 1.0), data; unconstrained = true
 )
 ml_result = Optim.optimize(
     z -> -LogDensityProblems.logdensity(ml_prob, z),
     DistributionsInference.to_unconstrained(ml_prob), LBFGS()
 )
-objective_to_distribution(ml_prob, Optim.minimizer(ml_result)).shape
+from_inference(ml_prob, Optim.minimizer(ml_result)).shape
 
 # The data pull the shape above the prior mean of 2 either way, and the diffuse
 # prior pulls it back less.
@@ -288,18 +289,18 @@ function count_loglik(d, counts)
 end
 
 walk = RandomWalkCounts(0.5, zeros(length(counts)))
-walk_prob = distribution_to_logdensity(
+walk_prob = to_logdensity(
     walk, counts; loglik = count_loglik, unconstrained = true
 )
 walk_result = Optim.optimize(
     logdensity_to_objective(walk_prob),
     DistributionsInference.to_unconstrained(walk_prob), LBFGS()
 )
-walk_fit = objective_to_distribution(walk_prob, Optim.minimizer(walk_result))
+walk_fit = from_inference(walk_prob, Optim.minimizer(walk_result))
 round.(exp.(log_mean(walk_fit)); digits = 1)
 
 # A chain from any of the samplers holds `z` as one parameter whose draws are
-# vectors, and [`inference_to_distribution`](@ref) averages it element by
+# vectors, and [`from_inference`](@ref) averages it element by
 # element.
 #
 # When each element has its own prior, use `product_distribution` on an array
@@ -313,7 +314,7 @@ product_distribution([LogNormal(0.0, 0.3), LogNormal(0.2, 0.3)])
 # - [Sampling with Wren](@ref wren-sampling) fits this same distribution
 #   with `Wren.nuts` and reads the chain back with the same calls.
 # - [Sampling with Turing](@ref turing-sampling) shows the corresponding
-#   `DynamicPPL` model interface (`distribution_to_turing`).
+#   `DynamicPPL` model interface (`to_turing`).
 # - [Fitting a composed distribution](@ref composed-distributions) runs both
 #   routes against a tree built by `ComposedDistributions`.
 #   Its extension writes the protocol methods.
