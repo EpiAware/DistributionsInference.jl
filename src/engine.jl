@@ -16,9 +16,37 @@ end
 # sees the untouched `data` it was handed at construction.
 _prepare_scored_data(obj, data, loglik) = data
 function _prepare_scored_data(obj, data, ::typeof(_default_loglik))
-    return _prepare_default_loglik_data(obj, data)
+    return _count_repeats(_prepare_default_loglik_data(obj, data))
 end
 _prepare_default_loglik_data(obj, data) = data
+
+# The distinct records of a batch and how often each occurs. Delays recorded in
+# days repeat a few values many times, and a record scores the same each time.
+struct _RepeatedRecords{R <: AbstractVector}
+    records::R
+    counts::Vector{Int}
+end
+
+_count_repeats(data) = data
+function _count_repeats(data::AbstractVector)
+    records = unique(data)
+    0 < 2 * length(records) <= length(data) || return data
+    position = Dict(record => i for (i, record) in enumerate(records))
+    counts = zeros(Int, length(records))
+    foreach(record -> counts[position[record]] += 1, data)
+    return _RepeatedRecords(records, counts)
+end
+
+# A loop, because a closure over the constant records next to an active law is
+# rejected by strict Enzyme.
+function _default_loglik(obj, data::_RepeatedRecords)
+    (; records, counts) = data
+    total = counts[1] * Distributions.logpdf(obj, records[1])
+    for i in 2:length(records)
+        total += counts[i] * Distributions.logpdf(obj, records[i])
+    end
+    return total
+end
 
 @doc "
 
@@ -40,11 +68,10 @@ directly, so it is sampleable by any LogDensityProblems consumer.
 - `loglik`: a reducer `(obj, data) -> Real` (default sums `logpdf(obj,
   record)`).
 - `scored_data`: the batch `loglik` is actually called against, prepared once
-  from `data` at construction (`_prepare_scored_data`). Equal to `data`
-  unless `loglik` is the default reducer and an extension has registered a
-  cheaper per-evaluation form for `obj`'s and `data`'s shape (e.g.
-  `ComposedDistributions` converting a `NamedTuple`-record batch to its
-  `Missing`-admitting vector form once, rather than on every evaluation).
+  from `data` at construction. It is `data` for a `loglik` of your own. For the
+  default one, a batch in which most records are repeats is held as the
+  distinct records and their counts, and `NamedTuple` records of a composed
+  distribution are converted to vectors.
 - `flat_priors`: the estimated rows' priors, one per row in
   [`parameter_rows`](@ref) order,
   collected once at construction. An estimated row scored through
