@@ -446,7 +446,19 @@ observations(prob::UnconstrainedLogDensity) = observations(prob.prob)
 
 function logdensity(prob::UnconstrainedLogDensity, z::AbstractVector)
     x, logjac = to_constrained(prob.prob, z)
+    _inside(prob.prob.grouped_priors, x) || return oftype(logjac, -Inf)
     return logdensity(prob.prob, x) + logjac
+end
+
+# Whether every parameter is strictly inside its support. Far enough out, the
+# transform rounds onto an edge, where the law may not exist.
+_inside(groups::Tuple, x) = all(group -> _group_inside(group, x), groups)
+function _group_inside(group::PriorGroup, x)
+    for (i, prior) in zip(group.idx, group.priors)
+        Distributions.minimum(prior) < x[i] < Distributions.maximum(prior) ||
+            return false
+    end
+    return true
 end
 
 # `@noinline` keeps the error-message construction (which `show`s `obj`) out
@@ -522,9 +534,12 @@ function logdensity(prob::FitLogDensity, x::AbstractVector)
     length(x) == length(flat_priors) ||
         _throw_logdensity_dimmismatch(x, flat_priors, prob.obj)
     lp = _logprior_sum(prob.grouped_priors, x)
+    # A point the priors rule out may not be a valid law, so it is not scored.
+    lp == -Inf && return lp
     _check_generic_fields(typeof(prob.obj), prob.concrete_fields, x)
     obj = reconstruct_rows(prob.obj, x)
     lp += extra_logprior(prob.obj, obj, x, prob.extra_state)
+    lp == -Inf && return lp
     return lp + prob.loglik(obj, prob.scored_data)
 end
 
@@ -570,7 +585,7 @@ function LogDensityProblems.logdensity(
 end
 
 function LogDensityProblems.dimension(prob::FitLogDensity)
-    return flat_dimension(prob.obj)
+    return length(prob.flat_priors)
 end
 
 # The unqualified `logdensity` on the right is this module's own evaluator,
