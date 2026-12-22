@@ -329,44 +329,37 @@ end
     end
 end
 
-@testitem "to_objective: the negative of to_constrained ∘ logdensity" setup = [TuringFixture] begin
+@testitem "unconstrained = true: a closed form at the origin" setup = [
+    TuringFixture,
+] begin
     using Bijectors
 
     leaf = TwoParamLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2, 2.8]
-    prob = DistributionsInference.to_logdensity(leaf, data)
-    f = DistributionsInference.to_objective(prob)
-
-    n = DistributionsInference.flat_dimension(leaf)
-    z = fill(0.2, n)
-    x, logjac = DistributionsInference.to_constrained(prob, z)
-    @test f(z) ≈ -(DistributionsInference.logdensity(prob, x) + logjac)
-
-    # At the origin both log-linked rows map to 1.0 with a zero log-Jacobian,
-    # so the objective has a closed form independent of the transform
-    # machinery: the two priors scored at 1.0 plus a Gamma(1, 1) likelihood.
-    @test f(zeros(n)) ≈ -(
-        logpdf(LogNormal(log(2.0), 0.2), 1.0) +
-            logpdf(LogNormal(log(1.0), 0.2), 1.0) +
-            sum(y -> logpdf(Gamma(1.0, 1.0), y), data)
+    prob = DistributionsInference.to_logdensity(
+        leaf, data; unconstrained = true
     )
-
-    @test_throws DimensionMismatch f(z[1:(end - 1)])
+    # Both log-linked rows map to 1.0 with a zero log-Jacobian there.
+    @test DistributionsInference.logdensity(prob, zeros(2)) ≈
+        logpdf(LogNormal(log(2.0), 0.2), 1.0) +
+        logpdf(LogNormal(log(1.0), 0.2), 1.0) +
+        sum(y -> logpdf(Gamma(1.0, 1.0), y), data)
 end
 
-@testitem "to_objective: minimising it finds the MAP point (Optim.jl)" setup = [ToyFixture] begin
+@testitem "unconstrained = true: the mode is a stationary point (Optim.jl)" setup = [ToyFixture] begin
     using Bijectors, Optim
 
     mu, sigma = log(2.0), 0.2
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(mu, sigma))
     data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
-    prob = DistributionsInference.to_logdensity(leaf, data)
-    f = DistributionsInference.to_objective(prob)
+    prob = DistributionsInference.to_logdensity(
+        leaf, data; unconstrained = true
+    )
+    f(z) = -DistributionsInference.logdensity(prob, z)
 
     res = optimize(f, [0.0], LBFGS())
     z_hat = Optim.minimizer(res)
-    x_hat, _ = DistributionsInference.to_constrained(prob, z_hat)
-    fitted = DistributionsInference.reconstruct_rows(prob.obj, x_hat)
+    fitted = DistributionsInference.from_inference(prob, z_hat)
 
     # The MAP optimum is a stationary point of the unconstrained target,
     # checked independently of Optim's own convergence bookkeeping.
@@ -377,7 +370,7 @@ end
     @test fitted.scale == leaf.scale
 end
 
-@testitem "to_objective: a diffuse prior tracks the MLE" setup = [
+@testitem "unconstrained = true: a diffuse prior tracks the MLE" setup = [
     ToyFixture,
 ] begin
     using Bijectors, Optim, Distributions
@@ -387,8 +380,10 @@ end
     diffuse = LogNormal(0.0, 100.0)
     leaf = ToyGammaLeaf(2.0, 1.0, diffuse)
     data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
-    prob = DistributionsInference.to_logdensity(leaf, data)
-    f = DistributionsInference.to_objective(prob)
+    prob = DistributionsInference.to_logdensity(
+        leaf, data; unconstrained = true
+    )
+    f(z) = -DistributionsInference.logdensity(prob, z)
 
     res = optimize(f, [0.0], LBFGS())
     z_hat = Optim.minimizer(res)
@@ -461,23 +456,46 @@ end
     )
 end
 
-@testitem "from_inference: to_constrained then reconstruct_rows" setup = [
-    ToyFixture,
+@testitem "from_inference: values are on the scale of the problem" setup = [
+    TuringFixture,
 ] begin
-    using DistributionsInference: from_inference
-    using Bijectors
+    using DistributionsInference: from_inference, logdensity, to_logdensity,
+        to_unconstrained
+    using Bijectors, Optim
 
-    leaf = ToyGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
-    data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.to_logdensity(leaf, data)
+    leaf = TwoParamLeaf(2.0, 1.0)
+    data = [1.5, 2.0, 3.2, 2.8]
+    plain = to_logdensity(leaf, data)
+    unconstrained = to_logdensity(leaf, data; unconstrained = true)
 
-    z = [0.35]
-    fitted = from_inference(prob, z)
-    x, _ = DistributionsInference.to_constrained(prob, z)
+    x = [1.4, 0.7]
+    fitted = from_inference(plain, x)
+    @test (fitted.shape, fitted.scale) == (1.4, 0.7)
+    fitted = from_inference(unconstrained, log.(x))
+    @test fitted.shape ≈ 1.4
+    @test fitted.scale ≈ 0.7
 
-    @test fitted == DistributionsInference.reconstruct_rows(prob.obj, x)
-    @test fitted.shape ≈ exp(z[1])
-    @test fitted.scale == leaf.scale
+    # The template comes back from its own start point on either scale.
+    for prob in (plain, unconstrained)
+        start = prob === plain ? [2.0, 1.0] : to_unconstrained(prob)
+        rebuilt = from_inference(prob, start)
+        @test rebuilt.shape ≈ leaf.shape
+        @test rebuilt.scale ≈ leaf.scale
+        @test_throws DimensionMismatch from_inference(prob, [1.0])
+    end
+
+    # An optimiser of either problem gives values to pass straight back, and
+    # the object is where that problem is highest.
+    for prob in (plain, unconstrained)
+        start = prob === plain ? [2.0, 1.0] : to_unconstrained(prob)
+        best = Optim.minimizer(
+            Optim.optimize(z -> -logdensity(prob, z), start, NelderMead())
+        )
+        fitted = from_inference(prob, best)
+        own = [fitted.shape, fitted.scale]
+        values = prob === plain ? own : to_unconstrained(prob, own)
+        @test values ≈ best
+    end
 end
 
 @testitem "from_inference: a 0-estimated object rebuilds at the empty vector" setup = [ToyFixture] begin
@@ -543,26 +561,6 @@ end
     @test rebuilt.scale ≈ leaf.scale
 end
 
-@testitem "unconstrained wrapper: objective and rebuild agree with the constrained problem" setup = [TuringFixture] begin
-    using DistributionsInference: from_inference, to_logdensity, to_objective
-    using Bijectors
-
-    leaf = TwoParamLeaf(2.0, 1.0)
-    data = [1.5, 2.0, 3.2, 2.8]
-    plain = to_logdensity(leaf, data)
-    prob = to_logdensity(leaf, data; unconstrained = true)
-
-    f_plain = to_objective(plain)
-    f_wrapped = to_objective(prob)
-    for z in ([0.0, 0.0], [0.2, -0.4], [-1.1, 0.9])
-        @test f_wrapped(z) ≈ f_plain(z)
-    end
-
-    z = [0.3, -0.2]
-    @test from_inference(prob, z) ==
-        from_inference(plain, z)
-end
-
 @testitem "unconstrained = true: an Optim fit with no wrapper verb" setup = [
     ToyFixture,
 ] begin
@@ -614,7 +612,7 @@ end
 
 @testitem "a point too extreme for the transform has no density" begin
     using DistributionsInference, Distributions, Bijectors
-    using DistributionsInference: to_logdensity, to_objective
+    using DistributionsInference: to_logdensity
 
     prob = to_logdensity(
         Gamma(2.0, 1.0), [1.0, 2.0]; unconstrained = true
@@ -624,7 +622,5 @@ end
     # `exp` overflows to `Inf` or underflows to zero in one parameter.
     for z in ([800.0, 0.0], [-800.0, 0.0], [0.0, 800.0], [0.0, -800.0])
         @test score(z) == -Inf
-        @test to_objective(prob)(z) == Inf
-        @test to_objective(prob.prob)(z) == Inf
     end
 end

@@ -12,8 +12,7 @@ back onto the distribution (`from_inference`, and
 `default_prior` and `with_priors`.
 
 Extensions add the rest. `Bijectors` provides the unconstrained transform
-(`to_constrained`, `to_unconstrained`), the `to_objective` and
-`from_inference` pair built on it, and
+(`to_constrained`, `to_unconstrained`) and
 `to_parameter_distribution`, the joint posterior fitted as an
 `MvNormal` on the unconstrained scale. `DynamicPPL` (`to_turing`)
 and `Wren` (`to_wren`) return models for their samplers, with a

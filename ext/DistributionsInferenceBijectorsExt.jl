@@ -4,7 +4,7 @@
 module DistributionsInferenceBijectorsExt
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    UnconstrainedLogDensity, logdensity, template, flat_priors, _dimension,
+    UnconstrainedLogDensity, template, flat_priors, _dimension,
     _flatten, _group_read, _read_slot, _write_slot!,
     _check_keywords
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
@@ -107,17 +107,6 @@ function DistributionsInference.to_unconstrained(
         prob::UnconstrainedLogDensity, x::AbstractVector
     )
     return DistributionsInference.to_unconstrained(prob.prob, x)
-end
-
-function DistributionsInference.to_objective(
-        prob::UnconstrainedLogDensity
-    )
-    return z::AbstractVector -> -logdensity(prob, z)
-end
-function DistributionsInference.to_objective(prob::FitLogDensity)
-    return DistributionsInference.to_objective(
-        UnconstrainedLogDensity(prob)
-    )
 end
 
 # `to_parameter_distribution`'s joint Gaussian: reuses

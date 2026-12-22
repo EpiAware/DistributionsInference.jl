@@ -10,8 +10,7 @@
 # backend-specific regression in any of them reds the matrix rather than only
 # the engine's own hot path (DI#33): the engine's `logdensity` over several
 # fit-protocol objects; `to_constrained` composed with it, the
-# unconstrained-scale target a sampler differentiates (identical to
-# `-to_objective(prob)`), covering the `Bijectors` extension's
+# unconstrained-scale target a sampler differentiates, covering the `Bijectors` extension's
 # log, identity and logit links; both paths over a `ComposedDistributions`
 # tree; and `to_turing`'s model through `LogDensityProblems`, the
 # `DynamicPPL` extension's `Vector{Real}` path into `reconstruct_rows`.
@@ -291,8 +290,7 @@ end
 
 # The unconstrained-scale target a sampler or optimiser differentiates:
 # `to_constrained` (the `Bijectors` extension) composed with the core
-# `logdensity`, plus the transform's log-Jacobian. Identical to
-# `-to_objective(prob)(z)`, so covering this covers both.
+# `logdensity`, plus the transform's log-Jacobian.
 function _unconstrained_target(z, prob)
     x, logjac = DistributionsInference.to_constrained(prob, z)
     return DistributionsInference.logdensity(prob, x) + logjac

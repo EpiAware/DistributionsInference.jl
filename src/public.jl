@@ -37,5 +37,5 @@ public to_chain
 # The parameter draws themselves, and a Gaussian fitted to them.
 public to_parameters, to_parameter_distribution
 
-# The unconstrained transform, and the objective built on it.
-public to_objective, to_constrained, to_unconstrained
+# The unconstrained transform.
+public to_constrained, to_unconstrained

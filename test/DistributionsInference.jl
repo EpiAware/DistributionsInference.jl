@@ -31,7 +31,7 @@ end
             :extra_prior_state, :flat_dimension, :flat_priors,
             :from_inference, :logdensity, :observations, :reconstruct_rows,
             :template, :to_chain, :to_constrained, :to_logdensity,
-            :to_objective, :to_parameter_distribution, :to_parameters,
+            :to_parameter_distribution, :to_parameters,
             :to_turing, :to_unconstrained, :to_wren,
         ]
     )
@@ -112,13 +112,13 @@ end
     prob = DistributionsInference.to_logdensity(rows, [1.5, 2.0])
 
     cases = [
-        (() -> DistributionsInference.to_objective(prob),
-            "Bijectors", "DistributionsInferenceBijectorsExt"),
         (() -> DistributionsInference.to_constrained(prob, [0.0]),
             "Bijectors", "DistributionsInferenceBijectorsExt"),
         (() -> DistributionsInference.to_unconstrained(prob, [2.0]),
             "Bijectors", "DistributionsInferenceBijectorsExt"),
-        (() -> DistributionsInference.from_inference(prob, [0.0]),
+        (() -> DistributionsInference.from_inference(
+                DistributionsInference.to_logdensity(
+                    rows, [1.5]; unconstrained = true), [0.0]),
             "Bijectors", "DistributionsInferenceBijectorsExt"),
         (() -> DistributionsInference.to_parameter_distribution(
                 rows, [1.5 2.0]),

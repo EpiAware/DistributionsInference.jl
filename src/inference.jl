@@ -249,7 +249,7 @@ each_draw = from_inference(leaf, chain; each = true)
 - [`to_parameter_distribution`](@ref): the joint Gaussian
   approximation to the posterior.
 - [`to_chain`](@ref): the raw-draws-to-chain step.
-- `from_inference(prob, z)`: the same for the answer of an optimiser.
+- `from_inference(prob, values)`: the same for the answer of an optimiser.
 "
 function from_inference(
         obj, chain::FlexiChains.FlexiChain, reduction = nothing;

@@ -11,7 +11,7 @@
 # maximum-a-posteriori point with an external optimiser.
 
 using DistributionsInference, Distributions, Random
-using DistributionsInference: from_inference, to_logdensity, to_objective
+using DistributionsInference: from_inference, to_logdensity
 
 # ## Declaring the parameters
 #
@@ -184,8 +184,8 @@ from_inference(delay, survival_chain, mean).shape
 # [`to_unconstrained`](@ref DistributionsInference.to_unconstrained)`(prob)`
 # gives the start point from the template's own parameter values, the
 # optimiser minimises the negative log-density, and
-# [`from_inference`](@ref) maps the minimiser back onto a
-# `ToyDelay`.
+# [`from_inference`](@ref) turns the minimiser into a `ToyDelay`.
+# It reads the values on the scale of the problem, here the unconstrained one.
 # The optimiser is the caller's choice; `Optim` is used here.
 
 using Optim
@@ -196,12 +196,6 @@ result = Optim.optimize(
 )
 map_fit = from_inference(uprob, Optim.minimizer(result))
 map_fit.shape
-
-# [`to_objective`](@ref) wraps the same negation as a callable when
-# that reads better.
-
-f = to_objective(uprob)
-f(z0) == -LogDensityProblems.logdensity(uprob, z0)
 
 # That is the maximum-a-posteriori point, because `logdensity` always adds an
 # estimated row's own prior.
@@ -293,7 +287,7 @@ walk_prob = to_logdensity(
     walk, counts; loglik = count_loglik, unconstrained = true
 )
 walk_result = Optim.optimize(
-    to_objective(walk_prob),
+    z -> -LogDensityProblems.logdensity(walk_prob, z),
     DistributionsInference.to_unconstrained(walk_prob), LBFGS()
 )
 walk_fit = from_inference(walk_prob, Optim.minimizer(walk_result))
