@@ -18,7 +18,7 @@ module DistributionsInferenceDynamicPPLExt
 using DistributionsInference: DistributionsInference, FitLogDensity,
     distribution_to_logdensity, estimated_rows, _require_estimated,
     reconstruct_rows, extra_logprior,
-    _check_generic_fields, template, observations,
+    _check_generic_fields, template,
     flat_priors, _check_keywords
 import DistributionsInference: distribution_to_turing, _row_varname
 using DynamicPPL: DynamicPPL, @model, VarName
@@ -102,10 +102,11 @@ end
     obj_template = template(prob)
     _check_generic_fields(typeof(obj_template), prob.concrete_fields, θ)
     obj = reconstruct_rows(obj_template, θ)
-    DynamicPPL.@addlogprob! extra_logprior(
-        obj_template, obj, θ, prob.extra_state
-    )
-    DynamicPPL.@addlogprob! prob.loglik(obj, observations(prob))
+    extra = extra_logprior(obj_template, obj, θ, prob.extra_state)
+    DynamicPPL.@addlogprob! extra
+    # A point the prior rules out may not be a valid law, so it is not scored.
+    extra == -Inf && return obj
+    DynamicPPL.@addlogprob! prob.loglik(obj, prob.scored_data)
     return obj
 end
 

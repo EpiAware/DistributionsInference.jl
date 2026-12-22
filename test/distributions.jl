@@ -155,3 +155,20 @@ end
     @test only(rows).name == :nu
     @test only(rows).support == (0.0, Inf)
 end
+
+@testitem "a Uniform with its bounds out of order has no density" begin
+    using DistributionsInference, Distributions, DynamicPPL, Wren
+
+    data = [1.0, 2.0]
+    prob = distribution_to_logdensity(Uniform(0.0, 3.0), data)
+    @test isfinite(DistributionsInference.logdensity(prob, [0.0, 3.0]))
+    @test DistributionsInference.logdensity(prob, [2.0, 1.0]) == -Inf
+
+    ldf = DynamicPPL.LogDensityFunction(
+        distribution_to_turing(Uniform(0.0, 3.0), data)
+    )
+    @test DynamicPPL.LogDensityProblems.logdensity(ldf, [2.0, 1.0]) == -Inf
+    model = distribution_to_wren(Uniform(0.0, 3.0), data)
+    θ = Wren.VarNamedTuple(Dict(Wren.@vn(θ) => (a = 2.0, b = 1.0)))
+    @test Wren.logjoint(model, θ) == -Inf
+end

@@ -107,7 +107,6 @@ end
 # `inference_to_distribution`.
 function _reconstruct_summary(obj, chain::FlexiChains.FlexiChain, summary, idx)
     rows = estimated_rows(obj)
-    isempty(rows) && return reconstruct_rows(obj, Float64[])
     vals = [summary(vec(_chain_column(chain, row.name))[idx]) for row in rows]
     return reconstruct_rows(obj, vals)
 end

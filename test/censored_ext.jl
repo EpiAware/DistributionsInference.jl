@@ -30,6 +30,9 @@ end
                 Gamma(2.0, 1.0), Uniform(0, 1); interval = 1.0
             ),
             truncated(Gamma(2.0, 1.0), 0.0, 8.0),
+            truncated(
+                primary_censored(Gamma(2.0, 1.0), Uniform(0, 1)); upper = 8.0
+            ),
         )
         rows = parameter_rows(d)
         @test [row.name for row in rows] == [:alpha, :theta]
@@ -67,6 +70,13 @@ end
     )
     @test reconstruct_rows(d, [2.0, 1.0]) == d
     @test_throws DimensionMismatch reconstruct_rows(d, [1.0])
+end
+
+@testitem "reconstruct_rows: a truncated censored delay keeps both layers" setup =
+    [CensoredFixture] begin
+    law(d) = truncated(primary_censored(d, Uniform(0, 1)); upper = 8.0)
+    rebuilt = reconstruct_rows(law(Gamma(2.0, 1.0)), [3.0, 1.5])
+    @test logpdf(rebuilt, 2.0) ≈ logpdf(law(Gamma(3.0, 1.5)), 2.0)
 end
 
 @testitem "end-to-end: a double-interval-censored Gamma is fitted by an unconstrained Optim fit" setup = [CensoredFixture, OptimFit] begin

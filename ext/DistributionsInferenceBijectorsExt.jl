@@ -89,26 +89,21 @@ function DistributionsInference.to_unconstrained(
     return DistributionsInference.to_unconstrained(prob.prob, x)
 end
 
-# On the wrapper the Jacobian is already inside `logdensity`, so the objective
-# is its negation.
 function DistributionsInference.logdensity_to_objective(
         prob::UnconstrainedLogDensity
     )
     return z::AbstractVector -> -logdensity(prob, z)
+end
+function DistributionsInference.logdensity_to_objective(prob::FitLogDensity)
+    return DistributionsInference.logdensity_to_objective(
+        UnconstrainedLogDensity(prob)
+    )
 end
 
 function DistributionsInference.objective_to_distribution(
         prob::UnconstrainedLogDensity, z::AbstractVector
     )
     return DistributionsInference.objective_to_distribution(prob.prob, z)
-end
-
-# Composes `to_constrained` with the core `logdensity`.
-function DistributionsInference.logdensity_to_objective(prob::FitLogDensity)
-    return function (z::AbstractVector)
-        x, logjac = DistributionsInference.to_constrained(prob, z)
-        return -(logdensity(prob, x) + logjac)
-    end
 end
 
 # The last step of a point fit: an optimiser's minimiser back to an object.
@@ -125,19 +120,7 @@ end
 # `to_unconstrained` build their per-row transform from, so no re-ordering is
 # needed between the two.
 #
-# `data` is `nothing`: `to_unconstrained` only reads `prob`'s `flat_priors`
-# (built from `obj`'s own priors) and never `prob.data`/`prob.scored_data`,
-# so no real data is needed to build the `FitLogDensity` this borrows purely
-# for its transform. This is LOAD-BEARING: `FitLogDensity` construction
-# (`engine.jl`) runs `_prepare_scored_data(obj, data, loglik)`, which for the
-# default `loglik` dispatches to `_prepare_default_loglik_data(obj, data)`
-# — checked against `nothing` here because only
-# `ComposedDistributions` overrides it, on `data::AbstractVector{<:NamedTuple}`,
-# which `nothing` never matches, so every path falls through to the
-# `(obj, data) = data` no-op and `nothing` passes through unchanged. Anyone
-# adding a `_prepare_scored_data`/`_prepare_default_loglik_data` override
-# that reads `data` unconditionally (rather than dispatching away from a
-# non-matching shape) breaks this call.
+# The problem is built only for its transform, so it is given no data.
 function DistributionsInference.inference_to_parameter_distribution(
         obj, chain::FlexiChains.FlexiChain;
         draws = nothing, rng = Random.default_rng(), kwargs...
@@ -147,12 +130,6 @@ function DistributionsInference.inference_to_parameter_distribution(
     )
     nt = DistributionsInference.inference_to_parameters(
         obj, chain; draws = draws, rng = rng
-    )
-    isempty(nt) && throw(
-        ArgumentError(
-            "`inference_to_parameter_distribution` needs at least one " *
-                "estimated parameter; `obj` estimates nothing"
-        )
     )
     cols = values(nt)
     n = length(first(cols))

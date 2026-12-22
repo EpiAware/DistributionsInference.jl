@@ -603,3 +603,19 @@ end
 # extension-backed stub in
 # `test/DistributionsInference.jl`'s "an extension-backed stub names the
 # package to load" item, which already runs a fresh process for exactly this.
+
+@testitem "a point too extreme for the transform has no density" begin
+    using DistributionsInference, Distributions, Bijectors
+
+    prob = distribution_to_logdensity(
+        Gamma(2.0, 1.0), [1.0, 2.0]; unconstrained = true
+    )
+    score(z) = DistributionsInference.logdensity(prob, z)
+    @test isfinite(score([0.1, 0.2]))
+    # `exp` overflows to `Inf` or underflows to zero in one parameter.
+    for z in ([800.0, 0.0], [-800.0, 0.0], [0.0, 800.0], [0.0, -800.0])
+        @test score(z) == -Inf
+        @test logdensity_to_objective(prob)(z) == Inf
+        @test logdensity_to_objective(prob.prob)(z) == Inf
+    end
+end

@@ -196,6 +196,8 @@ end
     rebuilt = DistributionsInference.reconstruct_rows(rows, [1.5, 2.0])
     @test isconcretetype(eltype(rebuilt))
     @test [row.value for row in rebuilt] == [1.5, 2.0]
+    @test DistributionsInference.reconstruct_rows(rows, [1, 2]) ==
+        DistributionsInference.reconstruct_rows(rows, [1.0, 2.0])
 
     draws = [1.0 2.0 3.0; 4.0 5.0 6.0]
     fitted = inference_to_distribution(rows, draws, mean)
