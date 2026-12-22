@@ -148,7 +148,7 @@ end
 
     # Four groups, each holding its positions in the original order.
     groups = prob.grouped_priors
-    @test [group.idx for group in groups] == [[1, 3, 7], [2, 5], [4], [6]]
+    @test [group.slots for group in groups] == [[1, 3, 7], [2, 5], [4], [6]]
     @test DistributionsInference.logdensity(prob, x) ≈
         sum(logpdf(priors[i], x[i]) for i in eachindex(x))
     @test @inferred(DistributionsInference.logdensity(prob, x)) isa Float64

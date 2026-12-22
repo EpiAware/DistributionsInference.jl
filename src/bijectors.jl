@@ -183,9 +183,8 @@ round.(DistributionsInference.to_unconstrained(prob); digits = 6)
 ```
 "
 function to_unconstrained(prob)
-    return to_unconstrained(
-        prob, [row.value for row in estimated_rows(template(prob))]
-    )
+    values = [row.value for row in estimated_rows(template(prob))]
+    return to_unconstrained(prob, _flatten(values))
 end
 
 @doc "

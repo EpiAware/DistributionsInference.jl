@@ -41,9 +41,9 @@ import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using DistributionsInference
 using EpiAwareADTools: EpiAwareADTools
-using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal, Normal,
-    Weibull,
-    cdf, logpdf, truncated
+using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal,
+    MvNormal, Normal, Poisson, Weibull,
+    cdf, logpdf, product_distribution, truncated
 # Loading `Bijectors` and `DynamicPPL` here is what puts
 # `DistributionsInferenceBijectorsExt` and `DistributionsInferenceDynamicPPLExt`
 # in the session, so the scenarios below
@@ -193,6 +193,48 @@ function DistributionsInference.reconstruct_rows(
         d::UnitIntervalFit, x::AbstractVector
     )
     return UnitIntervalFit(x[1], x[2])
+end
+
+# Array rows: a random walk whose steps have one prior over the whole vector,
+# and a matrix with its own prior for each element.
+struct ArrayFit{S <: Real, V <: AbstractVector, M <: AbstractMatrix}
+    sigma::S
+    z::V
+    w::M
+end
+
+function Distributions.logpdf(d::ArrayFit, y::AbstractVector{<:Real})
+    walk = cumsum(d.sigma .* d.z)
+    lp = zero(eltype(walk))
+    for i in eachindex(y)
+        lp += logpdf(Poisson(exp(walk[i]) * sum(view(d.w, i, :))), y[i])
+    end
+    return lp
+end
+
+function DistributionsInference.parameter_rows(d::ArrayFit)
+    priors = [LogNormal(0.1 * (i + j), 0.3) for i in axes(d.w, 1), j in 1:2]
+    return [
+        (
+            name = :sigma, value = d.sigma, prior = LogNormal(-1.0, 0.5),
+            support = (0.0, Inf),
+        ),
+        (
+            name = :z, value = d.z,
+            prior = MvNormal(zeros(length(d.z)), [1.0 0.3; 0.3 1.0]),
+            support = (-Inf, Inf),
+        ),
+        (
+            name = :w, value = d.w, prior = product_distribution(priors),
+            support = (0.0, Inf),
+        ),
+    ]
+end
+
+function DistributionsInference.reconstruct_rows(
+        d::ArrayFit, x::AbstractVector
+    )
+    return ArrayFit(x[1], x[2:3], reshape(x[4:7], 2, 2))
 end
 
 # --- Scenario construction -------------------------------------------------
@@ -387,6 +429,19 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scen(
         _engine_target, [0.45, 6.0], (Constant(unit_prob),),
         "engine logdensity (unit-interval mean and concentration estimated)"
+    )
+
+    array_prob = DistributionsInference.distribution_to_logdensity(
+        ArrayFit(0.3, zeros(2), ones(2, 2)), [[2, 4]]
+    )
+    array_point = [0.4, 0.2, -0.3, 1.1, 0.8, 1.3, 0.9]
+    scen(
+        _engine_target, array_point, (Constant(array_prob),),
+        "engine logdensity (array rows)"
+    )
+    scen(
+        _unconstrained_target, array_point, (Constant(array_prob),),
+        "unconstrained logdensity (array rows)"
     )
 
     # --- The `Bijectors` extension's unconstrained transform --------------

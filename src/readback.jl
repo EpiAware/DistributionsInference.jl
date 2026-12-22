@@ -142,7 +142,7 @@ function draws_to_chain(obj, draws; nchains::Int = 1)
         )
     )
     rows = estimated_rows(obj)
-    dim = length(rows)
+    dim = sum(_row_length, rows; init = 0)
     mat = _draws_matrix(draws, dim)
     total = size(mat, 2)
     niters, remainder = divrem(total, nchains)
@@ -154,10 +154,9 @@ function draws_to_chain(obj, draws; nchains::Int = 1)
         )
     )
     data = Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
-    for i in eachindex(rows)
-        data[FlexiChains.Parameter(rows[i].name)] = reshape(
-            mat[i, :], niters, nchains
-        )
+    for (row, slot) in zip(rows, _row_slots(rows))
+        draws = [_read_slot(col, slot, _row_size(row)) for col in eachcol(mat)]
+        data[FlexiChains.Parameter(row.name)] = reshape(draws, niters, nchains)
     end
     return FlexiChains.FlexiChain{Symbol}(niters, nchains, data)
 end
@@ -183,5 +182,7 @@ end
 function _reconstruct_pooled(obj, chain::FlexiChains.FlexiChain, idx)
     rows = estimated_rows(obj)
     cols = [vec(_chain_column(chain, row.name)) for row in rows]
-    return [reconstruct_rows(obj, [col[i] for col in cols]) for i in idx]
+    return [
+        reconstruct_rows(obj, _flatten([col[i] for col in cols])) for i in idx
+    ]
 end
