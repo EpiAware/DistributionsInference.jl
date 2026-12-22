@@ -87,7 +87,8 @@ end
 
 @testitem "to_wren: a Wren.nuts chain reads back with Extra diagnostics" begin
     using DistributionsInference, Distributions, Wren, ForwardDiff, Bijectors
-    using DistributionsInference: from_inference, to_wren
+    using DistributionsInference: from_inference, to_parameter_distribution,
+        to_parameters, to_wren
     using Random
     using FlexiChains: FlexiChains, FlexiChain, Extra
 
@@ -151,12 +152,12 @@ end
     @test length(from_inference(leaf, chain; each = true)) == 150
     @test mean(from_inference(leaf, chain)) ≈ mean(mm)
 
-    params = inference_to_parameters(leaf, chain)
+    params = to_parameters(leaf, chain)
     @test params isa NamedTuple
     @test keys(params) == (:shape,)
     @test params.shape == Distributions.shape.(all_fitted)
 
-    param_dist = inference_to_parameter_distribution(leaf, chain)
+    param_dist = to_parameter_distribution(leaf, chain)
     @test param_dist isa MvNormal
     @test length(param_dist) == 1
 end
@@ -186,11 +187,11 @@ end
     @test fitted.scale == scale
 end
 
-@testitem "manual Wren.nuts VNChain works with all inference_to_* readbacks" setup = [
+@testitem "manual Wren.nuts VNChain works with every readback" setup = [
     TuringFixture,
 ] begin
     using DistributionsInference, Distributions, Wren, ForwardDiff, Random
-    using DistributionsInference: from_inference, to_wren
+    using DistributionsInference: from_inference, to_parameters, to_wren
     using FlexiChains: FlexiChains
 
     leaf = TwoParamLeaf(2.0, 1.0)
@@ -207,7 +208,7 @@ end
     dists = from_inference(leaf, chain; each = true)
     @test length(dists) == 240
     @test from_inference(leaf, chain, mean) isa TwoParamLeaf
-    params = inference_to_parameters(leaf, chain)
+    params = to_parameters(leaf, chain)
     @test keys(params) == (Symbol("leaf.shape"), Symbol("leaf.scale"))
     @test length(params[Symbol("leaf.shape")]) == 240
 end
@@ -322,6 +323,6 @@ end
     fitted = DistributionsInference.from_inference(
         template, chain, mean
     )
-    draws = DistributionsInference.inference_to_parameters(template, chain)
+    draws = DistributionsInference.to_parameters(template, chain)
     @test fitted == Gamma(mean(draws.alpha), mean(draws.theta))
 end

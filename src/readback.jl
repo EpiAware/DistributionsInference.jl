@@ -1,7 +1,7 @@
 # Dotted-name FlexiChains readback: build a FlexiChain from the raw draws any
 # LogDensityProblems-compatible sampler hands back, keyed by the estimated
 # parameter rows' dotted names. `FlexiChains` is a hard dependency, so
-# `draws_to_chain` and its helpers are implemented directly here; the
+# `to_chain` and its helpers are implemented directly here; the
 # `VarName`-keyed dispatch (a chain sampled from `to_turing`)
 # lives in the `DistributionsInferenceDynamicPPLReadbackExt` extension,
 # which needs `DynamicPPL` loaded alongside this package. The chain-to-object
@@ -9,7 +9,7 @@
 # is in `src/inference.jl`, and shares `_chain_column`/`_pooled_ndraws`/
 # `_reconstruct_pooled`/`_wrong_chain_type` from here.
 #
-# `draws_to_chain` (below) is `public`: an engine whose sampler hands back raw
+# `to_chain` (below) is `public`: an engine whose sampler hands back raw
 # draws rather than a chain of its own uses it to return a `FlexiChain`.
 
 # Normalise raw sampler draws to a `dim x niter` matrix, checked against the
@@ -70,7 +70,7 @@ end
 
 Build a dotted-name `FlexiChain` from raw sampler draws.
 
-`draws_to_chain(obj, draws; nchains = 1)` keys `draws` by
+`to_chain(obj, draws; nchains = 1)` keys `draws` by
 [`estimated_rows`](@ref)`(obj)`'s dotted `name`s (in [`parameter_rows`](@ref)
 order), so the result reads back onto `obj` with
 [`from_inference`](@ref).
@@ -122,7 +122,7 @@ end
 
 leaf = ChainLeaf(2.0, 1.0)
 draws = reshape([2.1, 2.4, 2.0, 2.6], 1, 4)
-chain = DistributionsInference.draws_to_chain(leaf, draws)
+chain = DistributionsInference.to_chain(leaf, draws)
 FlexiChains.has_parameter(chain, :shape)
 
 # output
@@ -133,12 +133,12 @@ true
 # See also
 - [`from_inference`](@ref): the Monte Carlo posterior predictive
   over a chain (or these raw draws directly).
-- [`inference_to_parameters`](@ref): the parameters read off the chain.
+- [`to_parameters`](@ref): the parameters read off the chain.
 "
-function draws_to_chain(obj, draws; nchains::Int = 1)
+function to_chain(obj, draws; nchains::Int = 1)
     nchains >= 1 || throw(
         ArgumentError(
-            "draws_to_chain: nchains must be >= 1, got $nchains"
+            "to_chain: nchains must be >= 1, got $nchains"
         )
     )
     rows = estimated_rows(obj)
@@ -148,7 +148,7 @@ function draws_to_chain(obj, draws; nchains::Int = 1)
     niters, remainder = divrem(total, nchains)
     remainder == 0 || throw(
         ArgumentError(
-            "draws_to_chain: $total pooled draw(s) is not an exact multiple " *
+            "to_chain: $total pooled draw(s) is not an exact multiple " *
                 "of nchains=$nchains; pass a draws count divisible by " *
                 "nchains, or omit nchains to treat every column as one chain"
         )

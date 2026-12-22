@@ -68,7 +68,7 @@ FlexiChains.extras(chain)
 
 # ## Reading the chain back
 #
-# [`from_inference`](@ref) and [`inference_to_parameters`](@ref)
+# [`from_inference`](@ref) and [`to_parameters`](@ref)
 # accept the returned `Wren` chain directly by mapping `θ`'s named fields back onto `delay`'s dotted names.
 
 from_inference(delay, chain, mean).shape

@@ -274,9 +274,9 @@ end
     # Distinct per-dimension offsets, so a row read back under the wrong
     # dotted name is caught rather than masked by a shared value.
     draws = [[0.05 * i + 0.01 * j for j in 1:n] for i in 1:20]
-    chain = DistributionsInference.draws_to_chain(tree, draws)
+    chain = DistributionsInference.to_chain(tree, draws)
 
-    # `draws_to_chain`'s own keying/pooling, checked directly against the raw
+    # `to_chain`'s own keying/pooling, checked directly against the raw
     # draws it was built from (#89's bug class) — independent of the
     # summarise-then-reconstruct_rows step below.
     rows = DistributionsInference.estimated_rows(tree)

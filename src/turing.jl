@@ -30,7 +30,7 @@ The `~` sites are named to match [`from_inference`](@ref) exactly:
 an estimated row's dotted `name` (e.g. `Symbol(\"onset.shape\")`) becomes the
 `VarName` `<prefix>.onset.shape`, so the chain `sample` returns reads back
 through [`from_inference`](@ref) and
-[`inference_to_parameters`](@ref) unchanged.
+[`to_parameters`](@ref) unchanged.
 That `VarName`-keyed dispatch lives in the
 `DistributionsInferenceDynamicPPLReadbackExt` extension;
 `to_turing` itself needs only `DynamicPPL`.

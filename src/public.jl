@@ -32,11 +32,10 @@ public FitLogDensity, UnconstrainedLogDensity, logdensity, template,
     observations, flat_priors
 
 # Raw sampler draws keyed into a dotted-name `FlexiChain`.
-public draws_to_chain
+public to_chain
 
 # The parameter draws themselves, and a Gaussian fitted to them.
-export inference_to_parameters, inference_to_parameter_distribution
+public to_parameters, to_parameter_distribution
 
 # The unconstrained transform, and the objective built on it.
-export logdensity_to_objective
-public to_constrained, to_unconstrained
+public to_objective, to_constrained, to_unconstrained

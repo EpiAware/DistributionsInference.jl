@@ -22,41 +22,24 @@ end
     public_only = sort(setdiff(names(DistributionsInference), exported))
 
     @test exported == [
-        :DistributionsInference,
-        :NegBin,
-        :inference_to_parameter_distribution,
-        :inference_to_parameters,
-        :logdensity_to_objective,
-        :parameter_rows,
-        :with_priors,
+        :DistributionsInference, :NegBin, :parameter_rows, :with_priors,
     ]
-    @test public_only == [
-        :FitLogDensity,
-        :UnconstrainedLogDensity,
-        :WithPriors,
-        :default_prior,
-        :draws_to_chain,
-        :estimated_rows,
-        :extra_logprior,
-        :extra_prior_state,
-        :flat_dimension,
-        :flat_priors,
-        :from_inference,
-        :logdensity,
-        :observations,
-        :reconstruct_rows,
-        :template,
-        :to_constrained,
-        :to_logdensity,
-        :to_turing,
-        :to_unconstrained,
-        :to_wren,
-    ]
+    @test public_only == sort(
+        [
+            :FitLogDensity, :UnconstrainedLogDensity, :WithPriors,
+            :default_prior, :estimated_rows, :extra_logprior,
+            :extra_prior_state, :flat_dimension, :flat_priors,
+            :from_inference, :logdensity, :observations, :reconstruct_rows,
+            :template, :to_chain, :to_constrained, :to_logdensity,
+            :to_objective, :to_parameter_distribution, :to_parameters,
+            :to_turing, :to_unconstrained, :to_wren,
+        ]
+    )
 end
 
 @testitem "an unknown keyword names the keyword and the valid set" begin
     using DistributionsInference, Distributions
-    using DistributionsInference: from_inference, to_logdensity
+    using DistributionsInference: from_inference, to_logdensity, to_parameters
 
     rows = [
         (
@@ -78,7 +61,7 @@ end
     @test_throws ArgumentError to_logdensity(
         rows, [1.5]; bogus = 1
     )
-    @test_throws ArgumentError inference_to_parameters(
+    @test_throws ArgumentError to_parameters(
         rows, [2.0 2.1]; bogus = 1
     )
     @test_throws ArgumentError from_inference(
@@ -88,7 +71,7 @@ end
 
 @testitem "a verb refuses an object that estimates nothing" begin
     using DistributionsInference, Distributions
-    using DistributionsInference: from_inference, to_logdensity
+    using DistributionsInference: from_inference, to_logdensity, to_parameters
 
     fixed = [
         (name = :shape, value = 2.0, prior = nothing, support = (0.0, Inf)),
@@ -98,7 +81,7 @@ end
             () -> to_logdensity(
                 fixed, [1.5]; unconstrained = true
             ),
-            () -> inference_to_parameters(fixed, zeros(0, 3)),
+            () -> to_parameters(fixed, zeros(0, 3)),
             () -> from_inference(fixed, zeros(0, 3)),
             () -> from_inference(fixed, zeros(0, 3); each = true),
         )
@@ -129,7 +112,7 @@ end
     prob = DistributionsInference.to_logdensity(rows, [1.5, 2.0])
 
     cases = [
-        (() -> DistributionsInference.logdensity_to_objective(prob),
+        (() -> DistributionsInference.to_objective(prob),
             "Bijectors", "DistributionsInferenceBijectorsExt"),
         (() -> DistributionsInference.to_constrained(prob, [0.0]),
             "Bijectors", "DistributionsInferenceBijectorsExt"),
@@ -137,7 +120,7 @@ end
             "Bijectors", "DistributionsInferenceBijectorsExt"),
         (() -> DistributionsInference.from_inference(prob, [0.0]),
             "Bijectors", "DistributionsInferenceBijectorsExt"),
-        (() -> DistributionsInference.inference_to_parameter_distribution(
+        (() -> DistributionsInference.to_parameter_distribution(
                 rows, [1.5 2.0]),
             "Bijectors", "DistributionsInferenceBijectorsExt"),
         (() -> DistributionsInference.to_turing(rows, [1.5]),
