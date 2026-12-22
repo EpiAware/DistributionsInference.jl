@@ -6,8 +6,6 @@ Shared components appear once in the parameter rows.
 
 ## Public API
 
-The extension's docstrings render here.
-
 ```@autodocs
 Modules = [Base.get_extension(DistributionsInference, :DistributionsInferenceConvolvedDistributionsExt)]
 ```

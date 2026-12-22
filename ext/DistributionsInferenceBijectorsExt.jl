@@ -4,7 +4,7 @@
 module DistributionsInferenceBijectorsExt
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    UnconstrainedLogDensity, logdensity, template, flat_priors, _dimension,
+    UnconstrainedLogDensity, template, flat_priors, _dimension,
     _flatten, _group_read, _read_slot, _write_slot!,
     _check_keywords
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
@@ -109,57 +109,32 @@ function DistributionsInference.to_unconstrained(
     return DistributionsInference.to_unconstrained(prob.prob, x)
 end
 
-function DistributionsInference.logdensity_to_objective(
-        prob::UnconstrainedLogDensity
-    )
-    return z::AbstractVector -> -logdensity(prob, z)
-end
-function DistributionsInference.logdensity_to_objective(prob::FitLogDensity)
-    return DistributionsInference.logdensity_to_objective(
-        UnconstrainedLogDensity(prob)
-    )
-end
-
-function DistributionsInference.objective_to_distribution(
-        prob::UnconstrainedLogDensity, z::AbstractVector
-    )
-    return DistributionsInference.objective_to_distribution(prob.prob, z)
-end
-
-# The last step of a point fit: an optimiser's minimiser back to an object.
-function DistributionsInference.objective_to_distribution(
-        prob::FitLogDensity, z::AbstractVector
-    )
-    x, _ = DistributionsInference.to_constrained(prob, z)
-    return DistributionsInference.reconstruct_rows(template(prob), x)
-end
-
-# `inference_to_parameter_distribution`'s joint Gaussian: reuses
-# `inference_to_parameters` for the exact per-row draws — its `NamedTuple`
+# `to_parameter_distribution`'s joint Gaussian: reuses
+# `to_parameters` for the exact per-row draws — its `NamedTuple`
 # preserves `estimated_rows(obj)` row order, the same order `flat_priors`/
 # `to_unconstrained` build their per-row transform from, so no re-ordering is
 # needed between the two.
 #
 # The problem is built only for its transform, so it is given no data.
-function DistributionsInference.inference_to_parameter_distribution(
+function DistributionsInference.to_parameter_distribution(
         obj, chain::FlexiChains.FlexiChain;
         draws = nothing, rng = Random.default_rng(), kwargs...
     )
     _check_keywords(
-        :inference_to_parameter_distribution, kwargs, (:draws, :rng)
+        :to_parameter_distribution, kwargs, (:draws, :rng)
     )
-    nt = DistributionsInference.inference_to_parameters(
+    nt = DistributionsInference.to_parameters(
         obj, chain; draws = draws, rng = rng
     )
     cols = values(nt)
     n = length(first(cols))
     n == 0 && throw(
         ArgumentError(
-            "`inference_to_parameter_distribution` needs at least one " *
+            "`to_parameter_distribution` needs at least one " *
                 "selected draw; the resolved `draws` selection is empty"
         )
     )
-    prob = DistributionsInference.distribution_to_logdensity(obj, nothing)
+    prob = DistributionsInference.to_logdensity(obj, nothing)
     dim = _dimension(prob)
     # A Gaussian fitted to `n <= dim` draws gives a singular (at best
     # rank-deficient) sample covariance, which `MvNormal` would otherwise
@@ -167,7 +142,7 @@ function DistributionsInference.inference_to_parameter_distribution(
     # neither this function nor the cause.
     n > dim || throw(
         ArgumentError(
-            "`inference_to_parameter_distribution` needs more selected draws " *
+            "`to_parameter_distribution` needs more selected draws " *
                 "than estimated parameters to fit a non-singular " *
                 "covariance: got $n draw(s) for $dim parameter(s)"
         )
@@ -185,7 +160,7 @@ function DistributionsInference.inference_to_parameter_distribution(
     # `PosDefException` naming neither this function nor the cause.
     isposdef(Sigma) || throw(
         ArgumentError(
-            "`inference_to_parameter_distribution` could not fit a Gaussian: " *
+            "`to_parameter_distribution` could not fit a Gaussian: " *
                 "the covariance of the unconstrained draws is not positive " *
                 "definite. That happens when two estimated parameters are " *
                 "collinear on the unconstrained scale (one a deterministic " *
@@ -197,16 +172,16 @@ function DistributionsInference.inference_to_parameter_distribution(
     return MvNormal(mu, Sigma)
 end
 
-function DistributionsInference.inference_to_parameter_distribution(
+function DistributionsInference.to_parameter_distribution(
         obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}};
         draws = nothing, nchains::Int = 1, rng = Random.default_rng(), kwargs...
     )
     _check_keywords(
-        :inference_to_parameter_distribution, kwargs, (:draws, :nchains, :rng)
+        :to_parameter_distribution, kwargs, (:draws, :nchains, :rng)
     )
-    return DistributionsInference.inference_to_parameter_distribution(
+    return DistributionsInference.to_parameter_distribution(
         obj,
-        DistributionsInference.draws_to_chain(obj, raw; nchains = nchains);
+        DistributionsInference.to_chain(obj, raw; nchains = nchains);
         draws = draws, rng = rng
     )
 end

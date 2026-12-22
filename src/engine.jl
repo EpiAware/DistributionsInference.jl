@@ -1,7 +1,6 @@
 # The PPL-neutral log-density engine: assembles a `FitLogDensity` from any
 # fit-protocol object (`protocol.jl`) and data, and evaluates its
 # (unnormalised) log-posterior over the estimated flat parameter vector.
-# Ported from ComposedDistributions.
 
 function _default_loglik(obj, data)
     return sum(record -> Distributions.logpdf(obj, record), data)
@@ -30,7 +29,7 @@ log-posterior of a fittable object over its estimated flat parameter vector,
 with no PPL dependency: the template `obj`, the observed `data`, a `loglik`
 reducer scoring `data` against the object reconstructed at a draw, and the
 estimated rows' priors flattened once at construction. Build it with
-[`distribution_to_logdensity`](@ref); evaluate it on a flat vector with
+[`to_logdensity`](@ref); evaluate it on a flat vector with
 [`logdensity`](@ref). It also implements the `LogDensityProblems` interface
 directly, so it is sampleable by any LogDensityProblems consumer.
 
@@ -63,7 +62,7 @@ directly, so it is sampleable by any LogDensityProblems consumer.
   for a properly generic object.
 
 # See also
-- [`distribution_to_logdensity`](@ref): the assembler.
+- [`to_logdensity`](@ref): the assembler.
 - [`logdensity`](@ref): evaluate on a flat vector.
 "
 struct FitLogDensity{D, T, L, SD, FP, GP, ES, CF}
@@ -196,6 +195,7 @@ future release does not break an engine implemented outside this package.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
+using DistributionsInference: to_logdensity
 
 struct AccessorLeaf
     shape::Float64
@@ -210,7 +210,7 @@ function DistributionsInference.parameter_rows(d::AccessorLeaf)
 end
 
 leaf = AccessorLeaf(2.0, 1.0)
-prob = distribution_to_logdensity(leaf, [1.5, 2.0, 3.2])
+prob = to_logdensity(leaf, [1.5, 2.0, 3.2])
 DistributionsInference.template(prob) === leaf
 
 # output
@@ -220,7 +220,7 @@ true
 
 # See also
 - [`observations`](@ref), [`flat_priors`](@ref): the other two accessors.
-- [`distribution_to_logdensity`](@ref): assembles `prob`.
+- [`to_logdensity`](@ref): assembles `prob`.
 "
 template(prob::FitLogDensity) = prob.obj
 
@@ -239,6 +239,7 @@ directly, for the same reason as [`template`](@ref).
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
+using DistributionsInference: to_logdensity
 
 struct AccessorLeaf2
     shape::Float64
@@ -254,7 +255,7 @@ end
 
 leaf = AccessorLeaf2(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
-prob = distribution_to_logdensity(leaf, data)
+prob = to_logdensity(leaf, data)
 DistributionsInference.observations(prob) === data
 
 # output
@@ -264,7 +265,7 @@ true
 
 # See also
 - [`template`](@ref), [`flat_priors`](@ref): the other two accessors.
-- [`distribution_to_logdensity`](@ref): assembles `prob`.
+- [`to_logdensity`](@ref): assembles `prob`.
 "
 observations(prob::FitLogDensity) = prob.data
 
@@ -287,6 +288,7 @@ transform from.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
+using DistributionsInference: to_logdensity
 
 struct AccessorLeaf3
     shape::Float64
@@ -301,7 +303,7 @@ function DistributionsInference.parameter_rows(d::AccessorLeaf3)
 end
 
 leaf = AccessorLeaf3(2.0, 1.0)
-prob = distribution_to_logdensity(leaf, [1.5, 2.0, 3.2])
+prob = to_logdensity(leaf, [1.5, 2.0, 3.2])
 length(DistributionsInference.flat_priors(prob))
 
 # output
@@ -319,7 +321,7 @@ flat_priors(prob::FitLogDensity) = prob.flat_priors
 
 Assemble a [`FitLogDensity`](@ref) from a fittable object and data.
 
-`distribution_to_logdensity(obj, data; loglik)` packages the template `obj`
+`to_logdensity(obj, data; loglik)` packages the template `obj`
 and the observed `data` into the PPL-neutral log-density spec, reading the
 priors off `obj`'s [`parameter_rows`](@ref) (the estimation boundary). The
 result evaluates the (unnormalised) log-posterior over the estimated flat
@@ -331,11 +333,9 @@ log-Jacobian) is a `Bijectors` extension concern, reached with
 
 A conditionally available exact likelihood is a `loglik` the caller writes and
 passes in, not a helper this package adds. Choose between the exact and
-approximate branch with an explicit predicate or by dispatch, never by
-catching an exception from the exact path, which would hide a genuine bug in
-the exact branch. Where the exact form does not apply, refuse loudly with a
-named structural reason, the convention [`to_constrained`](@ref) and
-[`distribution_to_turing`](@ref) follow for a row kind they do not support.
+approximate branch with an explicit predicate or by dispatch.
+Catching an exception from the exact path would hide a bug in it.
+Where the exact form does not apply, throw an error that names the reason.
 
 # Arguments
 - `obj`: the template fittable object, carrying its [`parameter_rows`](@ref).
@@ -351,14 +351,13 @@ named structural reason, the convention [`to_constrained`](@ref) and
   This needs `Bijectors` loaded.
 
 An unknown keyword is an `ArgumentError` naming it and the valid set.
-An object that estimates nothing is an `ArgumentError` too: every verb here
-works on the estimated parameters, so give a parameter a prior (see
-[`with_priors`](@ref)) or read [`parameter_rows`](@ref) to see which rows are
-fixed.
+An object that estimates nothing is an `ArgumentError` too. Read
+[`parameter_rows`](@ref) to see which rows are fixed.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using DistributionsInference, Distributions, LogDensityProblems
+using DistributionsInference: to_logdensity
 
 struct ToyLeaf
     shape::Float64
@@ -380,8 +379,8 @@ end
 
 leaf = ToyLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
-prob = distribution_to_logdensity(leaf, data)
-DistributionsInference.flat_dimension(leaf)
+prob = to_logdensity(leaf, data)
+LogDensityProblems.dimension(prob)
 
 # output
 
@@ -392,7 +391,8 @@ A conditionally exact likelihood, chosen by predicate and passed straight in
 as `loglik`:
 
 ```jldoctest
-using DistributionsInference, Distributions
+using DistributionsInference, Distributions, LogDensityProblems
+using DistributionsInference: to_logdensity
 
 struct ToyLeaf2
     shape::Float64
@@ -423,12 +423,11 @@ function chosen_loglik(obj, data)
     end
 end
 
-# Decide by an explicit predicate and refuse loudly when it does not apply,
-# never by catching an exception from the exact path.
+# Decide by an explicit predicate, with an error when it does not apply.
 leaf2 = ToyLeaf2(2.0, 1.0)
 data2 = [1.5, 2.0, 3.2]
-prob2 = distribution_to_logdensity(leaf2, data2; loglik = chosen_loglik)
-DistributionsInference.flat_dimension(leaf2)
+prob2 = to_logdensity(leaf2, data2; loglik = chosen_loglik)
+LogDensityProblems.dimension(prob2)
 
 # output
 
@@ -440,16 +439,16 @@ DistributionsInference.flat_dimension(leaf2)
 - [`parameter_rows`](@ref), [`reconstruct_rows`](@ref): the fit protocol this
   reads.
 "
-function distribution_to_logdensity(
+function to_logdensity(
         obj, data; loglik = _default_loglik, unconstrained::Bool = false,
         kwargs...
     )
     _check_keywords(
-        :distribution_to_logdensity, kwargs, (:loglik, :unconstrained)
+        :to_logdensity, kwargs, (:loglik, :unconstrained)
     )
     prob = FitLogDensity(obj, data, loglik)
     isempty(prob.flat_priors) &&
-        _throw_nothing_estimated(:distribution_to_logdensity, obj)
+        _throw_nothing_estimated(:to_logdensity, obj)
     return unconstrained ? UnconstrainedLogDensity(prob) : prob
 end
 
@@ -458,14 +457,14 @@ end
 A [`FitLogDensity`](@ref) on the unconstrained scale.
 
 `UnconstrainedLogDensity` is what
-[`distribution_to_logdensity`](@ref)`(obj, data; unconstrained = true)` returns.
+[`to_logdensity`](@ref)`(obj, data; unconstrained = true)` returns.
 It wraps the constrained problem and implements `LogDensityProblems` over the
 unconstrained flat vector `z`: its [`logdensity`](@ref) is
 `logdensity(prob, x) + logjac` at
 `(x, logjac) = `[`to_constrained`](@ref)`(prob, z)`, so an optimiser or a
 sampler works on the whole real line with no further setup.
 [`to_unconstrained`](@ref)`(prob)` gives a start point from the template's own
-values, and [`objective_to_distribution`](@ref)`(prob, z)` rebuilds the fitted
+values, and [`from_inference`](@ref)`(prob, z)` rebuilds the fitted
 object from a minimiser.
 
 The transform needs `Bijectors` loaded; without it, evaluating this raises the
@@ -475,7 +474,7 @@ usual `ArgumentError` naming the package.
 - `prob`: the wrapped constrained [`FitLogDensity`](@ref).
 
 # See also
-- [`distribution_to_logdensity`](@ref): the constructor.
+- [`to_logdensity`](@ref): the constructor.
 - [`to_constrained`](@ref), [`to_unconstrained`](@ref): the transform.
 "
 struct UnconstrainedLogDensity{P <: FitLogDensity}
@@ -529,17 +528,16 @@ directly, with no Jacobian correction (an unconstrained-scale transform is a
 log-densities at `x`, plus [`extra_logprior`](@ref) (an object-dependent
 prior term; `0.0` unless `prob.obj` overrides it), plus the data
 log-likelihood of the object reconstructed there via [`reconstruct_rows`](@ref).
-`x` is [`flat_dimension`](@ref)`(prob.obj)` long — empty when `prob.obj`
-estimates nothing, where `logdensity` is just the data likelihood.
+`x` is `LogDensityProblems.dimension(prob)` long.
 
 # Arguments
 - `prob`: the assembled [`FitLogDensity`](@ref).
-- `x`: an estimated flat parameter vector of length
-  [`flat_dimension`](@ref)`(prob.obj)`.
+- `x`: an estimated flat parameter vector, one entry per estimated value.
 
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
+using DistributionsInference: to_logdensity
 
 struct FitLeaf
     shape::Float64
@@ -561,7 +559,7 @@ end
 
 leaf = FitLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
-prob = distribution_to_logdensity(leaf, data)
+prob = to_logdensity(leaf, data)
 isfinite(DistributionsInference.logdensity(prob, [2.5]))
 
 # output
@@ -570,7 +568,7 @@ true
 ```
 
 # See also
-- [`distribution_to_logdensity`](@ref): assemble `prob`.
+- [`to_logdensity`](@ref): assemble `prob`.
 - [`reconstruct_rows`](@ref): the flat vector -> concrete object hook this
   calls.
 "

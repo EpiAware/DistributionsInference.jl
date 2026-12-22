@@ -20,7 +20,7 @@
                 leaf, [1.0]
             )
             # This package does, and the round trip holds.
-            n = DistributionsInference.flat_dimension(leaf)
+            n = DistributionsInference._flat_length(leaf)
             @test n > 0
             rows = DistributionsInference.estimated_rows(leaf)
             values = [row.value for row in rows]
@@ -40,7 +40,7 @@ end
     import LoweredDistributions as LD
 
     for leaf in (LD.lower(Gamma(3.0, 2.0)), LD.Coxian([1.0, 2.0], [0.4, 0.0]))
-        n = DistributionsInference.flat_dimension(leaf)
+        n = DistributionsInference._flat_length(leaf)
         @test ComposedDistributions.flat_dimension(leaf) == n
         rows = DistributionsInference.estimated_rows(leaf)
         values = [row.value for row in rows]
@@ -50,7 +50,7 @@ end
 
     # A `PhaseType` is fitted through its rates here, so the layouts differ.
     pt = LD.PhaseType([1.0, 0.0], [-2.0 2.0; 0.0 -2.0])
-    @test DistributionsInference.flat_dimension(pt) !=
+    @test DistributionsInference._flat_length(pt) !=
         ComposedDistributions.flat_dimension(pt)
 end
 

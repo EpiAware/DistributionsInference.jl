@@ -32,15 +32,13 @@ not on `value` alone) also carries `prior = nothing` at the row level — the
 same as a fixed parameter — and is scored instead through
 [`extra_logprior`](@ref). This keeps the row schema to exactly these four
 fields for every parameter kind. A type with such rows must give its own
-[`estimated_rows`](@ref)/[`flat_dimension`](@ref) methods (the generic
-defaults below treat `prior === nothing` as fixed and would otherwise drop it
-from the flat vector).
+[`estimated_rows`](@ref) method, because the default treats `prior === nothing`
+as fixed.
 
 Every fittable object implements this with its own method;
-[`estimated_rows`](@ref), [`flat_dimension`](@ref) and the engine's
-[`distribution_to_logdensity`](@ref) are built on it. A bare `AbstractVector` of
-already-built rows is its own `parameter_rows`, so a literal row list can
-stand in for a fittable object without a wrapping type.
+[`estimated_rows`](@ref) and [`to_logdensity`](@ref) are built on it. A bare
+`AbstractVector` of already-built rows is its own `parameter_rows`, so a literal
+row list can stand in for a fittable object without a wrapping type.
 
 # Arguments
 - `obj`: the fittable object.
@@ -81,8 +79,7 @@ The estimated rows of a fittable object: those with a non-`nothing` `prior`.
 
 `estimated_rows(obj)` filters [`parameter_rows`](@ref)`(obj)` to the rows whose
 `prior` field is set, in the same order. These are the free parameters the
-engine estimates; a fixed row (`prior === nothing`) is excluded. An object with
-no estimated rows has [`flat_dimension`](@ref) zero.
+engine estimates; a fixed row (`prior === nothing`) is excluded.
 
 # Arguments
 - `obj`: the fittable object.
@@ -103,47 +100,16 @@ length(DistributionsInference.estimated_rows(rows))
 
 # See also
 - [`parameter_rows`](@ref): the full row inventory this filters.
-- [`flat_dimension`](@ref): the estimated count.
 "
 function estimated_rows(obj)
     return filter(row -> row.prior !== nothing, collect(parameter_rows(obj)))
 end
 
-@doc "
-
-The estimated parameter dimension of a fittable object.
-
-`flat_dimension(obj)` is the number of values an object estimates: one for each
-[`estimated_rows`](@ref)`(obj)` row that holds a number, and one per element
-for a row that holds an array. An
-object with no estimated rows has flat dimension 0. It is the length of the
-flat vector [`reconstruct_rows`](@ref) consumes and the engine's
-[`logdensity`](@ref) evaluates on.
-
-# Arguments
-- `obj`: the fittable object.
-
-# Examples
-```jldoctest
-using DistributionsInference, Distributions
-
-rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-        support = (0.0, Inf)),
-    (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
-DistributionsInference.flat_dimension(rows)
-
-# output
-
-1
-```
-
-This counts the estimated rows of this package's own layout, which differs from
-`ComposedDistributions.flat_dimension`.
-
-# See also
-- [`estimated_rows`](@ref): the rows this counts.
-"
-function flat_dimension(obj)
+# The length of the flat vector of `obj`: one entry for each estimated number
+# and for each element of an estimated array.
+# `ComposedDistributions.flat_dimension` counts its own layout, which may differ
+# from this one.
+function _flat_length(obj)
     return sum(_row_length, estimated_rows(obj); init = 0)
 end
 
@@ -182,8 +148,9 @@ vector.
 `reconstruct_rows(obj, x)` returns a new object of the same kind as `obj` with
 each estimated parameter (an [`estimated_rows`](@ref)`(obj)` row, in
 [`parameter_rows`](@ref) order) taken from `x`, and every fixed parameter held
-at its value in `obj`. `x` is [`flat_dimension`](@ref)`(obj)` long — empty
-when `obj` estimates nothing, in which case `reconstruct_rows(obj, x) == obj`.
+at its value in `obj`. `x` has one entry for each estimated number and for each
+element of an estimated array. It is empty when `obj` estimates nothing, in
+which case `reconstruct_rows(obj, x) == obj`.
 
 This is the companion hook every fittable object implements with its own
 method, alongside [`parameter_rows`](@ref). An object with no method here is
@@ -200,13 +167,12 @@ An estimated field's type must stay generic (e.g. `shape::S`, not
 concrete field rejects it with an opaque `MethodError` from inside `obj`'s own
 constructor. Both call sites (`logdensity` and the `DynamicPPL` extension's
 turing model) guard this ahead of time with a named `ArgumentError` instead.
-A `Union`-typed field (e.g. `Union{Float64, Missing}`) is a false negative of
-that guard: `isconcretetype` is `false` for a `Union`, so it reads as already
-generic even though it cannot hold a tracer either.
+A `Union`-typed field (e.g. `Union{Float64, Missing}`) passes that guard but
+cannot hold a tracer either.
 
 # Arguments
 - `obj`: the fittable object whose structure is rebuilt.
-- `x`: an estimated flat vector of length [`flat_dimension`](@ref)`(obj)`.
+- `x`: an estimated flat vector with one entry per estimated value.
 
 # Examples
 ```jldoctest
@@ -238,7 +204,7 @@ rebuilt = DistributionsInference.reconstruct_rows(DemoLeaf(2.0, 1.0), [3.5])
 
 # See also
 - [`parameter_rows`](@ref): the row inventory whose order fixes `x`'s layout.
-- [`distribution_to_logdensity`](@ref): the engine assembler built on
+- [`to_logdensity`](@ref): the engine assembler built on
   `reconstruct_rows`.
 "
 function reconstruct_rows(obj, x::AbstractVector)
@@ -315,7 +281,7 @@ The estimated rows whose own struct field is concretely typed, precomputed
 once.
 
 `_concrete_field_candidates(objtype, rows)` walks the estimated `rows`
-[`distribution_to_logdensity`](@ref) already derived at construction and keeps
+[`to_logdensity`](@ref) already derived at construction and keeps
 the `(index, name, declared_type)` triples the concrete-field-under-AD guard
  must check: `index` into the estimated flat vector, `name` the row's
 own struct field, `declared_type` that field's concrete type. A row with a
@@ -362,7 +328,7 @@ end
 
 Structure-dependent state [`extra_logprior`](@ref) needs, computed once.
 
-`extra_prior_state(obj)` runs once, when [`distribution_to_logdensity`](@ref)
+`extra_prior_state(obj)` runs once, when [`to_logdensity`](@ref)
 assembles a [`FitLogDensity`](@ref), and the result is threaded into every
 [`extra_logprior`](@ref) call for that `obj`. The default returns `nothing`,
 which suits most fittable objects since [`extra_logprior`](@ref)'s default is
@@ -394,7 +360,7 @@ true
 
 # See also
 - [`extra_logprior`](@ref): consumes this state.
-- [`distribution_to_logdensity`](@ref): computes it once, at construction.
+- [`to_logdensity`](@ref): computes it once, at construction.
 "
 extra_prior_state(obj) = nothing
 

@@ -6,8 +6,6 @@ The rows come from the wrapped distribution, and `reconstruct_rows` rebuilds the
 
 ## Public API
 
-The extension's docstrings render here.
-
 ```@autodocs
 Modules = [Base.get_extension(DistributionsInference, :DistributionsInferenceCensoredDistributionsExt)]
 ```

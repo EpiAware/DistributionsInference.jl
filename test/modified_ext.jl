@@ -29,7 +29,7 @@ end
         rows = DistributionsInference.estimated_rows(d)
         @test [row.name for row in rows] == [:alpha, :theta]
         @test [row.value for row in rows] == [2.0, 1.0]
-        @test DistributionsInference.flat_dimension(d) == 2
+        @test DistributionsInference._flat_length(d) == 2
     end
     rows = parameter_rows(modify(LogNormal(1.5, 0.5), 0.2; link = identity))
     @test [row.name for row in rows] == [:mu, :sigma, :effect]
@@ -42,7 +42,7 @@ end
     @test rows[3].value == 0.3
     @test rows[3].support == (0.0, 1.0)
     @test rows[3].prior === nothing
-    @test DistributionsInference.flat_dimension(d) == 2
+    @test DistributionsInference._flat_length(d) == 2
     @test length(DistributionsInference.estimated_rows(d)) == 2
 end
 
@@ -187,17 +187,18 @@ end
 
 @testitem "a hazard effect is fitted end to end" begin
     using DistributionsInference, ModifiedDistributions, Distributions
+    using DistributionsInference: to_logdensity
     using Bijectors, Optim, Random, LogDensityProblems
     truth = modify(Weibull(1.6, 2.0), 0.7)
     data = rand(Random.Xoshiro(4), truth, 400)
-    prob = distribution_to_logdensity(
+    prob = to_logdensity(
         modify(Weibull(1.2, 1.5), 0.0), data; unconstrained = true
     )
     z0 = DistributionsInference.to_unconstrained(prob)
     f(z) = -LogDensityProblems.logdensity(prob, z)
     res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 300))
     @test f(Optim.minimizer(res)) < f(z0)
-    fitted = DistributionsInference.objective_to_distribution(
+    fitted = DistributionsInference.from_inference(
         prob, Optim.minimizer(res)
     )
     @test ModifiedDistributions.get_dist(fitted) isa Weibull
@@ -213,7 +214,7 @@ end
     ]
     @test [r.value for r in rows[3:end]] == [1.0, 3.0, 0.2, 0.5, 0.9]
     @test all(r -> r.prior === nothing, rows[3:end])
-    @test DistributionsInference.flat_dimension(d) == 2
+    @test DistributionsInference._flat_length(d) == 2
     rebuilt = DistributionsInference.reconstruct_rows(d, [3.0, 1.5])
     @test rebuilt isa ModifiedDistributions.TimeThinned
     @test ModifiedDistributions.get_dist(rebuilt) == Gamma(3.0, 1.5)

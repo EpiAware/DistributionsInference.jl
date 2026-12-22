@@ -1,7 +1,7 @@
 # # [Sampling with Turing](@id turing-sampling)
 #
 # The log-density is PPL-neutral, so `DynamicPPL` is a layer on top of it.
-# Loading `DynamicPPL` activates [`distribution_to_turing`](@ref), which wraps
+# Loading `DynamicPPL` activates [`to_turing`](@ref DistributionsInference.to_turing), which wraps
 # the same problem as a `DynamicPPL` model: each estimated row becomes a named
 # site drawn from its own prior, and the data likelihood is added from the
 # distribution rebuilt at the draw.
@@ -12,6 +12,7 @@
 # back with the same readback verbs.
 
 using DistributionsInference, Distributions, Random
+using DistributionsInference: from_inference, to_turing
 using DynamicPPL
 using DynamicPPL: VarName, @varname
 using FlexiChains: FlexiChains, FlexiChain
@@ -47,38 +48,35 @@ data = [1.5, 2.0, 3.2, 1.8, 2.6]
 
 # ## The model
 #
-# `distribution_to_turing` takes the distribution and its data, exactly as
-# `distribution_to_logdensity` does.
+# `to_turing` takes the distribution and its data, exactly as
+# `to_logdensity` does.
 # Its sites are the estimated rows, named as the protocol named them under the
 # model's prefix (`d` by default, set with the `prefix` keyword).
 # The fixed `scale` row has no prior, so it is not a site.
 
-model = distribution_to_turing(delay, data)
+model = to_turing(delay, data)
 keys(VarInfo(model))
 
 # Conditioning at a draw evaluates the exact same log-posterior as
-# [`distribution_to_logdensity`](@ref).
+# [`to_logdensity`](@ref DistributionsInference.to_logdensity).
 
 conditioned = DynamicPPL.condition(model, @varname(d.shape) => 2.2)
 DynamicPPL.logjoint(conditioned, VarInfo(conditioned))
 
-# The model is all `distribution_to_turing` builds.
+# The model is all `to_turing` builds.
 # With `Turing` installed, sample it with `Turing`'s own `sample`:
 #
 # ```julia
 # using Turing
 # using FlexiChains: FlexiChain
-# chain = sample(distribution_to_turing(delay, data), NUTS(), 500;
+# chain = sample(to_turing(delay, data), NUTS(), 500;
 #     chain_type = FlexiChain{VarName}, progress = false)
 # ```
-#
-# For live NUTS sampling in this environment, use
-# [Sampling with Wren](@ref wren-sampling).
 
 # ## Reading a VarName chain back
 #
 # The sites are keyed by the same dotted names the protocol declared, under the
-# model's prefix, so [`inference_to_distribution`](@ref) reads a `VarName`-keyed
+# model's prefix, so [`from_inference`](@ref DistributionsInference.from_inference) reads a `VarName`-keyed
 # chain exactly as it reads a hand-rolled chain.
 
 draws = rand(Random.Xoshiro(1), LogNormal(log(2.0), 0.2), 200)
@@ -89,21 +87,21 @@ chain = FlexiChain{VarName}(
     )
 )
 
-inference_to_distribution(delay, chain, mean).shape
+from_inference(delay, chain, mean).shape
 
 # Keeping every draw with `each = true` gives a posterior-predictive summary.
 
-fits = inference_to_distribution(delay, chain; each = true)
+fits = from_inference(delay, chain; each = true)
 quantile([mean(Weibull(d.shape, d.scale)) for d in fits], [0.025, 0.5, 0.975])
 
 # ## A different likelihood
 #
-# `distribution_to_turing` takes the same `loglik` reducer as
-# [`distribution_to_logdensity`](@ref).
+# `to_turing` takes the same `loglik` reducer as
+# [`to_logdensity`](@ref DistributionsInference.to_logdensity).
 
 weighted_loglik(obj, records) = sum(w * logpdf(obj, y) for (y, w) in records)
 counts = [(1.5, 12.0), (2.0, 30.0), (3.2, 8.0), (1.8, 21.0), (2.6, 15.0)]
-weighted_model = distribution_to_turing(delay, counts; loglik = weighted_loglik)
+weighted_model = to_turing(delay, counts; loglik = weighted_loglik)
 keys(VarInfo(weighted_model))
 
 # ## Next

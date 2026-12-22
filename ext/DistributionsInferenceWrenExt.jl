@@ -2,17 +2,17 @@ module DistributionsInferenceWrenExt
 
 # DistributionsInference x Wren: wraps the PPL-neutral fit protocol as a
 # `WrenCore.Model` and reads the `VNChain` `Wren.nuts` returns back through
-# `inference_to_distribution` and `inference_to_parameters`, preserving all
+# `from_inference` and `to_parameters`, preserving all
 # `FlexiChains.Extra` entries. The model's one parameter block is always `θ`
 # (`@wren` fixes the name at macro expansion), so there is no `prefix`.
 # Docstrings live on the stubs in `src/wren.jl` and `src/inference.jl`.
 
 using DistributionsInference: DistributionsInference, template, flat_priors,
     extra_logprior, estimated_rows, reconstruct_rows,
-    distribution_to_logdensity, _check_generic_fields, _require_estimated,
+    to_logdensity, _check_generic_fields, _require_estimated,
     _check_keywords, _flatten
-import DistributionsInference: distribution_to_wren,
-    inference_to_distribution, inference_to_parameters
+import DistributionsInference: to_wren,
+    from_inference, to_parameters
 using Distributions: Distributions
 using FlexiChains: FlexiChains
 using Wren: @addloglikelihood, @vn, @wren, VarName
@@ -39,14 +39,14 @@ end
     return obj
 end
 
-function distribution_to_wren(
+function to_wren(
         obj, data;
         loglik = DistributionsInference._default_loglik, kwargs...
     )
-    _check_keywords(:distribution_to_wren, kwargs, (:loglik,))
-    _require_estimated(:distribution_to_wren, obj)
+    _check_keywords(:to_wren, kwargs, (:loglik,))
+    _require_estimated(:to_wren, obj)
     rows = estimated_rows(obj)
-    prob = distribution_to_logdensity(obj, data; loglik = loglik)
+    prob = to_logdensity(obj, data; loglik = loglik)
     nt_dist = _wren_product_prior(rows, flat_priors(prob))
     return _fit_wren_model(
         template(prob), prob.scored_data, prob.loglik,
@@ -57,7 +57,7 @@ end
 # Extract the `@vn(θ)` NamedTuple draws onto dotted `Symbol` parameters while
 # preserving `FlexiChains.Extra` diagnostics, iter/chain indices, and timings.
 function _wren_to_symbol_chain(obj, chain::FlexiChains.FlexiChain{<:VarName})
-    _require_estimated(:distribution_to_wren, obj)
+    _require_estimated(:to_wren, obj)
     rows = estimated_rows(obj)
     vn = @vn(θ)
     params = FlexiChains.parameters(chain)
@@ -96,20 +96,20 @@ function _wren_to_symbol_chain(obj, chain::FlexiChains.FlexiChain{<:VarName})
     )
 end
 
-function inference_to_distribution(
+function from_inference(
         obj, chain::FlexiChains.FlexiChain{<:VarName}, reduction = nothing;
         kwargs...
     )
-    return inference_to_distribution(
+    return from_inference(
         obj, _wren_to_symbol_chain(obj, chain), reduction; kwargs...
     )
 end
 
-function inference_to_parameters(
+function to_parameters(
         obj, chain::FlexiChains.FlexiChain{<:VarName};
         kwargs...
     )
-    return inference_to_parameters(
+    return to_parameters(
         obj, _wren_to_symbol_chain(obj, chain); kwargs...
     )
 end

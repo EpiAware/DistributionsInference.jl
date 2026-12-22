@@ -11,6 +11,7 @@
 # pooled tree.
 
 using DistributionsInference, Distributions, Random
+using DistributionsInference: from_inference, to_wren
 using ComposedDistributions
 using ComposedDistributions: compose, uncertain, pool, event
 
@@ -32,7 +33,7 @@ parameter_rows(tree)
 
 # One row of the four carries a prior, so the fit has one parameter.
 
-DistributionsInference.flat_dimension(tree)
+[row.name for row in DistributionsInference.estimated_rows(tree)]
 
 # ## Fitting it
 #
@@ -46,19 +47,19 @@ tree_data[1]
 
 # From here the calls are the ones the hand-written distribution used, pointed
 # at `tree`.
-# [`distribution_to_wren`](@ref) builds the model over a tree, one stochastic
+# [`to_wren`](@ref DistributionsInference.to_wren) builds the model over a tree, one stochastic
 # parameter block across every estimated row, and `Wren.nuts` samples it.
 # A tree's own dotted row names come back on the chain with no manual
 # construction.
 
 using Wren, ForwardDiff
 
-tree_model = distribution_to_wren(tree, tree_data)
+tree_model = to_wren(tree, tree_data)
 chain = Wren.nuts(
     Random.Xoshiro(1), tree_model, 300, 1;
     adtype = Wren.AutoForwardDiff(), progress = false
 )
-fitted = inference_to_distribution(tree, chain, mean)
+fitted = from_inference(tree, chain, mean)
 
 # The fit comes back as a tree, so its nodes are reachable by name.
 
@@ -88,11 +89,11 @@ pooled = compose(
 # A location-scale population is reparameterised non-centred, so what is
 # estimated is the population's two hyperparameters and one standard normal
 # offset per district.
-# The estimation boundary moved and the fitting code is unchanged.
+# The estimated parameters differ and the fitting code is the same.
 
 pooled_data = [rand(rng, pooled) for _ in 1:200]
 pooled_chain = Wren.nuts(
-    Random.Xoshiro(1), distribution_to_wren(pooled, pooled_data), 300, 1;
+    Random.Xoshiro(1), to_wren(pooled, pooled_data), 300, 1;
     adtype = Wren.AutoForwardDiff(), progress = false,
     init = Wren.FromUnconstrainedInterval(-0.1, 0.1),
     initial_stepsize = 0.01
@@ -101,7 +102,7 @@ pooled_chain = Wren.nuts(
 # The readback puts the offsets back through the population, so a district's
 # shape comes out rather than its offset.
 
-event(inference_to_distribution(pooled, pooled_chain, mean), :north)
+event(from_inference(pooled, pooled_chain, mean), :north)
 
 # ## A centred pool
 #
@@ -120,10 +121,10 @@ centred = compose(
 
 centred_data = [rand(rng, centred) for _ in 1:200]
 centred_chain = Wren.nuts(
-    Random.Xoshiro(1), distribution_to_wren(centred, centred_data), 300, 1;
+    Random.Xoshiro(1), to_wren(centred, centred_data), 300, 1;
     adtype = Wren.AutoForwardDiff(), progress = false
 )
-event(inference_to_distribution(centred, centred_chain, mean), :north)
+event(from_inference(centred, centred_chain, mean), :north)
 
 # ## Next
 #

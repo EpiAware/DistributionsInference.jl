@@ -1,15 +1,15 @@
 # Dotted-name FlexiChains readback: build a FlexiChain from the raw draws any
 # LogDensityProblems-compatible sampler hands back, keyed by the estimated
 # parameter rows' dotted names. `FlexiChains` is a hard dependency, so
-# `draws_to_chain` and its helpers are implemented directly here; the
-# `VarName`-keyed dispatch (a chain sampled from `distribution_to_turing`)
+# `to_chain` and its helpers are implemented directly here; the
+# `VarName`-keyed dispatch (a chain sampled from `to_turing`)
 # lives in the `DistributionsInferenceDynamicPPLReadbackExt` extension,
 # which needs `DynamicPPL` loaded alongside this package. The chain-to-object
-# readback itself (`inference_to_distribution`)
+# readback itself (`from_inference`)
 # is in `src/inference.jl`, and shares `_chain_column`/`_pooled_ndraws`/
 # `_reconstruct_pooled`/`_wrong_chain_type` from here.
 #
-# `draws_to_chain` (below) is `public`: an engine whose sampler hands back raw
+# `to_chain` (below) is `public`: an engine whose sampler hands back raw
 # draws rather than a chain of its own uses it to return a `FlexiChain`.
 
 # Normalise raw sampler draws to a `dim x niter` matrix, checked against the
@@ -70,13 +70,13 @@ end
 
 Build a dotted-name `FlexiChain` from raw sampler draws.
 
-`draws_to_chain(obj, draws; nchains = 1)` keys `draws` by
+`to_chain(obj, draws; nchains = 1)` keys `draws` by
 [`estimated_rows`](@ref)`(obj)`'s dotted `name`s (in [`parameter_rows`](@ref)
 order), so the result reads back onto `obj` with
-[`inference_to_distribution`](@ref).
+[`from_inference`](@ref).
 `draws` is accepted in either raw shape a `LogDensityProblems`-compatible
 sampler hands back: a `dim x niter` matrix, or a `niter`-length vector of
-`dim`-length vectors, where `dim` is [`flat_dimension`](@ref)`(obj)`. An
+`dim`-length vectors, where `dim` is the number of estimated values. An
 object estimating nothing (`dim == 0`) still needs `draws` to carry the draw
 count — pass a `(0, niter)` matrix or a `niter`-length vector of empty
 vectors.
@@ -89,7 +89,7 @@ count and a draw count silently disagreeing. Default `nchains = 1`
 treats every column as one chain.
 
 `public`, not exported: an ordinary caller reaches
-[`inference_to_distribution`](@ref)
+[`from_inference`](@ref)
 directly on raw draws instead, which build this internally. This function is
 for an engine author whose sampler hands back raw draws rather than a chain
 of its own (e.g. a `LogDensityProblems`-driven sampler) and needs a
@@ -122,7 +122,7 @@ end
 
 leaf = ChainLeaf(2.0, 1.0)
 draws = reshape([2.1, 2.4, 2.0, 2.6], 1, 4)
-chain = DistributionsInference.draws_to_chain(leaf, draws)
+chain = DistributionsInference.to_chain(leaf, draws)
 FlexiChains.has_parameter(chain, :shape)
 
 # output
@@ -131,14 +131,14 @@ true
 ```
 
 # See also
-- [`inference_to_distribution`](@ref): the Monte Carlo posterior predictive
+- [`from_inference`](@ref): the Monte Carlo posterior predictive
   over a chain (or these raw draws directly).
-- [`inference_to_parameters`](@ref): the parameters read off the chain.
+- [`to_parameters`](@ref): the parameters read off the chain.
 "
-function draws_to_chain(obj, draws; nchains::Int = 1)
+function to_chain(obj, draws; nchains::Int = 1)
     nchains >= 1 || throw(
         ArgumentError(
-            "draws_to_chain: nchains must be >= 1, got $nchains"
+            "to_chain: nchains must be >= 1, got $nchains"
         )
     )
     rows = estimated_rows(obj)
@@ -148,7 +148,7 @@ function draws_to_chain(obj, draws; nchains::Int = 1)
     niters, remainder = divrem(total, nchains)
     remainder == 0 || throw(
         ArgumentError(
-            "draws_to_chain: $total pooled draw(s) is not an exact multiple " *
+            "to_chain: $total pooled draw(s) is not an exact multiple " *
                 "of nchains=$nchains; pass a draws count divisible by " *
                 "nchains, or omit nchains to treat every column as one chain"
         )
@@ -176,7 +176,7 @@ function _pooled_ndraws(chain::FlexiChains.FlexiChain)
 end
 
 # Rebuild one object per pooled draw index in `idx`, shared by
-# `inference_to_distribution`.
+# `from_inference`.
 # Materialises each estimated row's column once, so this stays O(niter)
 # rather than re-extracting every column per draw.
 function _reconstruct_pooled(obj, chain::FlexiChains.FlexiChain, idx)
