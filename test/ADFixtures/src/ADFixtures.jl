@@ -12,11 +12,11 @@
 # fit-protocol objects; `to_constrained` composed with it, the
 # unconstrained-scale target a sampler differentiates, covering the
 # `Bijectors` extension's log, identity and logit links; both paths over a
-# `ComposedDistributions` tree; and `to_turing`'s model through `LogDensityProblems`, the
-# `DynamicPPL` extension's `Vector{Real}` path into `reconstruct_rows`.
-# `point_estimate` and friends are absent: they map an already-sampled chain
-# onto a reconstructed object, so there is no parameter vector to
-# differentiate (their coverage is in `test/readback.jl`).
+# `ComposedDistributions` tree; and `to_turing`'s model through
+# `LogDensityProblems`, the `DynamicPPL` extension's `Vector{Real}` path into
+# `reconstruct_rows`.
+# The readback is absent: it maps a sampled chain onto an object, so there is no
+# parameter vector to differentiate.
 #
 # `Mooncake` is deliberately not a dependency here even though `backends()`
 # lists both its configurations: this registry loads `ComposedDistributions`,
