@@ -16,8 +16,6 @@ Sample it with `Turing`'s own tools, for example
 FlexiChain{VarName})`.
 Pass `chain_type = FlexiChain{VarName}` with `DynamicPPL`'s `VarName` for
 [`inference_to_distribution`](@ref) to read the chain back.
-`FlexiChains.VNChain` is the chain `Wren.nuts` returns, which `Turing`
-cannot build, and `Turing`'s default chain type is not read back.
 
 It is a light wrapper on the [`distribution_to_logdensity`](@ref) codec: each
 estimated row is a named `~` site sampled from its own `prior`, and the data

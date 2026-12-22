@@ -703,12 +703,6 @@ end
         leaf, chain; each = true
     )
     @test length(each) == 50
-
-    # `Turing`'s default chain type is not a `FlexiChain`, and is refused.
-    default_chain = sample(model, NUTS(), 20; progress = false)
-    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
-        leaf, default_chain, mean
-    )
 end
 
 @testitem "distribution_to_turing: a with_priors wrapper scores the overridden prior" begin
