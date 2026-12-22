@@ -17,14 +17,14 @@ FlexiChain{VarName})`.
 Pass `chain_type = FlexiChain{VarName}` with `DynamicPPL`'s `VarName` for
 [`inference_to_distribution`](@ref) to read the chain back.
 
-It is a light wrapper on the [`distribution_to_logdensity`](@ref) codec: each
+It wraps [`distribution_to_logdensity`](@ref): each
 estimated row is a named `~` site sampled from its own `prior`, and the data
 likelihood plus [`extra_logprior`](@ref) are added with
-`DynamicPPL.@addlogprob!` from the codec's [`reconstruct_rows`](@ref)`(obj, θ)`
+`DynamicPPL.@addlogprob!` from [`reconstruct_rows`](@ref)`(obj, θ)`
 scored by `loglik`.
 The model's total log-density equals
 [`logdensity`](@ref)`(distribution_to_logdensity(obj, data), x)` at the
-corresponding constrained `x` by construction.
+corresponding constrained `x`.
 
 The `~` sites are named to match [`inference_to_distribution`](@ref) exactly:
 an estimated row's dotted `name` (e.g. `Symbol(\"onset.shape\")`) becomes the
@@ -122,5 +122,5 @@ end
 # -> `d.onset.shape`). Its method lives in
 # `DistributionsInferenceDynamicPPLExt`, but it is declared in the core module
 # so the `VarName`-keyed readback in a sibling extension reaches it by
-# ordinary dispatch rather than keeping a second copy of the naming contract.
+# ordinary dispatch.
 function _row_varname end

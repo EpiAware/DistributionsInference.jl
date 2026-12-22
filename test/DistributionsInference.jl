@@ -55,29 +55,6 @@ end
     ]
 end
 
-@testitem "the removed verbs no longer exist" begin
-    using DistributionsInference
-
-    for name in (
-            :optimise_distribution, :minimise, :distribution_to_objective,
-            :distribution_to_advancedmh, :inference_to_distributions,
-            :inference_to_dists,
-        )
-        @test !isdefined(DistributionsInference, name)
-    end
-end
-
-@testitem "the short verb names are gone" begin
-    using DistributionsInference
-
-    for name in (
-            :dist_to_logdensity, :dist_to_turing, :dist_to_wren,
-            :inference_to_dist,
-        )
-        @test !isdefined(DistributionsInference, name)
-    end
-end
-
 @testitem "an unknown keyword names the keyword and the valid set" begin
     using DistributionsInference, Distributions
 

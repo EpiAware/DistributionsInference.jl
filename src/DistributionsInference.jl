@@ -25,7 +25,15 @@ Sampling and optimising are left to each package's own tools.
 
 # Examples
 ```jldoctest
-julia> using DistributionsInference
+using DistributionsInference, Distributions
+
+[row.name for row in parameter_rows(Gamma(2.0, 1.0))]
+
+# output
+
+2-element Vector{Symbol}:
+ :alpha
+ :theta
 ```
 """
 module DistributionsInference

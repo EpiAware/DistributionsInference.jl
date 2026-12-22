@@ -71,6 +71,21 @@ const QA_CONFIG = (
             prefixes = ("DistributionsInference", "ModifiedDistributions"),
         ),
         (;
+            name = :DistributionsInferenceCensoredDistributionsExt,
+            triggers = ("CensoredDistributions",),
+            prefixes = ("DistributionsInference", "CensoredDistributions"),
+        ),
+        (;
+            name = :DistributionsInferenceConvolvedDistributionsExt,
+            triggers = ("ConvolvedDistributions",),
+            prefixes = ("DistributionsInference", "ConvolvedDistributions"),
+        ),
+        (;
+            name = :DistributionsInferenceLoweredDistributionsExt,
+            triggers = ("LoweredDistributions",),
+            prefixes = ("DistributionsInference", "LoweredDistributions"),
+        ),
+        (;
             name = :DistributionsInferenceWrenExt,
             triggers = ("Wren",),
             prefixes = ("DistributionsInference", "Wren"),

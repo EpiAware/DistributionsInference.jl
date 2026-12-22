@@ -446,12 +446,8 @@ end
     using FlexiChains: FlexiChains
     using Statistics: mean, median
 
-    # This is the direct replacement for the old `point_estimate`, which
-    # never required `reconstruct_rows(obj, x)` to return a `Distribution`
-    # either — this form summarises each estimated row's draws and calls
-    # `reconstruct_rows` once, exactly what `each = true` does
-    # once per draw, so it needs no `Distribution` out any more than that
-    # does.
+    # `reconstruct_rows` runs once, on the summarised draws, so its result need
+    # not be a `Distribution`.
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     values = [1.0, 2.0, 3.0, 4.0]
     chain = FlexiChains.FlexiChain{Symbol}(

@@ -115,10 +115,9 @@ The estimated parameter dimension of a fittable object.
 
 `flat_dimension(obj)` is the number of values an object estimates: one for each
 [`estimated_rows`](@ref)`(obj)` row that holds a number, and one per element
-for a row that holds an array. An
-object with no estimated rows has flat dimension 0. It is the length of the
-flat vector [`reconstruct_rows`](@ref) consumes and the engine's
-[`logdensity`](@ref) evaluates on.
+for a row that holds an array. An object with no estimated rows has flat
+dimension 0. It is the length of the flat vector [`reconstruct_rows`](@ref)
+consumes and the engine's [`logdensity`](@ref) evaluates on.
 
 # Arguments
 - `obj`: the fittable object.
@@ -200,9 +199,8 @@ An estimated field's type must stay generic (e.g. `shape::S`, not
 concrete field rejects it with an opaque `MethodError` from inside `obj`'s own
 constructor. Both call sites (`logdensity` and the `DynamicPPL` extension's
 turing model) guard this ahead of time with a named `ArgumentError` instead.
-A `Union`-typed field (e.g. `Union{Float64, Missing}`) is a false negative of
-that guard: `isconcretetype` is `false` for a `Union`, so it reads as already
-generic even though it cannot hold a tracer either.
+A `Union`-typed field (e.g. `Union{Float64, Missing}`) passes that guard but
+cannot hold a tracer either.
 
 # Arguments
 - `obj`: the fittable object whose structure is rebuilt.

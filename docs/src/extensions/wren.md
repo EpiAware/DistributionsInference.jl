@@ -6,8 +6,6 @@ The fit uses the same parameter rows as the other backends.
 
 ## Public API
 
-The extension's docstrings render here.
-
 ```@autodocs
 Modules = [Base.get_extension(DistributionsInference, :DistributionsInferenceWrenExt)]
 ```

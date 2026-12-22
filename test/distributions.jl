@@ -67,6 +67,7 @@ end
         x[1] = 0.0
         rebuilt = reconstruct_rows(d, x)
         @test rebuilt isa typeof(d)
+        @test collect(Distributions.params(rebuilt)) == x
     end
 end
 

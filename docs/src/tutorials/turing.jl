@@ -71,9 +71,6 @@ DynamicPPL.logjoint(conditioned, VarInfo(conditioned))
 # chain = sample(distribution_to_turing(delay, data), NUTS(), 500;
 #     chain_type = FlexiChain{VarName}, progress = false)
 # ```
-#
-# For live NUTS sampling in this environment, use
-# [Sampling with Wren](@ref wren-sampling).
 
 # ## Reading a VarName chain back
 #
