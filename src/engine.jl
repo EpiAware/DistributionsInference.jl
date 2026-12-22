@@ -380,12 +380,6 @@ function distribution_to_logdensity(
     return unconstrained ? UnconstrainedLogDensity(prob) : prob
 end
 
-function distribution_to_logdensity(
-        rows::AbstractVector{<:NamedTuple}, data; kwargs...
-    )
-    return distribution_to_logdensity(_RowsObject(rows), data; kwargs...)
-end
-
 @doc "
 
 A [`FitLogDensity`](@ref) on the unconstrained scale.

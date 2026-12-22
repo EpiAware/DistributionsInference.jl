@@ -181,6 +181,37 @@ end
     @test DistributionsInference.logdensity(prob, x) ≈ expected
 end
 
+@testitem "engine: a fit of a bare row vector reads back" begin
+    using DistributionsInference, Distributions, ForwardDiff
+    using Statistics: mean
+
+    # `:size` is also a field of `Vector`, which must not be taken for the
+    # parameter's own storage.
+    rows = [
+        (
+            name = name, value = 1.0, prior = LogNormal(0.0, 0.5),
+            support = (0.0, Inf),
+        ) for name in (:mean, :size)
+    ]
+    rebuilt = DistributionsInference.reconstruct_rows(rows, [1.5, 2.0])
+    @test isconcretetype(eltype(rebuilt))
+    @test [row.value for row in rebuilt] == [1.5, 2.0]
+
+    draws = [1.0 2.0 3.0; 4.0 5.0 6.0]
+    fitted = inference_to_distribution(rows, draws, mean)
+    @test [row.value for row in fitted] == [2.0, 5.0]
+    each = inference_to_distribution(rows, draws; each = true)
+    @test [row.value for row in each[2]] == [2.0, 5.0]
+
+    loglik(built, data) = logpdf(Gamma(built[1].value, built[2].value), data)
+    prob = distribution_to_logdensity(rows, 1.5; loglik = loglik)
+    score = x -> DistributionsInference.logdensity(prob, x)
+    grad = ForwardDiff.gradient(score, [1.5, 2.0])
+    h = 1.0e-6
+    @test grad[2] ≈ (score([1.5, 2.0 + h]) - score([1.5, 2.0 - h])) / 2h rtol =
+        1.0e-6
+end
+
 @testitem "engine: a custom loglik reducer is honoured" setup = [
     ToyFixture,
 ] begin
