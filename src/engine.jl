@@ -208,12 +208,16 @@ function FitLogDensity(obj, data, loglik)
     )
 end
 
-# The range of each entry of the flat vector. A row whose range is not known has
-# that of its prior.
+# The range of each entry of the flat vector, inside which both the law and the
+# prior exist.
 function _flat_bounds(rows, priors)
     bounds = NTuple{2, Float64}[]
     for (row, prior) in zip(rows, priors)
-        range = _row_range(row, prior)
+        row_range, prior_range = _row_range(row, prior), _prior_range(prior)
+        range = (
+            max(row_range[1], prior_range[1]),
+            min(row_range[2], prior_range[2]),
+        )
         append!(bounds, fill(range, _row_length(row)))
     end
     return bounds
@@ -226,26 +230,38 @@ _prior_range(prior::Distributions.UnivariateDistribution) =
 _prior_range(_) = (-Inf, Inf)
 
 # Whether a value is outside its range, where no law exists. A value that is not
-# a number is not hidden here: it makes the score one too.
+# a number is not hidden here: it makes the score one too. `primal` drops the
+# derivative of a `ForwardDiff.Dual`, which `<` and `==` compare in a tie.
 function _out_of_range(bounds, x)
     for (range, value) in zip(bounds, x)
-        (value < range[1] || value > range[2]) && return true
+        v = primal(value)
+        (v < range[1] || v > range[2]) && return true
     end
     return false
 end
 
 function _on_an_end(bounds, x)
     for (range, value) in zip(bounds, x)
-        (value == range[1] || value == range[2]) && return true
+        primal(value) in range && return true
     end
     return false
 end
+
+# A compiled ReverseDiff tape keeps the side of a branch it was recorded on, so
+# the ReverseDiff extension records each check here as an operation instead.
+# The law is then scored at a value inside the range, which this gives.
+_into_range(bounds, x) = x
 
 # A law may exist at the end of a range, as a `Poisson` does at a rate of zero,
 # or not, as a `Gamma` does not at a scale of zero and then scores `NaN`.
 function _score_at_end(score, bounds, x)
     return isnan(score) && _on_an_end(bounds, x) ? oftype(score, -Inf) : score
 end
+
+# Only rounding, far enough out, puts an unconstrained value on the end of its
+# range.
+_rounded_to_end(bounds, x) = _on_an_end(bounds, x)
+_add_logjac(score, logjac, bounds, x) = score == -Inf ? score : score + logjac
 
 # Two rows with one name would overwrite each other in a chain.
 function _require_unique_names(f::Symbol, rows)
@@ -572,10 +588,9 @@ observations(prob::UnconstrainedLogDensity) = observations(prob.prob)
 
 function logdensity(prob::UnconstrainedLogDensity, z::AbstractVector)
     x, logjac = to_constrained(prob.prob, z)
-    # Only rounding, far enough out, puts a value on the end of its range.
-    _on_an_end(prob.prob.bounds, x) && return oftype(logjac, -Inf)
-    lp = logdensity(prob.prob, x)
-    return lp == -Inf ? lp : lp + logjac
+    bounds = prob.prob.bounds
+    _rounded_to_end(bounds, x) && return oftype(logjac, -Inf)
+    return _add_logjac(logdensity(prob.prob, x), logjac, bounds, x)
 end
 
 # `@noinline` keeps the error-message construction (which `show`s `obj`) out
@@ -649,12 +664,13 @@ function logdensity(prob::FitLogDensity, x::AbstractVector)
     length(x) == _dimension(prob) ||
         _throw_logdensity_dimmismatch(x, _dimension(prob), prob.obj)
     _out_of_range(prob.bounds, x) && return convert(float(eltype(x)), -Inf)
-    lp = _logprior_sum(prob.grouped_priors, x)
+    inside = _into_range(prob.bounds, x)
+    lp = _logprior_sum(prob.grouped_priors, inside)
     # A point the priors rule out may not be a valid law, so it is not scored.
     lp == -Inf && return lp
     _check_generic_fields(typeof(prob.obj), prob.concrete_fields, x)
-    obj = reconstruct_rows(prob.obj, x)
-    lp += extra_logprior(prob.obj, obj, x, prob.extra_state)
+    obj = reconstruct_rows(prob.obj, inside)
+    lp += extra_logprior(prob.obj, obj, inside, prob.extra_state)
     lp == -Inf && return lp
     return _score_at_end(
         lp + prob.loglik(obj, prob.scored_data), prob.bounds, x
