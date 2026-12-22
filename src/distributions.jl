@@ -98,8 +98,16 @@ function extra_logprior(::Distributions.Uniform, d, x, state)
     return d.a < d.b ? lp : oftype(lp, -Inf)
 end
 
-# A truncated family delegates to the law it truncates: its rows are the
-# untruncated law's rows.
-function parameter_rows(d::Distributions.Truncated{<:_FitFamily})
-    return parameter_rows(d.untruncated)
+# A truncated law is fitted through the law it truncates. ComposedDistributions
+# rebuilds a truncated family, whose truncation mass needs an AD-safe `cdf`.
+_inner(d::Distributions.Truncated) = d.untruncated
+function reconstruct_rows(d::Distributions.Truncated, x::AbstractVector)
+    return Distributions.truncated(
+        reconstruct_rows(d.untruncated, x); lower = d.lower, upper = d.upper
+    )
+end
+function reconstruct_rows(
+        d::Distributions.Truncated{<:_FitFamily}, x::AbstractVector
+    )
+    return ComposedDistributions.reconstruct(d, x)
 end

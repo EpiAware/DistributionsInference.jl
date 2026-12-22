@@ -28,8 +28,9 @@ module DistributionsInferenceConvolvedDistributionsExt
 
 using ConvolvedDistributions: ConvolvedDistributions, Convolved, Difference,
     convolved, difference
-using DistributionsInference: DistributionsInference, estimated_rows, _share_tag
-import DistributionsInference: parameter_rows, reconstruct_rows
+using DistributionsInference: DistributionsInference, _share_tag
+import DistributionsInference: estimated_rows, extra_logprior,
+    extra_prior_state, parameter_rows, reconstruct_rows
 
 const _Convolution = Union{Convolved, Difference}
 
@@ -48,36 +49,40 @@ end
 _join(::Nothing, key::Symbol) = key
 _join(path::Symbol, key::Symbol) = Symbol(path, ".", key)
 
-function _named_rows(prefix::Symbol, component)
+function _named_rows(prefix::Symbol, rows)
     return [
-        merge(row, (; name = Symbol(prefix, ".", row.name)))
-            for row in parameter_rows(component)
+        merge(row, (; name = Symbol(prefix, ".", row.name))) for row in rows
     ]
 end
 
-function _collect!(rows, seen, d::_Convolution, path)
+# `rows_of` is `parameter_rows` or `estimated_rows`: a component decides which
+# of its own rows are estimated, since a pooled parameter has no prior of its
+# own.
+function _collect!(rows, seen, rows_of, d::_Convolution, path)
     for (key, component) in _children(d)
-        _collect!(rows, seen, component, _join(path, key))
+        _collect!(rows, seen, rows_of, component, _join(path, key))
     end
     return rows
 end
 
-function _collect!(rows, seen, leaf, path)
+function _collect!(rows, seen, rows_of, leaf, path)
     tag = _share_tag(leaf)
     if tag === nothing
-        append!(rows, _named_rows(path, leaf))
+        append!(rows, _named_rows(path, rows_of(leaf)))
     elseif haskey(seen, tag)
         _same_law(seen[tag], leaf) || _throw_shared_tag(tag)
     else
         seen[tag] = leaf
-        append!(rows, _named_rows(tag, leaf))
+        append!(rows, _named_rows(tag, rows_of(leaf)))
     end
     return rows
 end
 
-function parameter_rows(d::_Convolution)
-    return _collect!(NamedTuple[], Dict{Symbol, Any}(), d, nothing)
+function _rows(rows_of, d::_Convolution)
+    return _collect!(NamedTuple[], Dict{Symbol, Any}(), rows_of, d, nothing)
 end
+parameter_rows(d::_Convolution) = _rows(parameter_rows, d)
+estimated_rows(d::_Convolution) = _rows(estimated_rows, d)
 
 # One tag is one parameter set, so every component that carries it has to be the
 # same law.
@@ -161,6 +166,48 @@ function reconstruct_rows(d::_Convolution, x::AbstractVector)
     )
     rebuilt, _ = _rebuild(d, x, _plan(d), 1)
     return rebuilt
+end
+
+# The extra prior of each component, scored on its own slice of the flat vector.
+# A repeated share tag is one parameter set, so it is scored at its first
+# occurrence alone.
+_leaves(d::_Convolution) = _leaves(_components(d))
+_leaves(::Tuple{}) = ()
+function _leaves(components::Tuple)
+    return (_leaves(first(components))..., _leaves(Base.tail(components))...)
+end
+_leaves(leaf) = (leaf,)
+
+function extra_prior_state(d::_Convolution)
+    plan = _plan(d)
+    starts = [first(plan[k]) for k in eachindex(plan)]
+    states = map(extra_prior_state, _leaves(d))
+    scored = ntuple(k -> findfirst(==(starts[k]), starts) == k, length(states))
+    return (; plan, states, scored)
+end
+
+function extra_logprior(
+        d::_Convolution, reconstructed, x::AbstractVector, state
+    )
+    return _extra_sum(
+        _leaves(d), _leaves(reconstructed), x, state.states, state.plan,
+        state.scored, 1
+    )
+end
+
+_extra_sum(::Tuple{}, rebuilt, x, states, plan, scored, k) =
+    zero(float(eltype(x)))
+function _extra_sum(leaves, rebuilt, x, states, plan, scored, k)
+    rest = _extra_sum(
+        Base.tail(leaves), Base.tail(rebuilt), x, Base.tail(states), plan,
+        scored, k + 1
+    )
+    scored[k] || return rest
+    offset, n = plan[k]
+    slice = view(x, (offset + 1):(offset + n))
+    return rest + extra_logprior(
+        first(leaves), first(rebuilt), slice, first(states)
+    )
 end
 
 end # module DistributionsInferenceConvolvedDistributionsExt
