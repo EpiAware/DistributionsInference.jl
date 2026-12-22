@@ -1,9 +1,10 @@
 # # [Sampling with Wren](@id wren-sampling)
 #
 # This tutorial fits a delay to data by sampling, and gets a distribution back.
-# [`distribution_to_wren`](@ref) builds the model from the distribution, so there is no model to write.
+# [`to_wren`](@ref DistributionsInference.to_wren) builds the model from the distribution, so there is no model to write.
 
 using DistributionsInference, Distributions, Random
+using DistributionsInference: from_inference, to_wren
 using Wren, ForwardDiff
 using AlgebraOfGraphics, CairoMakie
 
@@ -25,7 +26,7 @@ template = with_priors(
 
 delays = rand(Xoshiro(1), Weibull(2.0, 4.0), 100)
 
-model = distribution_to_wren(template, delays)
+model = to_wren(template, delays)
 chain = Wren.nuts(
     Xoshiro(1), model, 500, 1;
     adtype = Wren.AutoForwardDiff(), progress = false
@@ -33,10 +34,10 @@ chain = Wren.nuts(
 
 # ## Get distributions back
 #
-# [`inference_to_distribution`](@ref) turns the chain into a distribution.
+# [`from_inference`](@ref DistributionsInference.from_inference) turns the chain into a distribution.
 # With `each = true` it gives one for each draw, so the uncertainty can be plotted.
 
-fits = inference_to_distribution(template, chain; each = true)
+fits = from_inference(template, chain; each = true)
 
 ts = collect(0.0:0.1:12.0)
 at = [pdf.(fit, t) for t in ts, fit in fits]
@@ -60,7 +61,7 @@ draw(
 #
 # A single summary of the draws gives a single distribution.
 
-inference_to_distribution(template, chain, mean)
+from_inference(template, chain, mean)
 
 # ## Use your own likelihood
 #
@@ -71,10 +72,10 @@ counts = [(1.5, 12.0), (2.0, 30.0), (3.2, 8.0), (1.8, 21.0), (2.6, 15.0)]
 counted(d, records) = sum(n * logpdf(d, y) for (y, n) in records)
 
 counted_chain = Wren.nuts(
-    Xoshiro(1), distribution_to_wren(template, counts; loglik = counted), 500, 1;
+    Xoshiro(1), to_wren(template, counts; loglik = counted), 500, 1;
     adtype = Wren.AutoForwardDiff(), progress = false
 )
-inference_to_distribution(template, counted_chain, mean)
+from_inference(template, counted_chain, mean)
 
 # ## Next
 #

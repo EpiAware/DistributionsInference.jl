@@ -4,7 +4,8 @@
 module DistributionsInferenceBijectorsExt
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    UnconstrainedLogDensity, logdensity, template, flat_priors,
+    UnconstrainedLogDensity, template, flat_priors, _dimension,
+    _flatten, _group_read, _read_slot, _write_slot!,
     _check_keywords
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 using Distributions: MvNormal
@@ -28,17 +29,17 @@ end
     throw(
         DimensionMismatch(
             "$kind vector has length $n but $(template(prob)) has " *
-                "$(length(flat_priors(prob))) estimated parameter(s)"
+                "$(_dimension(prob)) estimated parameter(s)"
         )
     )
 end
 
-# Every transform is univariate (one scalar prior per row), so the map is
-# element-wise and the log-Jacobian is the sum of the per-row terms.
+# Each row has its own transform, so the log-Jacobian is the sum of the per-row
+# terms.
 function DistributionsInference.to_constrained(
         prob::FitLogDensity, z::AbstractVector
     )
-    length(z) == length(flat_priors(prob)) ||
+    length(z) == _dimension(prob) ||
         _throw_length_mismatch("unconstrained", length(z), prob)
     T = float(eltype(z))
     x = Vector{T}(undef, length(z))
@@ -52,16 +53,29 @@ end
 # One group of priors of the same concrete type: each row's transform infers
 # its type, which a loop over the abstract `flat_priors` vector cannot.
 function _group_transform!(x, group, z)
-    i = group.idx[1]
-    xi, logjac = _row_transform(group.priors[1], z[i])
-    x[i] = xi
+    logjac = _slot_transform!(x, group, 1, z)
     for k in 2:length(group.priors)
-        i = group.idx[k]
-        xi, logj = _row_transform(group.priors[k], z[i])
-        x[i] = xi
-        logjac += logj
+        logjac += _slot_transform!(x, group, k, z)
     end
     return logjac
+end
+
+function _slot_transform!(x, group, k, z)
+    prior = group.priors[k]
+    xk, logjac = _row_transform(prior, _group_read(group, k, z))
+    size(xk) == size(prior) || _throw_no_flat_transform(prior)
+    _write_slot!(x, group.slots[k], xk)
+    return logjac
+end
+
+@noinline function _throw_no_flat_transform(prior)
+    throw(
+        ArgumentError(
+            "the values of a $(nameof(typeof(prior))) are not free to vary " *
+                "one by one, so it has no unconstrained form of the same " *
+                "size here"
+        )
+    )
 end
 
 # The forward direction: no log-Jacobian, since a caller mapping known
@@ -70,9 +84,15 @@ function DistributionsInference.to_unconstrained(
         prob::FitLogDensity, x::AbstractVector
     )
     priors = flat_priors(prob)
-    length(x) == length(priors) ||
+    length(x) == _dimension(prob) ||
         _throw_length_mismatch("constrained", length(x), prob)
-    return [bijector(priors[i])(x[i]) for i in eachindex(x)]
+    return _flatten(
+        map(priors, prob.slots) do prior, slot
+            z = bijector(prior)(_read_slot(x, slot, size(prior)))
+            size(z) == size(prior) || _throw_no_flat_transform(prior)
+            z
+        end
+    )
 end
 
 # The `UnconstrainedLogDensity` wrapper carries the same transform: each
@@ -89,78 +109,47 @@ function DistributionsInference.to_unconstrained(
     return DistributionsInference.to_unconstrained(prob.prob, x)
 end
 
-function DistributionsInference.logdensity_to_objective(
-        prob::UnconstrainedLogDensity
-    )
-    return z::AbstractVector -> -logdensity(prob, z)
-end
-function DistributionsInference.logdensity_to_objective(prob::FitLogDensity)
-    return DistributionsInference.logdensity_to_objective(
-        UnconstrainedLogDensity(prob)
-    )
-end
-
-function DistributionsInference.objective_to_distribution(
-        prob::UnconstrainedLogDensity, z::AbstractVector
-    )
-    return DistributionsInference.objective_to_distribution(prob.prob, z)
-end
-
-# The last step of a point fit: an optimiser's minimiser back to an object.
-function DistributionsInference.objective_to_distribution(
-        prob::FitLogDensity, z::AbstractVector
-    )
-    x, _ = DistributionsInference.to_constrained(prob, z)
-    return DistributionsInference.reconstruct_rows(template(prob), x)
-end
-
-# `inference_to_parameter_distribution`'s joint Gaussian: reuses
-# `inference_to_parameters` for the exact per-row draws — its `NamedTuple`
+# `to_parameter_distribution`'s joint Gaussian: reuses
+# `to_parameters` for the exact per-row draws — its `NamedTuple`
 # preserves `estimated_rows(obj)` row order, the same order `flat_priors`/
 # `to_unconstrained` build their per-row transform from, so no re-ordering is
 # needed between the two.
 #
 # The problem is built only for its transform, so it is given no data.
-function DistributionsInference.inference_to_parameter_distribution(
+function DistributionsInference.to_parameter_distribution(
         obj, chain::FlexiChains.FlexiChain;
         draws = nothing, rng = Random.default_rng(), kwargs...
     )
     _check_keywords(
-        :inference_to_parameter_distribution, kwargs, (:draws, :rng)
+        :to_parameter_distribution, kwargs, (:draws, :rng)
     )
-    nt = DistributionsInference.inference_to_parameters(
+    nt = DistributionsInference.to_parameters(
         obj, chain; draws = draws, rng = rng
     )
     cols = values(nt)
     n = length(first(cols))
     n == 0 && throw(
         ArgumentError(
-            "`inference_to_parameter_distribution` needs at least one " *
+            "`to_parameter_distribution` needs at least one " *
                 "selected draw; the resolved `draws` selection is empty"
         )
     )
-    dim = length(cols)
+    prob = DistributionsInference.to_logdensity(obj, nothing)
+    dim = _dimension(prob)
     # A Gaussian fitted to `n <= dim` draws gives a singular (at best
     # rank-deficient) sample covariance, which `MvNormal` would otherwise
     # reject with a bare `PosDefException` from inside PDMats, naming
     # neither this function nor the cause.
     n > dim || throw(
         ArgumentError(
-            "`inference_to_parameter_distribution` needs more selected draws " *
+            "`to_parameter_distribution` needs more selected draws " *
                 "than estimated parameters to fit a non-singular " *
                 "covariance: got $n draw(s) for $dim parameter(s)"
         )
     )
-    T = promote_type(map(eltype, cols)...)
-
-    prob = DistributionsInference.distribution_to_logdensity(obj, nothing)
-    x = Vector{T}(undef, dim)
-    z = Matrix{T}(undef, dim, n)
-    for j in 1:n
-        for (i, col) in enumerate(cols)
-            x[i] = col[j]
-        end
-        z[:, j] = DistributionsInference.to_unconstrained(prob, x)
+    z = stack(1:n) do j
+        x = _flatten(map(col -> col[j], cols))
+        DistributionsInference.to_unconstrained(prob, x)
     end
     mu = vec(mean(z; dims = 2))
     Sigma = cov(z; dims = 2)
@@ -171,7 +160,7 @@ function DistributionsInference.inference_to_parameter_distribution(
     # `PosDefException` naming neither this function nor the cause.
     isposdef(Sigma) || throw(
         ArgumentError(
-            "`inference_to_parameter_distribution` could not fit a Gaussian: " *
+            "`to_parameter_distribution` could not fit a Gaussian: " *
                 "the covariance of the unconstrained draws is not positive " *
                 "definite. That happens when two estimated parameters are " *
                 "collinear on the unconstrained scale (one a deterministic " *
@@ -183,16 +172,16 @@ function DistributionsInference.inference_to_parameter_distribution(
     return MvNormal(mu, Sigma)
 end
 
-function DistributionsInference.inference_to_parameter_distribution(
+function DistributionsInference.to_parameter_distribution(
         obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}};
         draws = nothing, nchains::Int = 1, rng = Random.default_rng(), kwargs...
     )
     _check_keywords(
-        :inference_to_parameter_distribution, kwargs, (:draws, :nchains, :rng)
+        :to_parameter_distribution, kwargs, (:draws, :nchains, :rng)
     )
-    return DistributionsInference.inference_to_parameter_distribution(
+    return DistributionsInference.to_parameter_distribution(
         obj,
-        DistributionsInference.draws_to_chain(obj, raw; nchains = nchains);
+        DistributionsInference.to_chain(obj, raw; nchains = nchains);
         draws = draws, rng = rng
     )
 end

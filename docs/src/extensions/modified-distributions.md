@@ -6,8 +6,6 @@ Effect, thinning and tilting layers report their parameters as rows, and the lay
 
 ## Public API
 
-The extension's docstrings render here.
-
 ```@autodocs
 Modules = [Base.get_extension(DistributionsInference, :DistributionsInferenceModifiedDistributionsExt)]
 ```

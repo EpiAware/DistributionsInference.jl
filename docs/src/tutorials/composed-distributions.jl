@@ -4,6 +4,7 @@
 # This tutorial fits a hospital pathway, then shares information between districts.
 
 using DistributionsInference, Distributions, Random
+using DistributionsInference: from_inference, to_wren
 using ComposedDistributions
 using ComposedDistributions: event, pool
 using Wren, ForwardDiff
@@ -31,7 +32,7 @@ patients = [rand(Xoshiro(i), truth) for i in 1:100]
 
 function sample_fit(tree, records)
     return Wren.nuts(
-        Xoshiro(1), distribution_to_wren(tree, records), 500, 1;
+        Xoshiro(1), to_wren(tree, records), 500, 1;
         adtype = Wren.AutoForwardDiff(), progress = false
     )
 end
@@ -39,7 +40,7 @@ chain = sample_fit(tree, patients);
 
 # The fit comes back as trees, and `event` finds a delay by its name.
 
-fits = inference_to_distribution(tree, chain; each = true)
+fits = from_inference(tree, chain; each = true)
 
 ts = collect(0.0:0.1:12.0)
 function densities(name)
@@ -91,7 +92,7 @@ records = [district_record(i) for i in 1:60];
 # The pooled estimate for the south borrows from the other two districts, so it is less uncertain than one made on its own.
 
 function shapes(tree, label)
-    fits = inference_to_distribution(tree, sample_fit(tree, records); each = true)
+    fits = from_inference(tree, sample_fit(tree, records); each = true)
     draws = [[shape(event(fit, d)) for fit in fits] for d in districts]
     return (
         district = collect(string.(districts)), estimate = median.(draws),

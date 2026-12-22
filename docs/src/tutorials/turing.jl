@@ -1,8 +1,9 @@
 # # [Sampling with Turing](@id turing-sampling)
 #
-# [`distribution_to_turing`](@ref) turns a distribution and its data into a Turing model.
+# [`to_turing`](@ref DistributionsInference.to_turing) turns a distribution and its data into a Turing model.
 
 using DistributionsInference, Distributions
+using DistributionsInference: from_inference, to_turing
 using DynamicPPL
 
 template = with_priors(
@@ -13,7 +14,7 @@ template = with_priors(
 );
 delays = [1.5, 2.0, 3.2, 1.8, 2.6, 4.1, 5.3]
 
-model = distribution_to_turing(template, delays);
+model = to_turing(template, delays);
 
 # Each parameter with a prior is a variable of the model, named after the parameter.
 
@@ -22,7 +23,7 @@ keys(VarInfo(model))
 # ## Sample
 #
 # `sample` is Turing's own function.
-# A `FlexiChain` can be read back into distributions with [`inference_to_distribution`](@ref).
+# A `FlexiChain` can be read back into distributions with [`from_inference`](@ref DistributionsInference.from_inference).
 #
 # ```julia
 # using Turing
@@ -32,7 +33,7 @@ keys(VarInfo(model))
 # chain = sample(model, NUTS(), 500;
 #     chain_type = FlexiChain{VarName}, progress = false)
 #
-# inference_to_distribution(template, chain, mean)
+# from_inference(template, chain, mean)
 # ```
 #
 # [Sampling with Wren](@ref wren-sampling) shows what to do with the result, and how to use a likelihood of your own.

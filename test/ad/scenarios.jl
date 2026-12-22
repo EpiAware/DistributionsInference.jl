@@ -85,14 +85,6 @@ end
     )
 end
 
-# Add latent (or other) scenario groups as the package needs, e.g.:
-# @testitem "ForwardDiff gradients (latent)" tags=[:ad, :forwarddiff] setup=[
-#     ADHelpers, ADTolerances] begin
-#     EpiAwarePackageTools.test_working_backend(
-#         REG, "ForwardDiff"; rtol = AD_RTOL, atol = AD_ATOL,
-#         scenario_kwargs = (; category = :latent))
-# end
-
 # Numerically integrated convolutions, with the looser tolerance their
 # quadrature noise needs (see `_quadrature_scenarios` in ADFixtures).
 

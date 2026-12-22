@@ -1,9 +1,9 @@
 # DistributionsInference × ComposedDistributions (DI#5): `parameter_rows`,
-# `estimated_rows`, `flat_dimension`, `reconstruct_rows` and `extra_logprior`
+# `estimated_rows`, `reconstruct_rows` and `extra_logprior`
 # for a composed distribution over CD's public codec, checked against CD's own
 # equivalents across plain, pooled, `Resolve`-Dirichlet and shared-tag trees.
 # `logdensity` is checked against reference values baked in from CD 0.1.1's
-# own `distribution_to_logdensity`/`logdensity`, since CD 0.2 removes both
+# own `to_logdensity`/`logdensity`, since CD 0.2 removes both
 # (CD#324).
 
 @testsnippet ComposedFixture begin
@@ -81,21 +81,21 @@ end
     @test only(est).name == Symbol("onset_admit.alpha")
 end
 
-@testitem "flat_dimension/estimated_rows agree with CD across tree shapes" setup = [ComposedFixture] begin
+@testitem "estimated_rows agree with CD across tree shapes" setup = [ComposedFixture] begin
     for tree in (
             plain_tree, noncentred_tree, centred_tree, resolve_tree,
             shared_tree,
         )
         n = ComposedDistributions.flat_dimension(tree)
-        @test DistributionsInference.flat_dimension(tree) == n
+        @test DistributionsInference._flat_length(tree) == n
         @test length(DistributionsInference.estimated_rows(tree)) == n
     end
-    @test DistributionsInference.flat_dimension(noncentred_tree) == 5
-    @test DistributionsInference.flat_dimension(centred_tree) == 2
+    @test DistributionsInference._flat_length(noncentred_tree) == 5
+    @test DistributionsInference._flat_length(centred_tree) == 2
     # A K=2 Dirichlet Resolve estimates one stick coordinate.
-    @test DistributionsInference.flat_dimension(resolve_tree) == 1
+    @test DistributionsInference._flat_length(resolve_tree) == 1
     # A shared tag is inventoried once, not once per occurrence.
-    @test DistributionsInference.flat_dimension(shared_tree) == 1
+    @test DistributionsInference._flat_length(shared_tree) == 1
 end
 
 @testitem "estimated_rows: a centred-pooled row's DI prior is nothing" setup = [
@@ -118,7 +118,7 @@ end
     data = [[0.4, 0.7], [0.6, 0.5]]
     x = [0.3, 0.6]
     score(obj) = DistributionsInference.logdensity(
-        DistributionsInference.distribution_to_logdensity(obj, data), x
+        DistributionsInference.to_logdensity(obj, data), x
     )
     @test score(template) ≈ score(centred_tree)
 end
@@ -147,7 +147,7 @@ end
         (onset_admit = 1.5, admit_death = missing),
         (onset_admit = 2.0, admit_death = 3.0),
     ]
-    prob = DistributionsInference.distribution_to_logdensity(plain_tree, data)
+    prob = DistributionsInference.to_logdensity(plain_tree, data)
     @test DistributionsInference.observations(prob) === data
     @test prob.scored_data isa Vector{Vector{Union{Missing, Float64}}}
     for i in eachindex(data)
@@ -167,7 +167,7 @@ end
 
     # Records the step-keyed form cannot hold are scored as given.
     odd = [(not_a_step = 1.0,)]
-    odd_prob = DistributionsInference.distribution_to_logdensity(
+    odd_prob = DistributionsInference.to_logdensity(
         plain_tree, odd
     )
     @test odd_prob.scored_data === odd
@@ -177,9 +177,9 @@ end
     ComposedFixture,
 ] begin
     data = [[0.5, 2.0], [1.0, 3.0]]
-    prob = DistributionsInference.distribution_to_logdensity(plain_tree, data)
+    prob = DistributionsInference.to_logdensity(plain_tree, data)
 
-    # Computed with ComposedDistributions 0.1.1 distribution_to_logdensity,
+    # Computed with ComposedDistributions 0.1.1 to_logdensity,
     # removed in CD 0.2 (CD#324).
     expected = Dict(
         [1.5] => -5.387924930600233,
@@ -197,12 +197,12 @@ end
     ComposedFixture,
 ] begin
     data = [[0.5, 2.0, 1.2], [1.0, 3.0, 0.8], [0.9, 1.8, 1.1]]
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         noncentred_tree, data
     )
 
     x = [0.1, 0.2, -0.3, 0.4, 0.5]
-    # Computed with ComposedDistributions 0.1.1 distribution_to_logdensity,
+    # Computed with ComposedDistributions 0.1.1 to_logdensity,
     # removed in CD 0.2 (CD#324).
     @test DistributionsInference.logdensity(prob, x) ≈
         -15.433629679593508 rtol = 1.0e-10
@@ -257,26 +257,26 @@ end
     ComposedFixture,
 ] begin
     data = [[0.4, 0.7], [0.6, 0.5]]
-    prob = DistributionsInference.distribution_to_logdensity(centred_tree, data)
+    prob = DistributionsInference.to_logdensity(centred_tree, data)
 
     x = [0.3, 0.6]
-    # Computed with ComposedDistributions 0.1.1 distribution_to_logdensity,
+    # Computed with ComposedDistributions 0.1.1 to_logdensity,
     # removed in CD 0.2 (CD#324).
     @test DistributionsInference.logdensity(prob, x) ≈
         -3.0600698871687486 rtol = 1.0e-10
 end
 
-@testitem "inference_to_distribution: the generic FlexiChains machinery round-trips a pooled, shared tree" setup = [ComposedFixture] begin
+@testitem "from_inference: the generic FlexiChains machinery round-trips a pooled, shared tree" setup = [ComposedFixture] begin
     using FlexiChains
 
     tree = noncentred_tree
-    n = DistributionsInference.flat_dimension(tree)
+    n = DistributionsInference._flat_length(tree)
     # Distinct per-dimension offsets, so a row read back under the wrong
     # dotted name is caught rather than masked by a shared value.
     draws = [[0.05 * i + 0.01 * j for j in 1:n] for i in 1:20]
-    chain = DistributionsInference.draws_to_chain(tree, draws)
+    chain = DistributionsInference.to_chain(tree, draws)
 
-    # `draws_to_chain`'s own keying/pooling, checked directly against the raw
+    # `to_chain`'s own keying/pooling, checked directly against the raw
     # draws it was built from (#89's bug class) — independent of the
     # summarise-then-reconstruct_rows step below.
     rows = DistributionsInference.estimated_rows(tree)
@@ -284,11 +284,11 @@ end
         @test vec(chain[row.name]) == [d[i] for d in draws]
     end
 
-    fitted = DistributionsInference.inference_to_distribution(tree, chain, mean)
+    fitted = DistributionsInference.from_inference(tree, chain, mean)
     expected_x = [mean(d[i] for d in draws) for i in 1:n]
     @test fitted == ComposedDistributions.reconstruct(tree, expected_x)
 
-    all_fitted = DistributionsInference.inference_to_distribution(
+    all_fitted = DistributionsInference.from_inference(
         tree, chain; each = true
     )
     @test length(all_fitted) == length(draws)
@@ -301,7 +301,7 @@ end
 
     data = [[0.4, 0.7], [0.6, 0.5]]
     x = [0.3, 0.6]
-    prob = DistributionsInference.distribution_to_logdensity(centred_tree, data)
+    prob = DistributionsInference.to_logdensity(centred_tree, data)
     expected = DistributionsInference.logdensity(prob, x)
 
     names = Tuple(
@@ -310,12 +310,12 @@ end
     θ = NamedTuple{names}(Tuple(x))
     # `with_priors` wraps the tree without changing what it estimates.
     for obj in (centred_tree, with_priors(centred_tree))
-        model = DistributionsInference.distribution_to_wren(obj, data)
+        model = DistributionsInference.to_wren(obj, data)
         @test Wren.logjoint(
             model, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
         ) ≈ expected
 
-        turing = DistributionsInference.distribution_to_turing(obj, data)
+        turing = DistributionsInference.to_turing(obj, data)
         ldf = DynamicPPL.LogDensityFunction(turing)
         @test DynamicPPL.LogDensityProblems.logdensity(ldf, x) ≈ expected
     end
@@ -328,10 +328,10 @@ end
 
     template = with_priors(centred_tree)
     chain = Wren.nuts(
-        Xoshiro(1), DistributionsInference.distribution_to_wren(template, data),
+        Xoshiro(1), DistributionsInference.to_wren(template, data),
         100, 1; adtype = Wren.AutoForwardDiff(), progress = false
     )
-    fitted = DistributionsInference.inference_to_distribution(
+    fitted = DistributionsInference.from_inference(
         template, chain, mean
     )
     @test !ComposedDistributions.has_uncertain(fitted)
@@ -340,9 +340,9 @@ end
 # The three round trips below exercise the trickiest ordering/dedup cases (a
 # tied leaf sampled once but read back onto every occurrence; a K-1
 # stick-breaking simplex; a pooled member's `.z` latent) through a real
-# `distribution_to_wren` NUTS chain rather than a hand-built one.
+# `to_wren` NUTS chain rather than a hand-built one.
 
-@testitem "distribution_to_wren round-trip: shared-tag readback lands on the right leaf" setup = [
+@testitem "to_wren round-trip: shared-tag readback lands on the right leaf" setup = [
     ComposedFixture,
 ] begin
     using Wren, ForwardDiff, Random
@@ -351,13 +351,13 @@ end
     Random.seed!(23)
     chain = Wren.nuts(
         Random.default_rng(),
-        DistributionsInference.distribution_to_wren(shared_tree, data), 200, 1;
+        DistributionsInference.to_wren(shared_tree, data), 200, 1;
         adtype = Wren.AutoForwardDiff(), progress = false
     )
 
     # Exactly one site for the tie, at the tag's dotted name, not one per
     # occurrence.
-    fitted = DistributionsInference.inference_to_distribution(
+    fitted = DistributionsInference.from_inference(
         shared_tree, chain, mean
     )
     @test ComposedDistributions.event(fitted, :a) ==
@@ -365,7 +365,7 @@ end
     @test !ComposedDistributions.has_uncertain(fitted)
 end
 
-@testitem "distribution_to_wren round-trip: Dirichlet branch_probs stick coordinate" setup = [
+@testitem "to_wren round-trip: Dirichlet branch_probs stick coordinate" setup = [
     ComposedFixture,
 ] begin
     using Wren, ForwardDiff, Random, Distributions
@@ -374,11 +374,11 @@ end
     Random.seed!(7)
     chain = Wren.nuts(
         Random.default_rng(),
-        DistributionsInference.distribution_to_wren(resolve_tree, data), 200, 1;
+        DistributionsInference.to_wren(resolve_tree, data), 200, 1;
         adtype = Wren.AutoForwardDiff(), progress = false
     )
 
-    fitted = DistributionsInference.inference_to_distribution(
+    fitted = DistributionsInference.from_inference(
         resolve_tree, chain, mean
     )
     @test !ComposedDistributions.has_uncertain(fitted)
@@ -386,7 +386,7 @@ end
     @test sum(p) ≈ 1.0
 end
 
-@testitem "distribution_to_wren round-trip: non-centred pooled tree" setup = [
+@testitem "to_wren round-trip: non-centred pooled tree" setup = [
     ComposedFixture,
 ] begin
     using Wren, ForwardDiff, Random
@@ -398,14 +398,14 @@ end
     # funnel.
     chain = Wren.nuts(
         Random.default_rng(),
-        DistributionsInference.distribution_to_wren(noncentred_tree, data),
+        DistributionsInference.to_wren(noncentred_tree, data),
         200, 1;
         adtype = Wren.AutoForwardDiff(), progress = false,
         init = Wren.FromUnconstrainedInterval(-0.1, 0.1),
         initial_stepsize = 0.01
     )
 
-    fitted = DistributionsInference.inference_to_distribution(
+    fitted = DistributionsInference.from_inference(
         noncentred_tree, chain, mean
     )
     @test !ComposedDistributions.has_uncertain(fitted)
@@ -423,10 +423,10 @@ end
     @test [row.name for row in rows] ==
         Symbol.(["a.alpha", "a.theta", "b.mu", "b.sigma"])
     @test all(row -> row.prior isa Distributions.Distribution, rows)
-    @test DistributionsInference.flat_dimension(tree) == 4
+    @test DistributionsInference._flat_length(tree) == 4
     @test length(DistributionsInference.estimated_rows(tree)) == 4
     data = [rand(Random.Xoshiro(i), plain) for i in 1:50]
-    prob = DistributionsInference.distribution_to_logdensity(tree, data)
+    prob = DistributionsInference.to_logdensity(tree, data)
     x = Float64[row.value for row in rows]
     @test isfinite(LogDensityProblems.logdensity(prob, x))
     @test DistributionsInference.reconstruct_rows(tree, x) isa
@@ -446,7 +446,7 @@ end
         )
     )
     truncated_tree = truncated(tree; on = :admit)
-    @test DistributionsInference.flat_dimension(truncated_tree) == 1
+    @test DistributionsInference._flat_length(truncated_tree) == 1
     estimated = DistributionsInference.estimated_rows(truncated_tree)
     @test [r.name for r in estimated] == [Symbol("infection_onset.alpha")]
 
@@ -457,7 +457,7 @@ end
         (infection = 0.0, onset = 3.0, admit = 4.5, obs_time = 12.0),
         (infection = 0.0, onset = 2.5, admit = 3.5, obs_time = 10.0),
     ]
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         truncated_tree, data
     )
     lp_prior = logpdf(only(estimated).prior, 2.2)
@@ -477,13 +477,13 @@ end
     )
     rows = DistributionsInference.parameter_rows(leaf)
     @test [r.name for r in rows] == [:alpha, :theta]
-    @test DistributionsInference.flat_dimension(leaf) == 2
+    @test DistributionsInference._flat_length(leaf) == 2
     @test length(DistributionsInference.estimated_rows(leaf)) == 2
     fitted = DistributionsInference.reconstruct_rows(leaf, [2.5, 1.0])
     @test fitted == Gamma(2.5, 1.0)
 
     data = rand(Xoshiro(1), Gamma(3.0, 1.0), 50)
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
     x = [2.5, 1.0]
     lp_prior = sum(logpdf(rows[i].prior, x[i]) for i in eachindex(x))
     lp_data = sum(logpdf(Gamma(2.5, 1.0), y) for y in data)
@@ -509,7 +509,7 @@ end
         (infection = 0.0, onset = 4.0, self = 5.0, traced = missing),
         (infection = 0.0, onset = 3.0, self = 4.5, traced = missing),
     ]
-    prob = DistributionsInference.distribution_to_logdensity(case, data)
+    prob = DistributionsInference.to_logdensity(case, data)
     x = [1.4]
     rows = DistributionsInference.estimated_rows(case)
     reconstructed = DistributionsInference.reconstruct_rows(case, x)

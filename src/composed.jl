@@ -1,14 +1,12 @@
 # The fit protocol over a composed distribution's public codec
 # (`composed_to_table`, `flat_dimension`, `unflatten`, `reconstruct`). A
-# translation layer only. CD's generated codec already carries the flat-vector
-# layout (stick-breaking coordinates, pooled latents and hyperparameters,
-# shared-tag dedup); this maps its `edge`/`param` columns onto
-# DistributionsInference's dotted-`name` row schema.
+# translation layer only. The codec that ComposedDistributions generates already
+# carries the flat-vector layout (stick-breaking coordinates, pooled latents and
+# hyperparameters, one entry for a shared tag); this maps its `edge`/`param`
+# columns onto the dotted `name` of a row.
 #
-# Calling straight into that codec also inherits its world-age hazard: a
-# leaf whose protocol methods come from another package's extension can fail
-# inside the `@generated` `unflatten` if that extension loads late. The fix
-# belongs upstream, not here.
+# A leaf whose protocol methods come from another package's extension can fail
+# inside the `@generated` `unflatten` if that extension loads late.
 const _ComposedTree = ComposedDistributions.AbstractComposedDistribution
 const _SteppedTree = Union{
     ComposedDistributions.Sequential, ComposedDistributions.Parallel,
@@ -55,11 +53,9 @@ function _di_row(t, i::Int)
     return merge(row, (; prior = DistributionsInference.default_prior(row)))
 end
 
-# `composed_to_table` does not itself run CD's pool-group and namespace
-# checks, and these entry points are the only place a DI caller
-# touches the tree before `reconstruct_rows`, so run them here to fail early on
-# a malformed tree. The parameter rows are the `:param`-role rows of CD's full
-# table.
+# `composed_to_table` does not itself check pool groups and names, so check them
+# here to fail early on a malformed tree. The parameter rows are those of the
+# table with the role `:param`.
 function _validated_param_rows(d::_ComposedTree)
     ComposedDistributions.validate_pool_groups(d)
     ComposedDistributions.validate_tree_names(d)
@@ -73,8 +69,8 @@ function parameter_rows(d::_ComposedTree)
 end
 
 # Must override the generic `prior !== nothing` default: a centred pooled row
-# is translated to `prior = nothing` above but still consumes a slot in CD's
-# flat vector, so estimation is decided from CD's own untranslated priors.
+# is translated to `prior = nothing` above but still takes an entry of the flat
+# vector, so estimation is decided from the priors in the tree's own table.
 function estimated_rows(d::_ComposedTree)
     t, idx = _validated_param_rows(d)
     return [_di_row(t, i) for i in idx if !isnothing(t.prior[i])]
@@ -124,7 +120,7 @@ function extra_logprior(
 end
 
 # The centred-pooled rows depend only on `d`, not on `x`, so this walk runs
-# once at `distribution_to_logdensity` construction rather than per
+# once at `to_logdensity` construction rather than per
 # evaluation.
 function extra_prior_state(d::_ComposedTree)
     return ComposedDistributions.centred_pool_rows(d)
@@ -145,7 +141,7 @@ end
 # A batch of step-keyed `NamedTuple` records is matched to `d`'s value-name
 # layout by `ComposedDistributions.named_value_vector`, and that match is
 # invariant across a fit because `reconstruct_rows` only changes numeric fields.
-# It is done once here, at `distribution_to_logdensity` construction, rather
+# It is done once here, at `to_logdensity` construction, rather
 # than on every `logpdf(d, ::NamedTuple)` call, where it heap-allocates a vector
 # per record inside the gradient loop. The `Missing`-admitting element type is
 # kept so the censored `logpdf` specialisation is still selected. Records keyed

@@ -20,7 +20,7 @@ end
     ]
     @test [row.value for row in rows] == [2.0, 1.5, 0.5, 0.4]
     @test all(row -> row.prior isa Distribution, rows)
-    @test DistributionsInference.flat_dimension(d) == 4
+    @test DistributionsInference._flat_length(d) == 4
 end
 
 @testitem "Convolved reconstruct_rows rebuilds each component and keeps the solver" begin
@@ -80,13 +80,14 @@ end
 
 @testitem "a Convolved fits end to end: log density is finite and an optimiser improves it" begin
     using DistributionsInference, ConvolvedDistributions, Distributions
+    using DistributionsInference: from_inference, to_logdensity
     using Bijectors, Optim, Random, LogDensityProblems
 
     truth = convolved(Gamma(3.0, 1.0), Gamma(2.0, 0.5))
     data = rand(Random.Xoshiro(3), truth, 300)
     template = convolved(Gamma(2.0, 1.2), Gamma(2.0, 0.7))
 
-    prob = distribution_to_logdensity(template, data; unconstrained = true)
+    prob = to_logdensity(template, data; unconstrained = true)
     z0 = DistributionsInference.to_unconstrained(prob)
     @test length(z0) == 4
     f(z) = -LogDensityProblems.logdensity(prob, z)
@@ -94,7 +95,7 @@ end
 
     res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 400))
     @test f(Optim.minimizer(res)) < f(z0)
-    fitted = objective_to_distribution(prob, Optim.minimizer(res))
+    fitted = from_inference(prob, Optim.minimizer(res))
     @test fitted isa ConvolvedDistributions.Convolved
     @test Distributions.mean(fitted) ≈ Distributions.mean(truth) rtol = 0.2
 end
@@ -111,7 +112,7 @@ end
             "inc.sigma"
         ),
     ]
-    @test DistributionsInference.flat_dimension(si) == 4
+    @test DistributionsInference._flat_length(si) == 4
 
     rebuilt = DistributionsInference.reconstruct_rows(si, [2.5, 1.5, 1.2, 0.4])
     @test rebuilt.components[1] == Gamma(2.5, 1.5)
@@ -143,6 +144,7 @@ end
 
 @testitem "a serial interval with a shared incubation fits end to end" begin
     using DistributionsInference, ConvolvedDistributions
+    using DistributionsInference: to_logdensity
     using ComposedDistributions, Distributions
     using Bijectors, Optim, Random, LogDensityProblems
 
@@ -152,13 +154,13 @@ end
     inc = shared(:inc, Normal(1.5, 1.0))
     template = convolved(Normal(0.5, 0.8), difference(inc, inc))
 
-    prob = distribution_to_logdensity(template, data; unconstrained = true)
+    prob = to_logdensity(template, data; unconstrained = true)
     @test LogDensityProblems.dimension(prob) == 4
     z0 = DistributionsInference.to_unconstrained(prob)
     f(z) = -LogDensityProblems.logdensity(prob, z)
     res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 15))
     @test f(Optim.minimizer(res)) < f(z0)
-    fitted = DistributionsInference.objective_to_distribution(
+    fitted = DistributionsInference.from_inference(
         prob, Optim.minimizer(res)
     )
     @test fitted.components[2].x == fitted.components[2].y

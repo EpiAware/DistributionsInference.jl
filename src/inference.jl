@@ -1,21 +1,15 @@
 # The posterior-output API: turn a fitted chain (or raw draws) back into a
 # reconstructed object. This is the only chain-to-object readback the package
-# has. `inference_to_distribution` is one verb with three results: the
+# has. `from_inference` is one verb with three results: the
 # `MixtureModel` over draws (no reduction), the plug-in point estimate (a
 # reduction), and the vector of every draw (`each = true`). Only the mixture
 # needs `reconstruct_rows(obj, x)` to return a `Distribution`, since mixing
 # non-distributions is meaningless. `chain` also accepts a raw `dim x ndraws`
 # matrix or a vector of `dim`-length vectors (with an `nchains` keyword),
-# built into a `FlexiChain` via `draws_to_chain` and dispatched on again.
+# built into a `FlexiChain` via `to_chain` and dispatched on again.
 
-# An explicit range/vector selection must fall inside the pooled range: the
-# whole point of documenting the chain-major trap is that a caller ends up
-# hand-writing indices after reading it, and that is exactly the caller who
-# needs a directed error rather than a raw `BoundsError` two frames into
-# column indexing. `extrema` is a single O(length) pass (O(1) for a range),
-# and reports the actual out-of-range value reached, not just "somewhere
-# out of bounds". Emptiness is not a bounds problem and is handled
-# separately (by the callers that require a nonempty selection).
+# An explicit range or vector selection must fall inside the pooled range. An
+# empty one is handled by the callers that need at least one draw.
 function _check_pooled_bounds(n::Int, idx)
     isempty(idx) && return nothing
     lo, hi = extrema(idx)
@@ -62,12 +56,6 @@ function _resolve_pooled_draws(n::Int, k::Integer, rng)
                 "count, or an explicit index selection"
         )
     )
-    # `randperm` allocates a length-n permutation regardless of k, rather
-    # than a partial without-replacement sample. n is the pooled draw
-    # count (thousands at most in practice) and reconstruct_rows(obj, x) below
-    # dominates the cost by 1-2 orders of magnitude even at k << n, so the
-    # simpler, well-tested stdlib primitive wins over a hand-rolled partial
-    # shuffle here.
     return sort!(Random.randperm(rng, n)[1:k])
 end
 
@@ -82,7 +70,7 @@ function _resolve_pooled_draws(n::Int, draws, ::Any)
     )
 end
 
-# `inference_to_distribution` (both the mixture and the plug-in forms) needs
+# `from_inference` (both the mixture and the plug-in forms) needs
 # at least one draw: a `MixtureModel` over zero components fails inside
 # Distributions.jl naming neither this function nor the cause, and a
 # `summary` over an empty collection either errors unhelpfully or (`mean`)
@@ -104,16 +92,27 @@ end
 
 # Reduce each estimated row's selected draws by `summary`, then
 # `reconstruct_rows` once: the plug-in used by the 3-argument
-# `inference_to_distribution`.
+# `from_inference`.
 function _reconstruct_summary(obj, chain::FlexiChains.FlexiChain, summary, idx)
     rows = estimated_rows(obj)
-    vals = [summary(vec(_chain_column(chain, row.name))[idx]) for row in rows]
-    return reconstruct_rows(obj, vals)
+    vals = [
+        _summarise(summary, vec(_chain_column(chain, row.name))[idx])
+            for row in rows
+    ]
+    return reconstruct_rows(obj, _flatten(vals))
 end
 
-# Only the 2-argument `inference_to_distribution` (the `MixtureModel` form)
+_summarise(summary, draws) = summary(draws)
+# The draws of an array are reduced element by element.
+function _summarise(summary, draws::AbstractVector{<:AbstractArray})
+    return [
+        summary([draw[i] for draw in draws]) for i in eachindex(first(draws))
+    ]
+end
+
+# Only the 2-argument `from_inference` (the `MixtureModel` form)
 # needs `reconstruct_rows(obj, x)` to return a `Distribution`: mixing
-# non-distributions has no sensible meaning. the `each = true` and
+# non-distributions has no sensible meaning. The `each = true` and
 # plug-in (summarise-then-reconstruct_rows) forms are generic, exactly as
 # `reconstruct_rows` itself is — this is the one check, naming the actual
 # eltype reached.
@@ -134,22 +133,22 @@ end
 
 Read a fitted chain back onto the template object.
 
-`inference_to_distribution(obj, result, reduction = nothing; draws, rng, each)`
+`from_inference(obj, result, reduction = nothing; draws, rng, each)`
 reconstructs `obj` at the posterior draws held in `result`.
 Three results share this one verb, picked by the keyword and the optional
 `reduction`:
 
-- `inference_to_distribution(obj, result)`: the equal-weight `MixtureModel`
+- `from_inference(obj, result)`: the equal-weight `MixtureModel`
   over the selected draws, one [`reconstruct_rows`](@ref)`(obj, x)` per draw.
   This is the Monte Carlo posterior predictive distribution and needs
   `reconstruct_rows` to return a `Distribution`, since mixing other objects has
   no meaning.
-- `inference_to_distribution(obj, result, reduction)`: the plug-in point
+- `from_inference(obj, result, reduction)`: the plug-in point
   estimate.
   Each estimated row's selected draws are reduced by `reduction` (for example
   `mean` or `median`) and `obj` is reconstructed once at the reduced values.
   This works for any fittable object.
-- `inference_to_distribution(obj, result; each = true)`: the `Vector` of every
+- `from_inference(obj, result; each = true)`: the `Vector` of every
   selected draw reconstructed, with no mixing.
   The reconstructed element need not be a `Distribution`.
   `each = true` takes no `reduction`, and passing one is an `ArgumentError`.
@@ -158,7 +157,7 @@ Three results share this one verb, picked by the keyword and the optional
 `DynamicPPL` is loaded, or `Wren` for the `VNChain` `Wren.nuts` returns), or raw
 draws with no chain of their own: a `dim x ndraws` matrix or an
 `ndraws`-length vector of `dim`-length vectors, built into a chain through
-[`draws_to_chain`](@ref).
+[`to_chain`](@ref).
 An object that estimates nothing has no draws to read, and is an
 `ArgumentError`.
 
@@ -208,6 +207,7 @@ have no sensible answer.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
+using DistributionsInference: from_inference
 using FlexiChains: FlexiChain, Parameter
 
 struct ReadbackLeaf
@@ -233,9 +233,9 @@ draws = [2.1, 2.4, 2.0, 2.6]
 chain = FlexiChain{Symbol}(
     4, 1, Dict(Parameter(:shape) => reshape(draws, 4, 1)))
 
-mixture = inference_to_distribution(leaf, chain)
-plugin = inference_to_distribution(leaf, chain, median)
-each_draw = inference_to_distribution(leaf, chain; each = true)
+mixture = from_inference(leaf, chain)
+plugin = from_inference(leaf, chain, median)
+each_draw = from_inference(leaf, chain; each = true)
 (length(components(mixture)), shape(plugin), length(each_draw))
 
 # output
@@ -244,53 +244,54 @@ each_draw = inference_to_distribution(leaf, chain; each = true)
 ```
 
 # See also
-- [`inference_to_parameters`](@ref): the exact parameter draws, with no
+- [`to_parameters`](@ref): the exact parameter draws, with no
   `reconstruct_rows`.
-- [`inference_to_parameter_distribution`](@ref): the joint Gaussian
+- [`to_parameter_distribution`](@ref): the joint Gaussian
   approximation to the posterior.
-- [`draws_to_chain`](@ref): the raw-draws-to-chain step.
+- [`to_chain`](@ref): the raw-draws-to-chain step.
+- `from_inference(prob, values)`: the same for the answer of an optimiser.
 "
-function inference_to_distribution(
+function from_inference(
         obj, chain::FlexiChains.FlexiChain, reduction = nothing;
         draws = nothing, rng = Random.default_rng(), each::Bool = false,
         kwargs...
     )
-    _check_keywords(:inference_to_distribution, kwargs, (:draws, :rng, :each))
-    _require_estimated(:inference_to_distribution, obj)
+    _check_keywords(:from_inference, kwargs, (:draws, :rng, :each))
+    _require_estimated(:from_inference, obj)
     idx = _resolve_pooled_draws(_pooled_ndraws(chain), draws, rng)
     if each
         reduction === nothing || throw(
             ArgumentError(
-                "`inference_to_distribution` with `each = true` returns one " *
+                "`from_inference` with `each = true` returns one " *
                     "object per draw and takes no reduction; got `$reduction`"
             )
         )
         return _reconstruct_pooled(obj, chain, idx)
     end
-    _require_nonempty_selection(:inference_to_distribution, idx)
+    _require_nonempty_selection(:from_inference, idx)
     if reduction === nothing
         dists = _reconstruct_pooled(obj, chain, idx)
-        _require_distribution_eltype(:inference_to_distribution, dists)
+        _require_distribution_eltype(:from_inference, dists)
         return Distributions.MixtureModel(dists)
     end
     return _reconstruct_summary(obj, chain, reduction, idx)
 end
 
-function inference_to_distribution(obj, chain, reduction = nothing; kwargs...)
-    return _wrong_chain_type(:inference_to_distribution, chain)
+function from_inference(obj, chain, reduction = nothing; kwargs...)
+    return _wrong_chain_type(:from_inference, chain)
 end
 
-function inference_to_distribution(
+function from_inference(
         obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}},
         reduction = nothing;
         draws = nothing, nchains::Int = 1, rng = Random.default_rng(),
         each::Bool = false, kwargs...
     )
     _check_keywords(
-        :inference_to_distribution, kwargs, (:draws, :nchains, :rng, :each)
+        :from_inference, kwargs, (:draws, :nchains, :rng, :each)
     )
-    return inference_to_distribution(
-        obj, draws_to_chain(obj, raw; nchains = nchains), reduction;
+    return from_inference(
+        obj, to_chain(obj, raw; nchains = nchains), reduction;
         draws = draws, rng = rng, each = each
     )
 end
@@ -315,14 +316,14 @@ end
 
 Exact posterior draws, keyed by an object's dotted parameter names.
 
-`inference_to_parameters(obj, chain; draws = nothing)` reads `chain` (pooled
-across every chain it carries, exactly as [`inference_to_distribution`](@ref)
+`to_parameters(obj, chain; draws = nothing)` reads `chain` (pooled
+across every chain it carries, exactly as [`from_inference`](@ref)
 does) and returns a `NamedTuple` keyed by [`estimated_rows`](@ref)`(obj)`'s
 dotted `name`s, one entry per row, each an exact vector of that row's
 selected draws.
 There is no summary and no [`reconstruct_rows`](@ref): the values are read
 straight off `chain`.
-[`inference_to_distribution`](@ref) needs `reconstruct_rows(obj, x)` to run
+[`from_inference`](@ref) needs `reconstruct_rows(obj, x)` to run
 before its result is any use, so it does not hand back the parameter draws
 themselves.
 
@@ -333,7 +334,7 @@ consumer) works with **no Tables.jl dependency** on this package's part.
 The interface is the promise, not a wrapper type this package defines.
 
 `chain` also accepts raw draws with no chain of their own; see
-[`inference_to_distribution`](@ref) for the accepted forms and the
+[`from_inference`](@ref) for the accepted forms and the
 `nchains` keyword.
 
 # Arguments
@@ -342,7 +343,7 @@ The interface is the promise, not a wrapper type this package defines.
 
 # Keyword Arguments
 - `draws`: which pooled draws to keep; see
-  [`inference_to_distribution`](@ref) for the four accepted forms and the
+  [`from_inference`](@ref) for the four accepted forms and the
   chain-major pooling caveat.
 - `nchains`: raw-draws form only (default `1`).
 - `rng`: used when `draws` is an `Integer` (default `Random.default_rng()`).
@@ -355,6 +356,7 @@ naming the duplicate.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
+using DistributionsInference: to_parameters
 using FlexiChains: FlexiChain, Parameter
 
 struct ParameterLeaf
@@ -373,7 +375,7 @@ leaf = ParameterLeaf(2.0, 1.0)
 draws = [2.1, 2.4, 2.0, 2.6]
 chain = FlexiChain{Symbol}(
     4, 1, Dict(Parameter(:shape) => reshape(draws, 4, 1)))
-inference_to_parameters(leaf, chain)
+to_parameters(leaf, chain)
 
 # output
 
@@ -381,36 +383,36 @@ inference_to_parameters(leaf, chain)
 ```
 
 # See also
-- [`inference_to_parameter_distribution`](@ref): the joint Gaussian
+- [`to_parameter_distribution`](@ref): the joint Gaussian
   approximation fitted to these same draws, on the unconstrained scale.
-- [`inference_to_distribution`](@ref): the reconstructed-object analogue of
+- [`from_inference`](@ref): the reconstructed-object analogue of
   this function.
 "
-function inference_to_parameters(
+function to_parameters(
         obj, chain::FlexiChains.FlexiChain;
         draws = nothing, rng = Random.default_rng(), kwargs...
     )
-    _check_keywords(:inference_to_parameters, kwargs, (:draws, :rng))
-    _require_estimated(:inference_to_parameters, obj)
+    _check_keywords(:to_parameters, kwargs, (:draws, :rng))
+    _require_estimated(:to_parameters, obj)
     idx = _resolve_pooled_draws(_pooled_ndraws(chain), draws, rng)
     rows = estimated_rows(obj)
     names = Tuple(row.name for row in rows)
-    _require_unique_parameter_names(:inference_to_parameters, names)
+    _require_unique_parameter_names(:to_parameters, names)
     vals = Tuple(vec(_chain_column(chain, row.name))[idx] for row in rows)
     return NamedTuple{names}(vals)
 end
 
-function inference_to_parameters(obj, chain; kwargs...)
-    return _wrong_chain_type(:inference_to_parameters, chain)
+function to_parameters(obj, chain; kwargs...)
+    return _wrong_chain_type(:to_parameters, chain)
 end
 
-function inference_to_parameters(
+function to_parameters(
         obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}};
         draws = nothing, nchains::Int = 1, rng = Random.default_rng(), kwargs...
     )
-    _check_keywords(:inference_to_parameters, kwargs, (:draws, :nchains, :rng))
-    return inference_to_parameters(
-        obj, draws_to_chain(obj, raw; nchains = nchains);
+    _check_keywords(:to_parameters, kwargs, (:draws, :nchains, :rng))
+    return to_parameters(
+        obj, to_chain(obj, raw; nchains = nchains);
         draws = draws, rng = rng
     )
 end

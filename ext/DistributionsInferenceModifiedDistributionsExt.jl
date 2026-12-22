@@ -1,10 +1,8 @@
 # DistributionsInference × ModifiedDistributions: the fit protocol
 # (`parameter_rows`/`reconstruct_rows`) for a STANDALONE modifier distribution
-# (`affine(Gamma(...))`, `thin(...)`, `weight(...)`, `gate(...)`, ...), not as a
-# leaf inside a composed tree, which the composed-distribution code
-# already covers (it drives CD's codec, which peels a modifier leaf through
-# CD's own leaf-protocol hooks in
-# `ModifiedDistributionsComposedDistributionsExt`).
+# (`affine(Gamma(...))`, `thin(...)`, `weight(...)`, `gate(...)`, ...). A
+# modifier that is a leaf of a composed tree goes through the codec of
+# ComposedDistributions instead.
 #
 # A modifier delegates to the law it wraps. The wrapped (native) law's rows are
 # the modifier's rows, so the native parameters are estimated under their

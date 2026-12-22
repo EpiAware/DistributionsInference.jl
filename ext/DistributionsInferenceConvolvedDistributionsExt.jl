@@ -20,6 +20,10 @@
 #
 # A component that has no `parameter_rows` method is an error that names the
 # component.
+#
+# Each row of a component is a number: a component with an array row is refused
+# for its length. Counting the elements would build the rows, priors included,
+# inside the differentiated call, which Enzyme rejects.
 module DistributionsInferenceConvolvedDistributionsExt
 
 using ConvolvedDistributions: ConvolvedDistributions, Convolved, Difference,

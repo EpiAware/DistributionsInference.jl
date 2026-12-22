@@ -1,12 +1,12 @@
 module DistributionsInferenceDynamicPPLExt
 
-# DistributionsInference x DynamicPPL: `distribution_to_turing(obj, data)`
+# DistributionsInference x DynamicPPL: `to_turing(obj, data)`
 # builds a DynamicPPL model over a fittable object's estimated rows, wrapping
-# the `distribution_to_logdensity` codec (docstring in `src/turing.jl`). Each
+# the `to_logdensity` codec (docstring in `src/turing.jl`). Each
 # row's dotted `name` becomes the `VarName` `<prefix>.<name>`, sampled from
 # its own prior. The model is all this builds: a caller samples it with
 # `Turing`'s own `sample`, and the `VarName`-keyed chain that returns is read
-# by `inference_to_distribution`
+# by `from_inference`
 # (`DistributionsInferenceDynamicPPLReadbackExt`).
 #
 # `_row_varname` is the naming contract shared with the `VarName`-keyed
@@ -16,11 +16,11 @@ module DistributionsInferenceDynamicPPLExt
 # module.
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    distribution_to_logdensity, estimated_rows, _require_estimated,
+    to_logdensity, estimated_rows, _require_estimated,
     reconstruct_rows, extra_logprior,
     _check_generic_fields, template,
-    flat_priors, _check_keywords
-import DistributionsInference: distribution_to_turing, _row_varname
+    flat_priors, _check_keywords, _dimension, _write_slot!
+import DistributionsInference: to_turing, _row_varname
 using DynamicPPL: DynamicPPL, @model, VarName
 
 # There is no public constructor for a runtime dotted optic, so the two
@@ -69,35 +69,30 @@ end
 # everything else through `@addlogprob!`, so there is no double counting and
 # the total equals `logdensity(prob, θ)`. AD values flow through
 # `reconstruct_rows` unchanged.
-# Store draw `i` in `θ`, widening the vector when the draw does not fit its
-# element type. The draws share one type unless a parameter is fixed or
+# Store one row's draw in `θ`, widening the vector when the draw does not fit
+# its element type. The draws share one type unless a parameter is fixed or
 # conditioned on (a plain float among values that carry the AD number type), so
 # the widening is rare and, when every draw has the same type, both branches
 # return the same vector type and the model infers a concrete type.
-function _store(θ::Vector{T}, i::Int, param) where {T}
-    if param isa T
-        θ[i] = param
-        return θ
-    end
-    widened = Vector{promote_type(T, typeof(param))}(undef, length(θ))
-    copyto!(widened, 1, θ, 1, i - 1)
-    widened[i] = param
-    return widened
+function _store(θ::Vector{T}, slot, param) where {T}
+    eltype(param) <: T && return _write_slot!(θ, slot, param)
+    widened = Vector{promote_type(T, eltype(param))}(undef, length(θ))
+    copyto!(widened, 1, θ, 1, first(slot) - 1)
+    return _write_slot!(widened, slot, param)
 end
 
 @model function _fit_turing_model(prob::FitLogDensity, vns)
     fp = flat_priors(prob)
-    n = length(fp)
     first_param, __varinfo__ = _assume_or_observe!!(
         __model__.context, fp[1], vns[1], __varinfo__
     )
-    θ = Vector{typeof(first_param)}(undef, n)
-    θ[1] = first_param
-    for i in 2:n
+    θ = Vector{eltype(first_param)}(undef, _dimension(prob))
+    _write_slot!(θ, prob.slots[1], first_param)
+    for i in 2:length(fp)
         param, __varinfo__ = _assume_or_observe!!(
             __model__.context, fp[i], vns[i], __varinfo__
         )
-        θ = _store(θ, i, param)
+        θ = _store(θ, prob.slots[i], param)
     end
     obj_template = template(prob)
     _check_generic_fields(typeof(obj_template), prob.concrete_fields, θ)
@@ -110,14 +105,14 @@ end
     return obj
 end
 
-function distribution_to_turing(
+function to_turing(
         obj, data;
         prefix::Symbol = :d, loglik = DistributionsInference._default_loglik,
         kwargs...
     )
-    _check_keywords(:distribution_to_turing, kwargs, (:prefix, :loglik))
-    _require_estimated(:distribution_to_turing, obj)
-    prob = distribution_to_logdensity(obj, data; loglik = loglik)
+    _check_keywords(:to_turing, kwargs, (:prefix, :loglik))
+    _require_estimated(:to_turing, obj)
+    prob = to_logdensity(obj, data; loglik = loglik)
     vns = [_row_varname(prefix, row.name) for row in estimated_rows(obj)]
     return _fit_turing_model(prob, vns)
 end

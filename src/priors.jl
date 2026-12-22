@@ -49,6 +49,7 @@ parameter's own name (the last dotted segment of `name`, e.g. `:shape` from
 
 The spread `scale` is `max(abs(value), 1)`, a weakly-informative width that
 scales with the parameter's magnitude.
+A row that holds an array gets this prior for each element.
 
 # Arguments
 - `row`: a [`parameter_rows`](@ref) row `(; name, value, prior, support)`.
@@ -71,6 +72,11 @@ true
 - [`with_priors`](@ref): assembles a full row set from this default.
 "
 function default_prior(row)
+    if row.value isa AbstractArray
+        return Distributions.product_distribution(
+            map(v -> default_prior(merge(row, (; value = v))), row.value)
+        )
+    end
     lo, hi = row.support
     own = _own_param_name(row.name)
     kind = if lo == 0 && hi == 1
@@ -108,9 +114,9 @@ A fittable wrapper that overrides some priors of an object.
 [`parameter_rows`](@ref) with the `priors` overrides applied, and its
 [`reconstruct_rows`](@ref) is `obj`'s own, so a fitted result is `obj`'s own
 kind of object (a `Gamma` stays a `Gamma`). The wrapper is passed to every verb
-in place of `obj`: [`distribution_to_logdensity`](@ref),
-[`distribution_to_turing`](@ref), [`distribution_to_wren`](@ref),
-[`inference_to_distribution`](@ref).
+in place of `obj`: [`to_logdensity`](@ref),
+[`to_turing`](@ref), [`to_wren`](@ref),
+[`from_inference`](@ref).
 
 An override keys a row's dotted `name` and replaces that row's prior. It can
 only act on a row `obj` already estimates, because `obj`'s `reconstruct_rows`
