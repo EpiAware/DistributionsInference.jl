@@ -10,7 +10,7 @@ module DistributionsInferenceDynamicPPLExt
 using DistributionsInference: DistributionsInference, FitLogDensity,
     to_logdensity, estimated_rows, _require_estimated,
     reconstruct_rows, extra_logprior,
-    _check_generic_fields, template,
+    _check_generic_fields, _out_of_range, template,
     flat_priors, _check_keywords, _dimension, _write_slot!
 import DistributionsInference: from_inference, to_parameters, to_turing
 using Distributions: Gamma, mean
@@ -90,6 +90,10 @@ end
         θ = _store(θ, prob.slots[i], param)
     end
     obj_template = template(prob)
+    if _out_of_range(prob.bounds, θ)
+        DynamicPPL.@addlogprob! -Inf
+        return nothing
+    end
     _check_generic_fields(typeof(obj_template), prob.concrete_fields, θ)
     obj = reconstruct_rows(obj_template, θ)
     extra = extra_logprior(obj_template, obj, θ, prob.extra_state)

@@ -66,15 +66,35 @@ function _collect!(rows, seen, leaf, path)
     tag = _share_tag(leaf)
     if tag === nothing
         append!(rows, _named_rows(path, leaf))
-    elseif !(tag in seen)
-        push!(seen, tag)
+    elseif haskey(seen, tag)
+        _same_law(seen[tag], leaf) || _throw_shared_tag(tag)
+    else
+        seen[tag] = leaf
         append!(rows, _named_rows(tag, leaf))
     end
     return rows
 end
 
 function parameter_rows(d::_Convolution)
-    return _collect!(NamedTuple[], Symbol[], d, nothing)
+    return _collect!(NamedTuple[], Dict{Symbol, Any}(), d, nothing)
+end
+
+# One tag is one parameter set, so every component that carries it has to be the
+# same law.
+function _same_law(a, b)
+    return a === b || (
+        typeof(a) === typeof(b) &&
+            collect(parameter_rows(a)) == collect(parameter_rows(b))
+    )
+end
+
+@noinline function _throw_shared_tag(tag)
+    throw(
+        ArgumentError(
+            "the shared tag `$tag` is on two different distributions; use " *
+                "one tag for each"
+        )
+    )
 end
 
 # The slice of `x` each leaf takes, in the order `_collect!` visits them, as

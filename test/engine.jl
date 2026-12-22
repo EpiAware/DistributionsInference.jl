@@ -515,3 +515,39 @@ end
             logdensity(to_logdensity(plain_tree, data; loglik = each), [2.2])
     end
 end
+
+@testitem "a value outside its range scores -Inf" begin
+    using DistributionsInference, Distributions
+    using DistributionsInference: logdensity, to_logdensity
+    using ForwardDiff
+
+    # A prior that is wider than the range of a shape.
+    wide = with_priors(
+        Gamma(2.0, 2.0); priors = Dict(:alpha => Normal(2.0, 2.0))
+    )
+    prob = to_logdensity(wide, [0.2, 0.4])
+    @test logdensity(prob, [-1.5, 2.0]) == -Inf
+    @test logdensity(prob, [-0.5, 2.0]) == -Inf
+    @test isfinite(logdensity(prob, [1.5, 2.0]))
+    @test iszero(ForwardDiff.gradient(x -> logdensity(prob, x), [-0.5, 2.0]))
+    # The ends of a range too, where the law may not exist.
+    for d in (Gamma(2.0, 1.0), Weibull(2.0, 1.0), Normal(2.0, 1.0))
+        @test logdensity(to_logdensity(d, [0.2, 0.4]), [1.0, 0.0]) == -Inf
+    end
+    # A value that is not a number is not hidden.
+    @test isnan(logdensity(prob, [NaN, 2.0]))
+end
+
+@testitem "two parameters with one name are refused" begin
+    using DistributionsInference, Distributions
+    using DistributionsInference: to_chain, to_logdensity
+
+    row(value) = (
+        name = :shape, value, prior = LogNormal(0.0, 1.0), support = (0.0, Inf),
+    )
+    rows = [row(1.0), row(2.0)]
+    @test_throws "more than once: shape" to_logdensity(
+        rows, [1.0]; loglik = (obj, data) -> 0.0
+    )
+    @test_throws "more than once: shape" to_chain(rows, [1.0 2.0; 3.0 4.0])
+end

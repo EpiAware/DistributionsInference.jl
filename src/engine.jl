@@ -82,6 +82,8 @@ directly, so it is sampleable by any LogDensityProblems consumer.
 - `grouped_priors`: the same priors grouped by concrete type, each group with
   the flat positions it scores, so [`logdensity`](@ref) sums them without a
   dynamic dispatch per row.
+- `bounds`: the range of each entry of the flat vector, from the `support` of
+  its row. A value on or outside its range scores `-Inf`.
 - `extra_state`: [`extra_prior_state`](@ref)`(obj)`, collected once at
   construction and threaded into every [`extra_logprior`](@ref) call.
 - `concrete_fields`: `_concrete_field_candidates(obj)`, the concrete-field-
@@ -100,6 +102,7 @@ struct FitLogDensity{D, T, L, SD, FP, GP, ES, CF}
     flat_priors::FP
     slots::Vector{Union{Int, UnitRange{Int}}}
     grouped_priors::GP
+    bounds::Vector{NTuple{2, Float64}}
     extra_state::ES
     concrete_fields::CF
 end
@@ -192,6 +195,7 @@ _group_read(group, k, x) =
 
 function FitLogDensity(obj, data, loglik)
     rows = estimated_rows(obj)
+    _require_unique_names(:to_logdensity, rows)
     flat_priors = [_flat_prior(row) for row in rows]
     slots = _row_slots(rows)
     extra_state = extra_prior_state(obj)
@@ -199,7 +203,47 @@ function FitLogDensity(obj, data, loglik)
     scored_data = _prepare_scored_data(obj, data, loglik)
     return FitLogDensity(
         obj, data, loglik, scored_data, flat_priors, slots,
-        _group_priors(flat_priors, slots), extra_state, concrete_fields
+        _group_priors(flat_priors, slots), _flat_bounds(rows, flat_priors),
+        extra_state, concrete_fields
+    )
+end
+
+# The range of each entry of the flat vector. A row whose range is not known has
+# that of its prior.
+function _flat_bounds(rows, priors)
+    bounds = NTuple{2, Float64}[]
+    for (row, prior) in zip(rows, priors)
+        range = _row_range(row, prior)
+        append!(bounds, fill(range, _row_length(row)))
+    end
+    return bounds
+end
+
+_row_range(row, prior) = isnothing(row.support) ? _prior_range(prior) :
+    Float64.(Tuple(row.support))
+_prior_range(prior::Distributions.UnivariateDistribution) =
+    Float64.((minimum(prior), maximum(prior)))
+_prior_range(_) = (-Inf, Inf)
+
+# Whether a value is on or outside its range, where the law may not exist. A
+# value that is not a number is not hidden here: it makes the score one too.
+function _out_of_range(bounds, x)
+    for (range, value) in zip(bounds, x)
+        (value <= range[1] || value >= range[2]) && return true
+    end
+    return false
+end
+
+# Two rows with one name would overwrite each other in a chain.
+function _require_unique_names(f::Symbol, rows)
+    names = [row.name for row in rows]
+    allunique(names) && return nothing
+    repeated = unique(filter(name -> count(==(name), names) > 1, names))
+    throw(
+        ArgumentError(
+            "`$f` needs a name of its own for each estimated parameter; " *
+                "these occur more than once: $(join(repeated, ", "))"
+        )
     )
 end
 
@@ -514,24 +558,11 @@ observations(prob::UnconstrainedLogDensity) = observations(prob.prob)
 
 function logdensity(prob::UnconstrainedLogDensity, z::AbstractVector)
     x, logjac = to_constrained(prob.prob, z)
-    _inside(prob.prob.grouped_priors, x) || return oftype(logjac, -Inf)
-    return logdensity(prob.prob, x) + logjac
+    lp = logdensity(prob.prob, x)
+    # Far enough out, the transform rounds onto the end of a range, where the
+    # log-Jacobian can be infinite too.
+    return lp == -Inf ? lp : lp + logjac
 end
-
-# Whether every parameter is strictly inside its support. Far enough out, the
-# transform rounds onto an edge, where the law may not exist.
-_inside(groups::Tuple, x) = all(group -> _group_inside(group, x), groups)
-function _group_inside(group::PriorGroup, x)
-    return all(
-        k -> _strictly_inside(group.priors[k], _group_read(group, k, x)),
-        eachindex(group.priors)
-    )
-end
-
-function _strictly_inside(d::Distributions.UnivariateDistribution, x)
-    return Distributions.minimum(d) < x < Distributions.maximum(d)
-end
-_strictly_inside(d, x) = Distributions.insupport(d, x)
 
 # `@noinline` keeps the error-message construction (which `show`s `obj`) out
 # of the hot evaluation path.
@@ -603,6 +634,7 @@ true
 function logdensity(prob::FitLogDensity, x::AbstractVector)
     length(x) == _dimension(prob) ||
         _throw_logdensity_dimmismatch(x, _dimension(prob), prob.obj)
+    _out_of_range(prob.bounds, x) && return convert(float(eltype(x)), -Inf)
     lp = _logprior_sum(prob.grouped_priors, x)
     # A point the priors rule out may not be a valid law, so it is not scored.
     lp == -Inf && return lp
