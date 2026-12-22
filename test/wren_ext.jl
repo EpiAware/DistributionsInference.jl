@@ -316,5 +316,6 @@ end
     fitted = DistributionsInference.inference_to_distribution(
         template, chain, mean
     )
-    @test fitted isa Gamma
+    draws = DistributionsInference.inference_to_parameters(template, chain)
+    @test fitted == Gamma(mean(draws.alpha), mean(draws.theta))
 end

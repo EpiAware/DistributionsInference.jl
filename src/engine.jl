@@ -1,7 +1,6 @@
 # The PPL-neutral log-density engine: assembles a `FitLogDensity` from any
 # fit-protocol object (`protocol.jl`) and data, and evaluates its
 # (unnormalised) log-posterior over the estimated flat parameter vector.
-# Ported from ComposedDistributions.
 
 function _default_loglik(obj, data)
     return sum(record -> Distributions.logpdf(obj, record), data)
@@ -331,11 +330,9 @@ log-Jacobian) is a `Bijectors` extension concern, reached with
 
 A conditionally available exact likelihood is a `loglik` the caller writes and
 passes in, not a helper this package adds. Choose between the exact and
-approximate branch with an explicit predicate or by dispatch, never by
-catching an exception from the exact path, which would hide a genuine bug in
-the exact branch. Where the exact form does not apply, refuse loudly with a
-named structural reason, the convention [`to_constrained`](@ref) and
-[`distribution_to_turing`](@ref) follow for a row kind they do not support.
+approximate branch with an explicit predicate or by dispatch.
+Catching an exception from the exact path would hide a bug in it.
+Where the exact form does not apply, throw an error that names the reason.
 
 # Arguments
 - `obj`: the template fittable object, carrying its [`parameter_rows`](@ref).
@@ -423,8 +420,7 @@ function chosen_loglik(obj, data)
     end
 end
 
-# Decide by an explicit predicate and refuse loudly when it does not apply,
-# never by catching an exception from the exact path.
+# Decide by an explicit predicate, with an error when it does not apply.
 leaf2 = ToyLeaf2(2.0, 1.0)
 data2 = [1.5, 2.0, 3.2]
 prob2 = distribution_to_logdensity(leaf2, data2; loglik = chosen_loglik)

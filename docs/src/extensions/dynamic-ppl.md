@@ -6,8 +6,6 @@ The model samples the estimated rows from their priors and scores the data.
 
 ## Public API
 
-The extension's docstrings render here.
-
 ```@autodocs
 Modules = [Base.get_extension(DistributionsInference, :DistributionsInferenceDynamicPPLExt)]
 ```

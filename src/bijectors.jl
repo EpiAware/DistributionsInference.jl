@@ -348,26 +348,18 @@ summaries (a `mean` taken one row at a time) discards.
 [`to_unconstrained`](@ref) before its mean and covariance are computed. A row
 with positive support (a shape, a scale, ...) has a posterior skewed toward a
 boundary the constrained scale cannot cross, and a Gaussian fitted there
-directly would put mass on impossible values (e.g. a negative shape); the
-unconstrained scale (a `log` link for a positive-support prior, a `logit`
-link for a `[0, 1]`-supported one, and so on, exactly as
-[`to_unconstrained`](@ref)/[`to_constrained`](@ref) build it from `obj`'s own
-[`parameter_rows`](@ref) priors) is where the Gaussian approximation is
-honest. Map a draw from this `MvNormal` back to the constrained scale with
-[`to_constrained`](@ref).
+directly would put mass on impossible values (e.g. a negative shape). The
+unconstrained scale has no such boundary: a `log` link for a positive-support
+prior, a `logit` link for a `[0, 1]`-supported one, and so on. Map a draw from
+this `MvNormal` back to the constrained scale with [`to_constrained`](@ref).
 
 The intended use is Markov melding: a fitted posterior from an upstream model
 becomes a joint prior for a downstream one. Because this `MvNormal` carries
-correlation, a downstream model must score it as a joint term through
-[`extra_logprior`](@ref) — which receives the reconstructed object's full
-flat parameter vector (see [`parameter_rows`](@ref)) — **not** through
-per-row priors, which are independent by construction and would silently
-drop the correlation this function exists to keep.
+correlation, a downstream model scores it as a joint term through
+[`extra_logprior`](@ref), which receives the whole flat vector. The priors of
+separate rows are independent and would drop the correlation.
 
-This has no method until `Bijectors` is loaded (the unconstrained transform
-is a `Bijectors` extension concern, exactly as for [`to_unconstrained`](@ref)
-itself); the implementation lives in the `DistributionsInferenceBijectorsExt`
-extension.
+This has no method until `Bijectors` is loaded.
 
 # Arguments
 - `obj`: the fittable object the draws were sampled for.

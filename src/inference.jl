@@ -8,14 +8,8 @@
 # matrix or a vector of `dim`-length vectors (with an `nchains` keyword),
 # built into a `FlexiChain` via `draws_to_chain` and dispatched on again.
 
-# An explicit range/vector selection must fall inside the pooled range: the
-# whole point of documenting the chain-major trap is that a caller ends up
-# hand-writing indices after reading it, and that is exactly the caller who
-# needs a directed error rather than a raw `BoundsError` two frames into
-# column indexing. `extrema` is a single O(length) pass (O(1) for a range),
-# and reports the actual out-of-range value reached, not just "somewhere
-# out of bounds". Emptiness is not a bounds problem and is handled
-# separately (by the callers that require a nonempty selection).
+# An explicit range or vector selection must fall inside the pooled range. An
+# empty one is handled by the callers that need at least one draw.
 function _check_pooled_bounds(n::Int, idx)
     isempty(idx) && return nothing
     lo, hi = extrema(idx)
@@ -62,12 +56,6 @@ function _resolve_pooled_draws(n::Int, k::Integer, rng)
                 "count, or an explicit index selection"
         )
     )
-    # `randperm` allocates a length-n permutation regardless of k, rather
-    # than a partial without-replacement sample. n is the pooled draw
-    # count (thousands at most in practice) and reconstruct_rows(obj, x) below
-    # dominates the cost by 1-2 orders of magnitude even at k << n, so the
-    # simpler, well-tested stdlib primitive wins over a hand-rolled partial
-    # shuffle here.
     return sort!(Random.randperm(rng, n)[1:k])
 end
 
@@ -124,7 +112,7 @@ end
 
 # Only the 2-argument `inference_to_distribution` (the `MixtureModel` form)
 # needs `reconstruct_rows(obj, x)` to return a `Distribution`: mixing
-# non-distributions has no sensible meaning. the `each = true` and
+# non-distributions has no sensible meaning. The `each = true` and
 # plug-in (summarise-then-reconstruct_rows) forms are generic, exactly as
 # `reconstruct_rows` itself is — this is the one check, naming the actual
 # eltype reached.

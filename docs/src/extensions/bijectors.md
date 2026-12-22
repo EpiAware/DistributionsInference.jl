@@ -6,8 +6,6 @@ The fit then runs on an unconstrained flat vector through `to_unconstrained` and
 
 ## Public API
 
-The extension's docstrings render here.
-
 ```@autodocs
 Modules = [Base.get_extension(DistributionsInference, :DistributionsInferenceBijectorsExt)]
 ```

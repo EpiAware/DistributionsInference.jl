@@ -88,7 +88,7 @@ pooled = compose(
 # A location-scale population is reparameterised non-centred, so what is
 # estimated is the population's two hyperparameters and one standard normal
 # offset per district.
-# The estimation boundary moved and the fitting code is unchanged.
+# The estimated parameters differ and the fitting code is the same.
 
 pooled_data = [rand(rng, pooled) for _ in 1:200]
 pooled_chain = Wren.nuts(
