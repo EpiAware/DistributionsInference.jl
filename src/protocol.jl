@@ -224,18 +224,11 @@ end
     )
 end
 
-# A bare row vector is its own minimal fittable object. The engine wraps it in
-# this type so `reconstruct_rows` has a method on a type owned here: it
-# substitutes the estimated rows' values from `x`, in row order, and holds
-# every fixed row unchanged.
-struct _RowsObject{R <: AbstractVector{<:NamedTuple}}
-    rows::R
-end
-
-parameter_rows(o::_RowsObject) = o.rows
-
-function reconstruct_rows(o::_RowsObject, x::AbstractVector)
-    rows = o.rows
+# A row vector is its own minimal fittable object: the estimated rows take their
+# values from `x`, in row order, and the fixed rows are unchanged.
+function reconstruct_rows(
+        rows::AbstractVector{<:NamedTuple}, x::AbstractVector
+    )
     n = count(row -> row.prior !== nothing, rows)
     length(x) == n || throw(
         DimensionMismatch(
@@ -305,6 +298,12 @@ function _concrete_field_candidates(objtype, rows)
         push!(out, (i, name, declared))
     end
     return out
+end
+
+# A row vector stores its parameters in the rows, so a row named after one of
+# `Vector`'s own fields (`:size`, `:ref`) must not match it.
+function _concrete_field_candidates(::Type{<:AbstractVector}, rows)
+    return Tuple{Int, Symbol, DataType}[]
 end
 
 # Checked per element of `x`, not `x`'s container `eltype`: the `DynamicPPL`
