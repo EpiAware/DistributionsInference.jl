@@ -46,10 +46,13 @@ directly, so it is sampleable by any LogDensityProblems consumer.
   cheaper per-evaluation form for `obj`'s and `data`'s shape (e.g.
   `ComposedDistributions` converting a `NamedTuple`-record batch to its
   `Missing`-admitting vector form once, rather than on every evaluation).
-- `flat_priors`: the estimated rows' priors, in [`parameter_rows`](@ref) order,
+- `flat_priors`: the estimated rows' priors, one per row in
+  [`parameter_rows`](@ref) order,
   collected once at construction. An estimated row scored through
   [`extra_logprior`](@ref) has a flat density on its support here. A tree
   mixing several prior families makes this vector abstractly typed.
+- `slots`: where each of those rows sits in the flat vector, an index for a
+  number and a range for an array.
 - `grouped_priors`: the same priors grouped by concrete type, each group with
   the flat positions it scores, so [`logdensity`](@ref) sums them without a
   dynamic dispatch per row.
@@ -69,6 +72,7 @@ struct FitLogDensity{D, T, L, SD, FP, GP, ES, CF}
     loglik::L
     scored_data::SD
     flat_priors::FP
+    slots::Vector{Union{Int, UnitRange{Int}}}
     grouped_priors::GP
     extra_state::ES
     concrete_fields::CF
@@ -104,7 +108,24 @@ function Base.rand(rng::Random.AbstractRNG, d::SupportFlat)
 end
 
 function _flat_prior(row)
-    return row.prior === nothing ? SupportFlat(row.support...) : row.prior
+    dims = _row_size(row)
+    if row.prior === nothing
+        flat = SupportFlat(row.support...)
+        return isempty(dims) ? flat :
+            Distributions.product_distribution(fill(flat, dims))
+    end
+    size(row.prior) == dims || _throw_prior_size(row, dims)
+    return row.prior
+end
+
+@noinline function _throw_prior_size(row, dims)
+    throw(
+        ArgumentError(
+            "the prior of $(repr(row.name)) has size $(size(row.prior)) but " *
+                "its value has size $dims; for one prior per element use " *
+                "`product_distribution` on an array of priors of that size"
+        )
+    )
 end
 
 # The priors of one concrete type, with the flat positions they score. A fit
@@ -113,31 +134,51 @@ end
 # whatever the element types (a tracer in a prior's hyperparameters included),
 # and the number of groups is the number of distinct prior types, not the
 # number of rows.
-struct PriorGroup{P}
-    idx::Vector{Int}
+struct PriorGroup{P, I}
+    slots::Vector{I}
     priors::Vector{P}
 end
 
-function _group_priors(priors::AbstractVector)
-    types = unique(typeof.(priors))
-    return Tuple(
-        PriorGroup(
-            findall(p -> typeof(p) === T, priors),
-            T[p for p in priors if typeof(p) === T],
-        ) for T in types
-    )
+function _group_priors(priors::AbstractVector, slots)
+    terms = mapreduce(_terms, vcat, priors, slots; init = Tuple{Any, Any}[])
+    types = unique(typeof(prior) for (prior, _) in terms)
+    return map(Tuple(types)) do T
+        group = filter(term -> typeof(first(term)) === T, terms)
+        PriorGroup([slot for (_, slot) in group], T[p for (p, _) in group])
+    end
 end
+
+const _Independent = Union{
+    Distributions.Product, Distributions.ProductDistribution{<:Any, 0},
+}
+
+# The priors one row is scored by, with their slots. Independent elements are
+# scored one by one, because the `logpdf` of a product sums a generator, which
+# needs runtime activity under Enzyme.
+_terms(prior, slot) = [(prior, slot)]
+_terms(prior::_Independent, slot) = vec(collect(zip(_elements(prior), slot)))
+_elements(d::Distributions.Product) = d.v
+_elements(d::Distributions.ProductDistribution) = d.dists
+
+_group_read(group, k, x) =
+    _read_slot(x, group.slots[k], size(group.priors[k]))
 
 function FitLogDensity(obj, data, loglik)
     rows = estimated_rows(obj)
     flat_priors = [_flat_prior(row) for row in rows]
+    slots = _row_slots(rows)
     extra_state = extra_prior_state(obj)
     concrete_fields = _concrete_field_candidates(typeof(obj), rows)
     scored_data = _prepare_scored_data(obj, data, loglik)
     return FitLogDensity(
-        obj, data, loglik, scored_data, flat_priors,
-        _group_priors(flat_priors), extra_state, concrete_fields
+        obj, data, loglik, scored_data, flat_priors, slots,
+        _group_priors(flat_priors, slots), extra_state, concrete_fields
     )
+end
+
+# The length of the flat vector.
+function _dimension(prob::FitLogDensity)
+    return isempty(prob.slots) ? 0 : last(prob.slots[end])
 end
 
 @doc "
@@ -454,20 +495,24 @@ end
 # transform rounds onto an edge, where the law may not exist.
 _inside(groups::Tuple, x) = all(group -> _group_inside(group, x), groups)
 function _group_inside(group::PriorGroup, x)
-    for (i, prior) in zip(group.idx, group.priors)
-        Distributions.minimum(prior) < x[i] < Distributions.maximum(prior) ||
-            return false
-    end
-    return true
+    return all(
+        k -> _strictly_inside(group.priors[k], _group_read(group, k, x)),
+        eachindex(group.priors)
+    )
 end
+
+function _strictly_inside(d::Distributions.UnivariateDistribution, x)
+    return Distributions.minimum(d) < x < Distributions.maximum(d)
+end
+_strictly_inside(d, x) = Distributions.insupport(d, x)
 
 # `@noinline` keeps the error-message construction (which `show`s `obj`) out
 # of the hot evaluation path.
-@noinline function _throw_logdensity_dimmismatch(x, flat_priors, obj)
+@noinline function _throw_logdensity_dimmismatch(x, n, obj)
     throw(
         DimensionMismatch(
             "flat parameter vector has length $(length(x)) but $obj has " *
-                "$(length(flat_priors)) estimated parameters"
+                "$n estimated parameters"
         )
     )
 end
@@ -530,9 +575,8 @@ true
   calls.
 "
 function logdensity(prob::FitLogDensity, x::AbstractVector)
-    flat_priors = prob.flat_priors
-    length(x) == length(flat_priors) ||
-        _throw_logdensity_dimmismatch(x, flat_priors, prob.obj)
+    length(x) == _dimension(prob) ||
+        _throw_logdensity_dimmismatch(x, _dimension(prob), prob.obj)
     lp = _logprior_sum(prob.grouped_priors, x)
     # A point the priors rule out may not be a valid law, so it is not scored.
     lp == -Inf && return lp
@@ -555,9 +599,9 @@ function _logprior_sum(groups::Tuple, x::AbstractVector)
 end
 
 function _group_logprior(group::PriorGroup, x::AbstractVector)
-    lp = Distributions.logpdf(group.priors[1], x[group.idx[1]])
+    lp = Distributions.logpdf(group.priors[1], _group_read(group, 1, x))
     for k in 2:length(group.priors)
-        lp += Distributions.logpdf(group.priors[k], x[group.idx[k]])
+        lp += Distributions.logpdf(group.priors[k], _group_read(group, k, x))
     end
     return lp
 end
@@ -585,7 +629,7 @@ function LogDensityProblems.logdensity(
 end
 
 function LogDensityProblems.dimension(prob::FitLogDensity)
-    return length(prob.flat_priors)
+    return _dimension(prob)
 end
 
 # The unqualified `logdensity` on the right is this module's own evaluator,

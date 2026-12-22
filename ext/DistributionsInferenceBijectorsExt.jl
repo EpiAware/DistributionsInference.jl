@@ -4,7 +4,8 @@
 module DistributionsInferenceBijectorsExt
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    UnconstrainedLogDensity, logdensity, template, flat_priors,
+    UnconstrainedLogDensity, logdensity, template, flat_priors, _dimension,
+    _flatten, _group_read, _read_slot, _write_slot!,
     _check_keywords
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 using Distributions: MvNormal
@@ -28,17 +29,17 @@ end
     throw(
         DimensionMismatch(
             "$kind vector has length $n but $(template(prob)) has " *
-                "$(length(flat_priors(prob))) estimated parameter(s)"
+                "$(_dimension(prob)) estimated parameter(s)"
         )
     )
 end
 
-# Every transform is univariate (one scalar prior per row), so the map is
-# element-wise and the log-Jacobian is the sum of the per-row terms.
+# Each row has its own transform, so the log-Jacobian is the sum of the per-row
+# terms.
 function DistributionsInference.to_constrained(
         prob::FitLogDensity, z::AbstractVector
     )
-    length(z) == length(flat_priors(prob)) ||
+    length(z) == _dimension(prob) ||
         _throw_length_mismatch("unconstrained", length(z), prob)
     T = float(eltype(z))
     x = Vector{T}(undef, length(z))
@@ -52,16 +53,29 @@ end
 # One group of priors of the same concrete type: each row's transform infers
 # its type, which a loop over the abstract `flat_priors` vector cannot.
 function _group_transform!(x, group, z)
-    i = group.idx[1]
-    xi, logjac = _row_transform(group.priors[1], z[i])
-    x[i] = xi
+    logjac = _slot_transform!(x, group, 1, z)
     for k in 2:length(group.priors)
-        i = group.idx[k]
-        xi, logj = _row_transform(group.priors[k], z[i])
-        x[i] = xi
-        logjac += logj
+        logjac += _slot_transform!(x, group, k, z)
     end
     return logjac
+end
+
+function _slot_transform!(x, group, k, z)
+    prior = group.priors[k]
+    xk, logjac = _row_transform(prior, _group_read(group, k, z))
+    size(xk) == size(prior) || _throw_no_flat_transform(prior)
+    _write_slot!(x, group.slots[k], xk)
+    return logjac
+end
+
+@noinline function _throw_no_flat_transform(prior)
+    throw(
+        ArgumentError(
+            "the values of a $(nameof(typeof(prior))) are not free to vary " *
+                "one by one, so it has no unconstrained form of the same " *
+                "size here"
+        )
+    )
 end
 
 # The forward direction: no log-Jacobian, since a caller mapping known
@@ -70,9 +84,15 @@ function DistributionsInference.to_unconstrained(
         prob::FitLogDensity, x::AbstractVector
     )
     priors = flat_priors(prob)
-    length(x) == length(priors) ||
+    length(x) == _dimension(prob) ||
         _throw_length_mismatch("constrained", length(x), prob)
-    return [bijector(priors[i])(x[i]) for i in eachindex(x)]
+    return _flatten(
+        map(priors, prob.slots) do prior, slot
+            z = bijector(prior)(_read_slot(x, slot, size(prior)))
+            size(z) == size(prior) || _throw_no_flat_transform(prior)
+            z
+        end
+    )
 end
 
 # The `UnconstrainedLogDensity` wrapper carries the same transform: each
@@ -139,7 +159,8 @@ function DistributionsInference.inference_to_parameter_distribution(
                 "selected draw; the resolved `draws` selection is empty"
         )
     )
-    dim = length(cols)
+    prob = DistributionsInference.distribution_to_logdensity(obj, nothing)
+    dim = _dimension(prob)
     # A Gaussian fitted to `n <= dim` draws gives a singular (at best
     # rank-deficient) sample covariance, which `MvNormal` would otherwise
     # reject with a bare `PosDefException` from inside PDMats, naming
@@ -151,16 +172,9 @@ function DistributionsInference.inference_to_parameter_distribution(
                 "covariance: got $n draw(s) for $dim parameter(s)"
         )
     )
-    T = promote_type(map(eltype, cols)...)
-
-    prob = DistributionsInference.distribution_to_logdensity(obj, nothing)
-    x = Vector{T}(undef, dim)
-    z = Matrix{T}(undef, dim, n)
-    for j in 1:n
-        for (i, col) in enumerate(cols)
-            x[i] = col[j]
-        end
-        z[:, j] = DistributionsInference.to_unconstrained(prob, x)
+    z = stack(1:n) do j
+        x = _flatten(map(col -> col[j], cols))
+        DistributionsInference.to_unconstrained(prob, x)
     end
     mu = vec(mean(z; dims = 2))
     Sigma = cov(z; dims = 2)
