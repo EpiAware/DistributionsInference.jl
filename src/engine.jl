@@ -351,10 +351,8 @@ Where the exact form does not apply, throw an error that names the reason.
   This needs `Bijectors` loaded.
 
 An unknown keyword is an `ArgumentError` naming it and the valid set.
-An object that estimates nothing is an `ArgumentError` too: every verb here
-works on the estimated parameters, so give a parameter a prior (see
-[`with_priors`](@ref)) or read [`parameter_rows`](@ref) to see which rows are
-fixed.
+An object that estimates nothing is an `ArgumentError` too. Read
+[`parameter_rows`](@ref) to see which rows are fixed.
 
 # Examples
 ```jldoctest

@@ -38,7 +38,9 @@ Every fit here is the same three steps, whatever the distribution and sampler.
 
 Only the first step is written per type, and a distribution from a package that already implements the protocol skips it.
 Sampling and optimising are the package's own calls on what the second step returns: `Wren.nuts`, Turing's `sample`, or `Optim.optimize` on the problem from `to_logdensity(...; unconstrained = true)`.
-An object that estimates nothing is refused, since there is no parameter to fit; give a parameter a prior with [`with_priors`](@ref) or read [`parameter_rows`](@ref) to see which rows are fixed.
+An object that estimates nothing is refused, since there is no parameter to fit.
+Read [`parameter_rows`](@ref) to see which rows are fixed, and give one a prior in your own method, or with `uncertain` in a composed tree.
+[`with_priors`](@ref) changes the prior of a parameter that is already estimated.
 
 ## Tutorials
 
