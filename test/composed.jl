@@ -519,3 +519,115 @@ end
     @test DistributionsInference.logdensity(prob, x) ≈ lp_records rtol =
         1.0e-12
 end
+
+@testitem "a centred pool fits a location below zero" setup = [
+    ComposedFixture, OptimFit,
+] begin
+    using Random
+
+    # The delay is positive but its location parameter is not.
+    population = Normal(-0.5, 0.3)
+    leaf(mu) = uncertain(
+        LogNormal(mu, 0.4); mu = pool(:site, population; noncentred = false)
+    )
+    tree = compose((north = leaf(-0.4), south = leaf(-0.4)))
+    truth = (-0.9, -0.2)
+    rng = Xoshiro(1)
+    data = [[rand(rng, LogNormal(mu, 0.4)) for mu in truth] for _ in 1:2000]
+
+    prob = DistributionsInference.to_logdensity(
+        tree, data; unconstrained = true
+    )
+    z = DistributionsInference.to_unconstrained(prob, collect(truth))
+    @test isfinite(LogDensityProblems.logdensity(prob, z))
+
+    fitted = optim_fit(tree, data)
+    locations = [leaf.μ for leaf in fitted.components]
+    @test locations ≈ collect(truth) atol = 0.05
+end
+
+@testitem "every parameter keeps its value through the transform" setup = [
+    ComposedFixture,
+] begin
+    using Bijectors
+    using ComposedDistributions: param_names, param_supports
+    using DistributionsInference: to_constrained, to_logdensity,
+        to_unconstrained
+
+    leaves = [
+        Normal(0.5, 1.0), LogNormal(0.5, 1.0), LogitNormal(0.5, 1.0),
+        Cauchy(0.5, 1.0), Laplace(0.5, 1.0), Logistic(0.5, 1.0),
+        Gumbel(0.5, 1.0), Gamma(2.0, 1.0), Weibull(2.0, 1.0),
+        InverseGaussian(2.0, 1.0),
+        Frechet(2.0, 1.0), Pareto(2.0, 1.0), Beta(2.0, 1.0),
+        Exponential(2.0), Rayleigh(2.0), Chisq(2.0), TDist(2.0), Poisson(2.0),
+        Geometric(0.5), NegativeBinomial(2.0, 0.5), Uniform(0.5, 1.0),
+        GeneralizedExtremeValue(0.5, 1.0, 0.1),
+        GeneralizedPareto(0.5, 1.0, 0.1), SkewNormal(0.5, 1.0, 0.1),
+        DistributionsInference.NegBin(2.0, 0.5),
+    ]
+    # A centred pool has no prior of its own, so its transform comes from the
+    # range alone. The population allows every value.
+    population = Normal(0.0, 10.0)
+    for leaf in leaves
+        for (name, range) in zip(param_names(leaf), param_supports(leaf))
+            tree = compose(
+                (
+                    x = uncertain(
+                        leaf; name => pool(:g, population; noncentred = false)
+                    ),
+                )
+            )
+            prob = to_logdensity(tree, [[1.0]]; unconstrained = true)
+            for value in (-2.5, -0.5, 0.25, 0.75, 3.0)
+                range[1] < value < range[2] || continue
+                z = to_unconstrained(prob, [value])
+                @test only(first(to_constrained(prob, z))) ≈ value
+            end
+            for z in (-2.0, 0.0, 2.0)
+                value = only(first(to_constrained(prob, [z])))
+                @test range[1] < value < range[2]
+                @test only(to_unconstrained(prob, [value])) ≈ z atol = 1.0e-10
+            end
+        end
+    end
+end
+
+@testitem "a parameter with no known range is refused" setup = [
+    ComposedFixture,
+] begin
+    # A family ComposedDistributions has no ranges for.
+    struct RangelessDelay{T <: Real} <: ContinuousUnivariateDistribution
+        shape::T
+    end
+    Distributions.params(d::RangelessDelay) = (d.shape,)
+    Distributions.logpdf(d::RangelessDelay, x::Real) = logpdf(Gamma(d.shape), x)
+    Distributions.minimum(::RangelessDelay) = 0.0
+    Distributions.maximum(::RangelessDelay) = Inf
+
+    member(population) = compose(
+        (
+            x = uncertain(
+                RangelessDelay(2.0);
+                shape = pool(:g, population; noncentred = false)
+            ),
+        )
+    )
+    # The bounds of a fixed population are enough.
+    row = only(DistributionsInference.estimated_rows(member(Gamma(2.0, 1.0))))
+    @test row.support == (0.0, Inf)
+    # They are not when they can move with a hyperparameter.
+    moving = uncertain(Gamma(2.0, 1.0); alpha = LogNormal(0.0, 1.0))
+    @test_throws "`x.shape` is not known" DistributionsInference.to_logdensity(
+        member(moving), [[1.0]]
+    )
+    # No default prior can be chosen either.
+    free = compose(
+        (
+            x = uncertain(
+                RangelessDelay(2.0); shape = ComposedDistributions.no_prior()
+            ),
+        )
+    )
+    @test_throws "`x.shape` is not known" parameter_rows(free)
+end

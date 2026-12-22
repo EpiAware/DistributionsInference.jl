@@ -1,249 +1,133 @@
 # # [Fitting a custom distribution](@id custom-distribution)
 #
-# A distribution written by hand becomes fittable by answering two questions:
-# what are its parameters, and how does it rebuild itself from a flat vector.
-# Nothing else changes.
-#
-# This tutorial writes those two methods for a Weibull-backed delay, samples the
-# posterior with a plain Metropolis sampler and reads the draws back onto the
-# distribution.
-# It then swaps the likelihood for a survival one and finds a
-# maximum-a-posteriori point with an external optimiser.
+# A distribution of your own can be fitted once two methods are written for it: one that lists its parameters, and one that rebuilds it from their values.
 
 using DistributionsInference, Distributions, Random
-using DistributionsInference: from_inference, to_logdensity
+using DistributionsInference: from_inference, to_logdensity, to_wren
+using Wren, ForwardDiff
+using AlgebraOfGraphics, CairoMakie
 
-# ## Declaring the parameters
+CairoMakie.activate!(type = "png", px_per_unit = 2)
+# ## Write the distribution
 #
-# [`parameter_rows`](@ref) returns one row per parameter, carrying its
-# name, current value, prior and support.
-# A row with a prior is estimated; a row with `prior = nothing` is held fixed.
-# [`reconstruct_rows`](@ref DistributionsInference.reconstruct_rows) is the one place the
-# type says how to rebuild itself from the flat vector the engine works over.
+# This delay has an unknown shape and scale after a fixed minimum time.
 
-struct ToyDelay{T <: Real}
+struct ShiftedDelay{T <: Real} <: ContinuousUnivariateDistribution
     shape::T
     scale::T
+    minimum::Float64
 end
 
-function Distributions.logpdf(d::ToyDelay, y::Real)
-    return logpdf(Weibull(d.shape, d.scale), y)
+function Distributions.logpdf(d::ShiftedDelay, y::Real)
+    return logpdf(Weibull(d.shape, d.scale), y - d.minimum)
 end
 
-function DistributionsInference.parameter_rows(d::ToyDelay)
+# [`parameter_rows`](@ref) returns one row for each parameter.
+# A parameter with a prior is estimated, and one with `prior = nothing` is fixed.
+
+function DistributionsInference.parameter_rows(d::ShiftedDelay)
+    positive = (0.0, Inf)
     return [
         (
             name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
+            prior = LogNormal(0.5, 0.5), support = positive,
         ),
         (
-            name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf),
+            name = :scale, value = d.scale,
+            prior = LogNormal(1.0, 0.5), support = positive,
+        ),
+        (
+            name = :minimum, value = d.minimum,
+            prior = nothing, support = positive,
         ),
     ]
 end
 
-function DistributionsInference.reconstruct_rows(d::ToyDelay, x::AbstractVector)
-    return ToyDelay(x[1], oftype(x[1], d.scale))
+# [`reconstruct_rows`](@ref DistributionsInference.reconstruct_rows) builds the distribution from the values of the estimated parameters.
+# A sampler that uses gradients passes its own number type, so the fields that are estimated must accept any `Real`.
+
+function DistributionsInference.reconstruct_rows(
+        d::ShiftedDelay, x::AbstractVector
+    )
+    return ShiftedDelay(x[1], x[2], d.minimum)
 end
 
-delay = ToyDelay(2.0, 2.5)
-data = [1.5, 2.0, 3.2, 1.8, 2.6]
-
-parameter_rows(delay)
-
-# The fields are typed `T <: Real` and the fixed `scale` is rebuilt through
-# `oftype`, so `reconstruct_rows` returns whatever number type it is handed.
-# A gradient-based sampler differentiates through this call and passes a dual
-# number rather than a `Float64`; a concretely typed field would reject it.
-
-DistributionsInference.reconstruct_rows(delay, [1 // 2])
-
-# ## Scoring a parameter vector
+# ## Fit it
 #
-# [`to_logdensity`](@ref DistributionsInference.to_logdensity) packages the distribution and the data
-# into a log-density over the estimated rows alone.
-# Its dimension is the number of values to estimate.
+# It is now fitted like any other distribution.
+# The data are 100 delays with a shape of 2, a scale of 3 and a minimum of 1.
 
-using LogDensityProblems
+delays = 1.0 .+ rand(Xoshiro(1), Weibull(2.0, 3.0), 100)
 
-prob = to_logdensity(delay, data)
-LogDensityProblems.dimension(prob)
+template = ShiftedDelay(1.5, 2.5, 1.0)
+function sample_fit(template, data; kwargs...)
+    return Wren.nuts(
+        Xoshiro(1), to_wren(template, data; kwargs...), 500, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
+end
+fits = from_inference(template, sample_fit(template, delays); each = true)
 
-# [`logdensity`](@ref DistributionsInference.logdensity) adds the prior's
-# log-density at that value to the data likelihood of the distribution rebuilt
-# there.
+function interval(f, xs)
+    at = [f(fit, x) for x in xs, fit in fits]
+    return (
+        x = xs, lower = [quantile(row, 0.05) for row in eachrow(at)],
+        upper = [quantile(row, 0.95) for row in eachrow(at)],
+    )
+end
+draw(
+    data((; delays)) * mapping(:delays) *
+        histogram(; bins = 0:1:10, normalization = :pdf) *
+        visual(color = (:grey, 0.4)) +
+        data(interval((d, t) -> exp(logpdf(d, t)), collect(0.0:0.05:10.0))) *
+        mapping(:x, :lower, :upper) *
+        visual(Band, color = (:steelblue, 0.5));
+    axis = (xlabel = "Delay (days)", ylabel = "Density")
+)
 
-DistributionsInference.logdensity(prob, [2.0])
+# The band holds 90% of the fitted densities.
 
-# ## Sampling the log-density directly
+# ## Use your own likelihood
 #
-# `prob` implements the `LogDensityProblems` interface, so any consumer of that
-# interface can drive it.
-# `to_logdensity(...; unconstrained = true)` gives the same
-# problem on the unconstrained scale, with the transform's log-Jacobian
-# included, so a random-walk proposal can never land outside `shape`'s
-# positive support in the first place, with no hand-written `-Inf` guard.
-# It needs `Bijectors`.
-# The sampler is yours: a short random-walk Metropolis loop is enough here.
+# `loglik` takes a function of the distribution and the data.
+# Here some patients are still waiting, so their delay is only known to be longer than the time they were followed for.
+
+records = [(time = min(y, 4.0), waiting = y > 4.0) for y in delays]
+function followed_loglik(d, records)
+    delay = Weibull(d.shape, d.scale)
+    return sum(records) do r
+        t = r.time - d.minimum
+        r.waiting ? logccdf(delay, t) : logpdf(delay, t)
+    end
+end
+
+from_inference(
+    template, sample_fit(template, records; loglik = followed_loglik), mean
+)
+
+# ## Find the most likely values
+#
+# For a point estimate, [`to_logdensity`](@ref DistributionsInference.to_logdensity) gives a function for an optimiser.
+# With `unconstrained = true` it takes values on the whole real line, and [`from_inference`](@ref DistributionsInference.from_inference) converts them back.
 
 using Bijectors
+using Optim: Optim, LBFGS
+using DistributionsInference: logdensity, to_unconstrained
 
-uprob = to_logdensity(delay, data; unconstrained = true)
-
-function random_walk(rng, prob, z, niters; stepsize = 0.2)
-    lp = LogDensityProblems.logdensity(prob, z)
-    draws = Vector{Vector{Float64}}(undef, niters)
-    for i in 1:niters
-        proposal = z .+ stepsize .* randn(rng, length(z))
-        lp_new = LogDensityProblems.logdensity(prob, proposal)
-        if log(rand(rng)) < lp_new - lp
-            z, lp = proposal, lp_new
-        end
-        draws[i] = copy(z)
-    end
-    return draws
+function most_likely(template, data; kwargs...)
+    problem = to_logdensity(template, data; unconstrained = true, kwargs...)
+    result = Optim.optimize(
+        z -> -logdensity(problem, z), to_unconstrained(problem), LBFGS()
+    )
+    return from_inference(problem, Optim.minimizer(result))
 end
 
-z_draws = random_walk(
-    Random.Xoshiro(1), uprob, DistributionsInference.to_unconstrained(uprob), 3000
-)
-
-# The draws are on the unconstrained scale.
-# `to_constrained` maps them back, and `to_chain` keys them by the
-# estimated rows' dotted names, the naming contract every readback verb here
-# uses.
-
-constrained_draws = [first(DistributionsInference.to_constrained(uprob, z)) for z in z_draws[1001:end]]
-chain = DistributionsInference.to_chain(delay, constrained_draws)
-
-# A gradient-based sampler such as `Wren.nuts` or `Turing` samples the model
-# from [`to_wren`](@ref DistributionsInference.to_wren) or [`to_turing`](@ref DistributionsInference.to_turing)
-# instead, as the next two tutorials show.
-
-# ## Reading the fit back onto the distribution
-#
-# [`from_inference`](@ref DistributionsInference.from_inference) reduces the chain straight back to a
-# `ToyDelay`, the reduction (here the posterior mean) positional.
-
-fitted = from_inference(delay, chain, mean)
-fitted.shape
-
-# The fixed row came back at its template value.
-
-fitted.scale
-
-# `each = true` keeps every draw instead of reducing them, for a per-draw
-# posterior-predictive summary.
-
-all_fitted = from_inference(delay, chain; each = true)
-quantile([mean(Weibull(d.shape, d.scale)) for d in all_fitted], [0.025, 0.975])
-
-# ## Swapping the likelihood
-#
-# `loglik` is any reducer `(obj, data) -> Real`.
-# Right-censored records, known only to exceed a bound, score through `logccdf`
-# rather than `logpdf`.
-
-function survival_loglik(obj, records)
-    return sum(y -> logccdf(Weibull(obj.shape, obj.scale), y), records)
-end
-bounds = [1.0, 1.5, 2.0]
-survival_prob = to_logdensity(
-    delay, bounds;
-    loglik = survival_loglik
-)
-DistributionsInference.logdensity(survival_prob, [2.0])
-
-# The parameter inventory, the priors and the readback never see the reducer,
-# so everything above works unchanged.
-
-survival_uprob = to_logdensity(
-    delay, bounds; loglik = survival_loglik, unconstrained = true
-)
-survival_draws = random_walk(
-    Random.Xoshiro(1), survival_uprob,
-    DistributionsInference.to_unconstrained(survival_uprob), 3000
-)
-survival_chain = DistributionsInference.to_chain(
-    delay,
-    [first(DistributionsInference.to_constrained(survival_uprob, z)) for z in survival_draws[1001:end]]
-)
-from_inference(delay, survival_chain, mean).shape
-
-# `logccdf` for a `Weibull` differentiates, so
-# [Sampling with Wren](@ref wren-sampling) hands this same reducer to
-# `Wren.nuts`.
-# A reducer that draws random replicates internally to marginalise a latent
-# variable is noisy as well as usually non-differentiable, so keep it on a
-# gradient-free sampler and raise its replicate count until the posterior
-# summary stops moving.
-
-# ## A point estimate instead of a posterior
-#
-# The unconstrained log-density is an unnormalised target, so an optimiser can
-# find its mode directly.
-# [`to_unconstrained`](@ref DistributionsInference.to_unconstrained)`(prob)`
-# gives the start point from the template's own parameter values, the
-# optimiser minimises the negative log-density, and
-# [`from_inference`](@ref DistributionsInference.from_inference) turns the minimiser into a `ToyDelay`.
-# It reads the values on the scale of the problem, here the unconstrained one.
-# The optimiser is the caller's choice; `Optim` is used here.
-
-using Optim
-
-z0 = DistributionsInference.to_unconstrained(uprob)
-result = Optim.optimize(
-    z -> -LogDensityProblems.logdensity(uprob, z), z0, LBFGS()
-)
-map_fit = from_inference(uprob, Optim.minimizer(result))
-map_fit.shape
-
-# That is the maximum-a-posteriori point, because `logdensity` always adds an
-# estimated row's own prior.
-# Maximum likelihood needs a prior flat enough to leave the likelihood alone.
-
-struct ToyDelayML{T <: Real}
-    shape::T
-    scale::T
-end
-
-function Distributions.logpdf(d::ToyDelayML, y::Real)
-    return logpdf(Weibull(d.shape, d.scale), y)
-end
-
-function DistributionsInference.parameter_rows(d::ToyDelayML)
-    return [
-        (
-            name = :shape, value = d.shape,
-            prior = LogNormal(0.0, 100.0), support = (0.0, Inf),
-        ),
-        (name = :scale, value = d.scale, prior = nothing, support = (0.0, Inf)),
-    ]
-end
-
-function DistributionsInference.reconstruct_rows(d::ToyDelayML, x::AbstractVector)
-    return ToyDelayML(x[1], oftype(x[1], d.scale))
-end
-
-ml_prob = to_logdensity(
-    ToyDelayML(2.0, 1.0), data; unconstrained = true
-)
-ml_result = Optim.optimize(
-    z -> -LogDensityProblems.logdensity(ml_prob, z),
-    DistributionsInference.to_unconstrained(ml_prob), LBFGS()
-)
-from_inference(ml_prob, Optim.minimizer(ml_result)).shape
-
-# The data pull the shape above the prior mean of 2 either way, and the diffuse
-# prior pulls it back less.
+most_likely(template, delays)
 
 # ## A parameter that is an array
 #
-# A row can hold an array, with one prior over the whole of it.
-# Here the weekly log mean of some counts follows a random walk.
-# The walk is built from standard normal steps `z` and a step size `sigma`, so
-# both are estimated under priors that do not depend on each other.
+# A row can hold an array, with one prior for the whole of it.
+# Here the log mean of a weekly count follows a random walk, built from a step size `sigma` and standard normal steps `z`.
 
 using LinearAlgebra
 
@@ -251,7 +135,6 @@ struct RandomWalkCounts{S <: Real, V <: AbstractVector}
     sigma::S
     z::V
 end
-
 log_mean(d::RandomWalkCounts) = cumsum(d.sigma .* d.z)
 
 function DistributionsInference.parameter_rows(d::RandomWalkCounts)
@@ -262,13 +145,13 @@ function DistributionsInference.parameter_rows(d::RandomWalkCounts)
             prior = LogNormal(log(0.5), 0.5), support = (0.0, Inf),
         ),
         (
-            name = :z, value = d.z, prior = MvNormal(zeros(n), I),
-            support = (-Inf, Inf),
+            name = :z, value = d.z,
+            prior = MvNormal(zeros(n), I), support = (-Inf, Inf),
         ),
     ]
 end
 
-# The flat vector holds the elements of `z` in the places after `sigma`.
+# The elements of `z` come after `sigma` in the vector of values.
 
 function DistributionsInference.reconstruct_rows(
         d::RandomWalkCounts, x::AbstractVector
@@ -276,45 +159,35 @@ function DistributionsInference.reconstruct_rows(
     return RandomWalkCounts(x[1], x[2:end])
 end
 
-# The counts are one series rather than separate records, so the likelihood
-# scores them together.
-
 counts = [1, 2, 4, 5, 9, 14, 12, 8]
 function count_loglik(d, counts)
     return sum(logpdf.(Poisson.(exp.(log_mean(d))), counts))
 end
 
 walk = RandomWalkCounts(0.5, zeros(length(counts)))
-walk_prob = to_logdensity(
-    walk, counts; loglik = count_loglik, unconstrained = true
+walks = from_inference(
+    walk, sample_fit(walk, counts; loglik = count_loglik); each = true
 )
-walk_result = Optim.optimize(
-    z -> -LogDensityProblems.logdensity(walk_prob, z),
-    DistributionsInference.to_unconstrained(walk_prob), LBFGS()
-)
-walk_fit = from_inference(walk_prob, Optim.minimizer(walk_result))
-round.(exp.(log_mean(walk_fit)); digits = 1)
 
-# A chain from any of the samplers holds `z` as one parameter whose draws are
-# vectors, and [`from_inference`](@ref DistributionsInference.from_inference) averages it element by
-# element.
+means = reduce(hcat, [exp.(log_mean(w)) for w in walks])
+weekly = (
+    week = eachindex(counts), counts = counts,
+    lower = [quantile(row, 0.05) for row in eachrow(means)],
+    upper = [quantile(row, 0.95) for row in eachrow(means)],
+)
+draw(
+    data(weekly) * (
+        mapping(:week, :lower, :upper) * visual(Band, color = (:steelblue, 0.5)) +
+            mapping(:week, :counts) * visual(Scatter, color = :black)
+    );
+    axis = (xlabel = "Week", ylabel = "Count")
+)
+
+# The band is the 90% interval for the mean, and the points are the counts.
 #
-# When each element has its own prior, use `product_distribution` on an array
-# of priors.
-# The array can have any shape, and the prior must have the same one.
-
-product_distribution([LogNormal(0.0, 0.3), LogNormal(0.2, 0.3)])
+# To give each element its own prior, pass `product_distribution` an array of priors with the same shape as the parameter.
 
 # ## Next
 #
-# - [Sampling with Wren](@ref wren-sampling) fits this same distribution
-#   with `Wren.nuts` and reads the chain back with the same calls.
-# - [Sampling with Turing](@ref turing-sampling) shows the corresponding
-#   `DynamicPPL` model interface (`to_turing`).
-# - [Fitting a composed distribution](@ref composed-distributions) runs both
-#   routes against a tree built by `ComposedDistributions`.
-#   Its extension writes the protocol methods.
-# - [Public API](@ref public-api) lists the rest of the protocol
-#   ([`with_priors`](@ref),
-#   [`estimated_rows`](@ref DistributionsInference.estimated_rows),
-#   [`extra_logprior`](@ref DistributionsInference.extra_logprior)).
+# - [Sampling with Wren](@ref wren-sampling) gives priors to a distribution that already exists.
+# - [Fitting a composed distribution](@ref composed-distributions) fits a pathway of several delays.

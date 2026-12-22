@@ -1,51 +1,26 @@
 # Default-prior assembly over the fit protocol: `default_prior`'s per-row
-# heuristic (by name classification, not support) and `with_priors`'s
+# choice from the range of the parameter, and `with_priors`'s
 # override/attached-prior/default precedence (CD#195/DI#20).
 
-@testitem "default_prior: classifies by the row's own name, not just support" begin
+@testitem "default_prior: follows the range of the parameter" begin
     using DistributionsInference, Distributions
+    using DistributionsInference: default_prior
 
-    # A positive-by-name parameter gets a positive-truncated default even
-    # under an unbounded reported `support`.
-    shape_row = (
-        name = :shape, value = 2.0, prior = nothing,
-        support = (-Inf, Inf),
-    )
-    p = DistributionsInference.default_prior(shape_row)
-    @test p isa Truncated
-    @test p.lower == 0.0
+    # The name plays no part: `:shape` is given a range it usually lacks.
+    row(value, support; name = :shape) =
+        (; name, value, prior = nothing, support)
 
-    # A location-by-name parameter gets an unconstrained default even under
-    # a positive-support row.
-    mu_row = (name = :mu, value = 1.0, prior = nothing, support = (0.0, Inf))
-    @test DistributionsInference.default_prior(mu_row) isa Normal
+    @test default_prior(row(0.5, (0.0, 1.0))) == Uniform(0, 1)
+    @test default_prior(row(-3.0, (-Inf, Inf))) == Normal(-3.0, 3.0)
+    @test default_prior(row(2.0, (0.0, Inf))) ==
+        truncated(Normal(2.0, 2.0); lower = 0)
+    @test default_prior(row(0.5, (0.0, Inf))) ==
+        truncated(Normal(0.5, 1.0); lower = 0)
+    @test extrema(default_prior(row(2.0, (1.0, 5.0)))) == (1.0, 5.0)
+    @test extrema(default_prior(row(-2.0, (-Inf, 0.0)))) == (-Inf, 0.0)
 
-    # A [0, 1]-support row (a simplex/probability parameter) -> Uniform(0, 1).
-    prob_row = (
-        name = :branch_probs, value = 0.5, prior = nothing,
-        support = (0.0, 1.0),
-    )
-    @test DistributionsInference.default_prior(prob_row) == Uniform(0, 1)
-
-    # An unmapped name falls back to the support: non-negative -> truncated.
-    unmapped_pos = (
-        name = :thin, value = 2.0, prior = nothing,
-        support = (0.0, Inf),
-    )
-    @test DistributionsInference.default_prior(unmapped_pos) isa Truncated
-    unmapped_free = (
-        name = :offset, value = 2.0, prior = nothing,
-        support = (-Inf, Inf),
-    )
-    @test DistributionsInference.default_prior(unmapped_free) isa Normal
-
-    # A dotted name is classified by its own (last-segment) name, not the
-    # dotted path.
-    dotted_row = (
-        name = Symbol("onset.shape"), value = 2.0, prior = nothing,
-        support = (-Inf, Inf),
-    )
-    @test DistributionsInference.default_prior(dotted_row) isa Truncated
+    unknown = row(2.0, nothing; name = Symbol("onset.param_1"))
+    @test_throws "`onset.param_1` is not known" default_prior(unknown)
 end
 
 @testitem "with_priors: override, attached, then default precedence" begin

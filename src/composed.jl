@@ -29,16 +29,16 @@ function _di_prior(prior)
 end
 
 # A centred member lies in the support of its population as well as its own
-# domain, and the row's support is all a sampler has to go on. A population with
-# estimated hyperparameters could move its bounds, so it keeps the domain.
+# range, and the row's support is all a sampler has to go on. A population with
+# estimated hyperparameters could move its bounds, so it keeps the range. A
+# member whose range is not known has only the bounds of its population.
 _di_support(_, support) = support
 function _di_support(prior::ComposedDistributions.CentredPoolPrior, support)
     population = prior.pool.population
     ComposedDistributions.has_uncertain(population) && return support
-    return (
-        max(support[1], minimum(population)),
-        min(support[2], maximum(population)),
-    )
+    lower, upper = minimum(population), maximum(population)
+    isnothing(support) && return (lower, upper)
+    return (max(support[1], lower), min(support[2], upper))
 end
 
 # A parameter marked `no_prior()` is free with no prior chosen yet, so it takes

@@ -1,33 +1,5 @@
 # Default-prior assembly over the fit protocol: a brms-style default prior per
-# parameter, and `with_priors` to fill a whole row set. A parameter is one of
-# three kinds (a location, a positive scale or shape, or a probability) and
-# its default prior follows the kind. The standard `Distributions.jl` families
-# know the kind of each of their parameters (`src/distributions.jl`); for any
-# other row the kind is read from the row's own name and support below.
-
-# A row's own parameter name, stripping any dotted path prefix
-# (`Symbol("onset.shape")` -> `:shape`): the classification below looks at the
-# parameter's own natural domain, not the path it sits at.
-function _own_param_name(name::Symbol)
-    s = string(name)
-    i = findlast('.', s)
-    return i === nothing ? name : Symbol(s[(i + 1):end])
-end
-
-# Location parameters live on the whole line, so they get an unconstrained
-# default even under a positive-support row.
-function _is_location_param(p::Symbol)
-    return p === :mu || p === :location || p === :loc || p === :lower ||
-        p === :upper || p === :a || p === :b
-end
-
-# Scale/shape/rate-type parameters are positive by construction, so they get
-# a positive-truncated default regardless of the row's own `support`.
-function _is_positive_param(p::Symbol)
-    return p === :sigma || p === :scale || p === :rate || p === :shape ||
-        p === :alpha || p === :beta || p === :theta || p === :nu ||
-        p === :k || p === :df || p === :mean || p === :sd
-end
+# parameter, and `with_priors` to fill a whole row set.
 
 @doc "
 
@@ -35,17 +7,16 @@ Pick a default prior for one `parameter_rows` row, brms-style.
 
 `default_prior(row)` is [`with_priors`](@ref)'s per-row default for
 rows the caller does not override. `row` is a [`parameter_rows`](@ref)-shaped
-`NamedTuple` `(; name, value, prior, support)`; the prior family follows the
-parameter's own name (the last dotted segment of `name`, e.g. `:shape` from
-`Symbol(\"onset.shape\")`), not the row's `support`:
+`NamedTuple` `(; name, value, prior, support)`, and the prior follows its
+`support`, the range the parameter can take:
 
-- a `[0, 1]`-support row (a simplex/probability parameter) -> `Uniform(0, 1)`.
-- a scale/shape/rate-type name (`:sigma`, `:scale`, `:shape`, `:rate`, ...) ->
-  `truncated(Normal(value, scale); lower = 0)`, positive by construction.
-- a location name (`:mu`, `:location`, a bound) -> `Normal(value, scale)`,
-  unconstrained even under a positive-support row.
-- otherwise, falls back to `support`: non-negative ->
-  `truncated(Normal(value, scale); lower = 0)`, else `Normal(value, scale)`.
+- `(0, 1)`, a probability -> `Uniform(0, 1)`.
+- the whole line, a location -> `Normal(value, scale)`.
+- any other range, such as the `(0, Inf)` of a scale or a shape ->
+  `truncated(Normal(value, scale), lower, upper)`.
+
+A row whose `support` is `nothing` has no known range, which is an
+`ArgumentError`.
 
 The spread `scale` is `max(abs(value), 1)`, a weakly-informative width that
 scales with the parameter's magnitude.
@@ -77,33 +48,28 @@ function default_prior(row)
             map(v -> default_prior(merge(row, (; value = v))), row.value)
         )
     end
-    lo, hi = row.support
-    own = _own_param_name(row.name)
-    kind = if lo == 0 && hi == 1
-        :probability
-    elseif _is_positive_param(own)
-        :positive
-    elseif _is_location_param(own)
-        :location
-    elseif lo >= 0 && isinf(hi)
-        :positive
-    else
-        :location
-    end
-    return _kind_prior(kind, row.value)
+    isnothing(row.support) && _throw_no_range(row.name)
+    lower, upper = row.support
+    lower == 0 && upper == 1 && return Distributions.Uniform(0, 1)
+    value = float(row.value)
+    # A weakly informative spread that follows the size of the parameter.
+    prior = Distributions.Normal(value, max(abs(value), one(value)))
+    isfinite(lower) || isfinite(upper) || return prior
+    return Distributions.truncated(
+        prior; lower = isfinite(lower) ? lower : nothing,
+        upper = isfinite(upper) ? upper : nothing
+    )
 end
 
-# The default prior of a parameter of a given kind, spread by the parameter's
-# own magnitude: a weakly informative width `max(abs(value), 1)`.
-function _kind_prior(kind::Symbol, value)
-    scale = max(abs(float(value)), one(float(value)))
-    return if kind === :probability
-        Distributions.Uniform(0, 1)
-    elseif kind === :positive
-        Distributions.truncated(Distributions.Normal(value, scale); lower = 0)
-    else
-        Distributions.Normal(value, scale)
-    end
+@noinline function _throw_no_range(name)
+    throw(
+        ArgumentError(
+            "the range of parameter `$name` is not known. Give its " *
+                "distribution type a " *
+                "`ComposedDistributions.param_supports` method, such as " *
+                "`param_supports(::MyDelay) = ((0.0, Inf), (-Inf, Inf))`"
+        )
+    )
 end
 
 @doc "
