@@ -4,17 +4,18 @@
 
 # A maximum-a-posteriori fit through the public pieces: the unconstrained
 # problem, a start point from the template's own values, `Optim`'s own
-# `optimize`, and `objective_to_distribution` to rebuild the fitted object.
+# `optimize`, and `from_inference` to rebuild the fitted object.
 @testsnippet OptimFit begin
     using DistributionsInference, Bijectors, Optim, LogDensityProblems
+    using DistributionsInference: from_inference, to_logdensity
 
     function optim_fit(template, data)
-        prob = distribution_to_logdensity(template, data; unconstrained = true)
+        prob = to_logdensity(template, data; unconstrained = true)
         z0 = DistributionsInference.to_unconstrained(prob)
         result = Optim.optimize(
             z -> -LogDensityProblems.logdensity(prob, z), z0, LBFGS()
         )
-        return objective_to_distribution(prob, Optim.minimizer(result))
+        return from_inference(prob, Optim.minimizer(result))
     end
 end
 
@@ -37,7 +38,7 @@ end
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(mu, sigma))
     data = Float64[]
     zero_lik(d, ds) = 0.0
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         leaf, data; loglik = zero_lik
     )
 
@@ -52,12 +53,12 @@ end
 @testitem "to_constrained: a Float32 vector maps through Float64 priors" setup = [ToyFixture] begin
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
     x, logjac = DistributionsInference.to_constrained(prob, [0.3])
     x32, logjac32 = DistributionsInference.to_constrained(prob, Float32[0.3])
     @test x32 ≈ x rtol = 1.0e-5
     @test logjac32 ≈ logjac rtol = 1.0e-5
-    uprob = DistributionsInference.distribution_to_logdensity(
+    uprob = DistributionsInference.to_logdensity(
         leaf, data; unconstrained = true
     )
     @test DistributionsInference.logdensity(uprob, Float32[0.3]) ≈
@@ -80,7 +81,7 @@ end
         )
             for i in eachindex(priors)
     ]
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         rows, Float64[]; loglik = (obj, data) -> 0.0
     )
     z = [0.3, -0.5, 1.1, 0.2, -0.9, 0.4, 0.7]
@@ -100,7 +101,7 @@ end
     leaf = TwoParamLeaf(2.0, 1.0)
     data = Float64[]
     zero_lik(d, ds) = 0.0
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         leaf, data; loglik = zero_lik
     )
     n = DistributionsInference.flat_dimension(leaf)
@@ -169,7 +170,7 @@ end
 
     leaf = MixedLinkLeaf(0.0, 1.0, 0.4)
     zero_lik(d, ds) = 0.0
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         leaf, Float64[]; loglik = zero_lik
     )
     @test DistributionsInference.flat_dimension(leaf) == 3
@@ -228,7 +229,7 @@ end
     leaf = TwoParamLeaf(2.0, 1.0)
     data = Float64[]
     zero_lik(d, ds) = 0.0
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         leaf, data; loglik = zero_lik
     )
     n = DistributionsInference.flat_dimension(leaf)
@@ -250,7 +251,7 @@ end
     leaf = ToyGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
     data = Float64[]
     zero_lik(d, ds) = 0.0
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         leaf, data; loglik = zero_lik
     )
 
@@ -266,7 +267,7 @@ end
     using Bijectors
 
     leaf = NoPriorLeaf(2.0, 1.0)
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         leaf, Float64[]; loglik = (d, ds) -> 0.0
     )
     # The support is `(0, Inf)`, so the transform is `exp`.
@@ -307,7 +308,7 @@ end
 
     leaf = TwoParamLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2, 2.8]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
 
     n = DistributionsInference.flat_dimension(leaf)
     z0 = fill(0.1, n)
@@ -333,7 +334,7 @@ end
 
     leaf = TwoParamLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2, 2.8]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
     f = DistributionsInference.logdensity_to_objective(prob)
 
     n = DistributionsInference.flat_dimension(leaf)
@@ -359,7 +360,7 @@ end
     mu, sigma = log(2.0), 0.2
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(mu, sigma))
     data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
     f = DistributionsInference.logdensity_to_objective(prob)
 
     res = optimize(f, [0.0], LBFGS())
@@ -386,7 +387,7 @@ end
     diffuse = LogNormal(0.0, 100.0)
     leaf = ToyGammaLeaf(2.0, 1.0, diffuse)
     data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
     f = DistributionsInference.logdensity_to_objective(prob)
 
     res = optimize(f, [0.0], LBFGS())
@@ -440,7 +441,7 @@ end
 
     leaf = RoundTripLeaf(-1.5, 2.0, 0.4)
     zero_lik(d, ds) = 0.0
-    prob = DistributionsInference.distribution_to_logdensity(
+    prob = DistributionsInference.to_logdensity(
         leaf, Float64[]; loglik = zero_lik
     )
 
@@ -460,17 +461,18 @@ end
     )
 end
 
-@testitem "objective_to_distribution: to_constrained then reconstruct_rows" setup = [
+@testitem "from_inference: to_constrained then reconstruct_rows" setup = [
     ToyFixture,
 ] begin
+    using DistributionsInference: from_inference
     using Bijectors
 
     leaf = ToyGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
     data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    prob = DistributionsInference.to_logdensity(leaf, data)
 
     z = [0.35]
-    fitted = objective_to_distribution(prob, z)
+    fitted = from_inference(prob, z)
     x, _ = DistributionsInference.to_constrained(prob, z)
 
     @test fitted == DistributionsInference.reconstruct_rows(prob.obj, x)
@@ -478,7 +480,8 @@ end
     @test fitted.scale == leaf.scale
 end
 
-@testitem "objective_to_distribution: a 0-estimated object rebuilds at the empty vector" setup = [ToyFixture] begin
+@testitem "from_inference: a 0-estimated object rebuilds at the empty vector" setup = [ToyFixture] begin
+    using DistributionsInference: from_inference
     using Bijectors
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
@@ -487,16 +490,17 @@ end
         fixed_leaf, Float64[], zero_lik
     )
 
-    @test objective_to_distribution(prob, Float64[]) == fixed_leaf
+    @test from_inference(prob, Float64[]) == fixed_leaf
 end
 
 @testitem "unconstrained = true: logdensity is the constrained one plus the log-Jacobian" setup = [TuringFixture] begin
+    using DistributionsInference: to_logdensity
     using Bijectors, LogDensityProblems
 
     leaf = TwoParamLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2, 2.8]
-    plain = distribution_to_logdensity(leaf, data)
-    prob = distribution_to_logdensity(leaf, data; unconstrained = true)
+    plain = to_logdensity(leaf, data)
+    prob = to_logdensity(leaf, data; unconstrained = true)
 
     @test prob isa DistributionsInference.UnconstrainedLogDensity
     @test LogDensityProblems.dimension(prob) == 2
@@ -513,17 +517,18 @@ end
     @test_throws DimensionMismatch LogDensityProblems.logdensity(prob, [0.0])
 
     # The default is the constrained problem.
-    @test distribution_to_logdensity(leaf, data; unconstrained = false) isa
+    @test to_logdensity(leaf, data; unconstrained = false) isa
         DistributionsInference.FitLogDensity
 end
 
 @testitem "to_unconstrained(prob): the template's values, on the unconstrained scale" setup = [TuringFixture] begin
+    using DistributionsInference: to_logdensity
     using Bijectors
 
     leaf = TwoParamLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2, 2.8]
-    plain = distribution_to_logdensity(leaf, data)
-    prob = distribution_to_logdensity(leaf, data; unconstrained = true)
+    plain = to_logdensity(leaf, data)
+    prob = to_logdensity(leaf, data; unconstrained = true)
 
     x0 = [row.value for row in DistributionsInference.estimated_rows(leaf)]
     z0 = DistributionsInference.to_unconstrained(plain)
@@ -539,12 +544,13 @@ end
 end
 
 @testitem "unconstrained wrapper: objective and rebuild agree with the constrained problem" setup = [TuringFixture] begin
+    using DistributionsInference: from_inference, to_logdensity
     using Bijectors
 
     leaf = TwoParamLeaf(2.0, 1.0)
     data = [1.5, 2.0, 3.2, 2.8]
-    plain = distribution_to_logdensity(leaf, data)
-    prob = distribution_to_logdensity(leaf, data; unconstrained = true)
+    plain = to_logdensity(leaf, data)
+    prob = to_logdensity(leaf, data; unconstrained = true)
 
     f_plain = logdensity_to_objective(plain)
     f_wrapped = logdensity_to_objective(prob)
@@ -553,24 +559,25 @@ end
     end
 
     z = [0.3, -0.2]
-    @test objective_to_distribution(prob, z) ==
-        objective_to_distribution(plain, z)
+    @test from_inference(prob, z) ==
+        from_inference(plain, z)
 end
 
 @testitem "unconstrained = true: an Optim fit with no wrapper verb" setup = [
     ToyFixture,
 ] begin
+    using DistributionsInference: from_inference, to_logdensity
     using Bijectors, Optim, LogDensityProblems
 
     leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
     data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
-    prob = distribution_to_logdensity(leaf, data; unconstrained = true)
+    prob = to_logdensity(leaf, data; unconstrained = true)
 
     z0 = DistributionsInference.to_unconstrained(prob)
     result = Optim.optimize(
         z -> -LogDensityProblems.logdensity(prob, z), z0, LBFGS()
     )
-    fitted = objective_to_distribution(prob, Optim.minimizer(result))
+    fitted = from_inference(prob, Optim.minimizer(result))
 
     @test Optim.converged(result)
     @test fitted isa ToyGammaLeaf
@@ -581,12 +588,13 @@ end
 @testitem "nothing estimated: every verb refuses with the same advice" setup = [
     ToyFixture,
 ] begin
+    using DistributionsInference: to_logdensity
     using Bijectors
 
     fixed_leaf = ToyGammaLeaf(2.0, 1.0)
     for unconstrained in (false, true)
         err = try
-            distribution_to_logdensity(
+            to_logdensity(
                 fixed_leaf, [1.5]; unconstrained = unconstrained
             )
             nothing
@@ -606,8 +614,9 @@ end
 
 @testitem "a point too extreme for the transform has no density" begin
     using DistributionsInference, Distributions, Bijectors
+    using DistributionsInference: to_logdensity
 
-    prob = distribution_to_logdensity(
+    prob = to_logdensity(
         Gamma(2.0, 1.0), [1.0, 2.0]; unconstrained = true
     )
     score(z) = DistributionsInference.logdensity(prob, z)

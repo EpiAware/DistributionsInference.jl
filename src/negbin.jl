@@ -17,7 +17,7 @@ the same law as `NegativeBinomial(k, k / (k + R))`, to which `pdf`, `logpdf`,
 It is fittable as it stands: [`parameter_rows`](@ref) gives the rows `:R` and
 `:k`, both positive, each with a weakly informative default prior
 ([`default_prior`](@ref)), and [`reconstruct_rows`](@ref) rebuilds a `NegBin`. A
-fitted result read back with [`inference_to_distribution`](@ref) is a `NegBin`
+fitted result read back with [`from_inference`](@ref) is a `NegBin`
 with fields `R` and `k`.
 
 # Arguments

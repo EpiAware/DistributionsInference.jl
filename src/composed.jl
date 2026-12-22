@@ -120,7 +120,7 @@ function extra_logprior(
 end
 
 # The centred-pooled rows depend only on `d`, not on `x`, so this walk runs
-# once at `distribution_to_logdensity` construction rather than per
+# once at `to_logdensity` construction rather than per
 # evaluation.
 function extra_prior_state(d::_ComposedTree)
     return ComposedDistributions.centred_pool_rows(d)
@@ -141,7 +141,7 @@ end
 # A batch of step-keyed `NamedTuple` records is matched to `d`'s value-name
 # layout by `ComposedDistributions.named_value_vector`, and that match is
 # invariant across a fit because `reconstruct_rows` only changes numeric fields.
-# It is done once here, at `distribution_to_logdensity` construction, rather
+# It is done once here, at `to_logdensity` construction, rather
 # than on every `logpdf(d, ::NamedTuple)` call, where it heap-allocates a vector
 # per record inside the gradient loop. The `Missing`-admitting element type is
 # kept so the censored `logpdf` specialisation is still selected. Records keyed

@@ -42,15 +42,16 @@ end
 
 @testitem "NegBin fits offspring counts and reads back a NegBin in R and k" begin
     using DistributionsInference, Distributions, Bijectors, Optim
+    using DistributionsInference: to_logdensity
     using LogDensityProblems, Random
     truth = NegBin(1.8, 0.6)
     counts = rand(Random.Xoshiro(7), truth, 2000)
     template = NegBin(1.0, 1.0)
-    prob = distribution_to_logdensity(template, counts; unconstrained = true)
+    prob = to_logdensity(template, counts; unconstrained = true)
     z0 = DistributionsInference.to_unconstrained(prob)
     f(z) = -LogDensityProblems.logdensity(prob, z)
     res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 300))
-    fitted = DistributionsInference.objective_to_distribution(
+    fitted = DistributionsInference.from_inference(
         prob, Optim.minimizer(res)
     )
     @test fitted isa NegBin
@@ -60,14 +61,15 @@ end
 
 @testitem "NegBin builds a Turing model and a Wren model whose log-density matches" begin
     using DistributionsInference, Distributions, DynamicPPL, Wren, ForwardDiff
+    using DistributionsInference: to_logdensity, to_turing, to_wren
     using LogDensityProblems
     counts = [0, 1, 3, 0, 2, 5, 1, 0, 0, 4]
     template = NegBin(1.5, 0.8)
-    prob = distribution_to_logdensity(template, counts)
+    prob = to_logdensity(template, counts)
     x = [1.7, 0.9]
-    tm = distribution_to_turing(template, counts)
+    tm = to_turing(template, counts)
     cm = DynamicPPL.condition(tm, @varname(d.R) => x[1], @varname(d.k) => x[2])
     @test DynamicPPL.logjoint(cm, DynamicPPL.VarInfo(cm)) ≈
         LogDensityProblems.logdensity(prob, x)
-    @test distribution_to_wren(template, counts) !== nothing
+    @test to_wren(template, counts) !== nothing
 end

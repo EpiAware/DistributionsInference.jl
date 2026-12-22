@@ -3,18 +3,19 @@
 #
 #   julia --project=docs docs/readme_figure.jl
 using DistributionsInference, Distributions, Random
+using DistributionsInference: from_inference, to_logdensity
 using Bijectors, Optim, LogDensityProblems
 using CairoMakie
 
 template = Gamma(2.0, 1.0)
 data = rand(Xoshiro(1), Gamma(3.0, 1.5), 200)
 
-prob = distribution_to_logdensity(template, data; unconstrained = true)
+prob = to_logdensity(template, data; unconstrained = true)
 result = Optim.optimize(
     z -> -LogDensityProblems.logdensity(prob, z),
     DistributionsInference.to_unconstrained(prob), LBFGS()
 )
-fitted = objective_to_distribution(prob, Optim.minimizer(result))
+fitted = from_inference(prob, Optim.minimizer(result))
 
 fig = Figure(size = (640, 360))
 ax = Axis(fig[1, 1]; xlabel = "x", ylabel = "density")

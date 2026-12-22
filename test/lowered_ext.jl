@@ -109,6 +109,7 @@ end
 end
 
 @testitem "a PhaseTypeDist is fitted end to end" setup = [LowFixture] begin
+    using DistributionsInference: to_logdensity
     using Bijectors, Optim, Random, LogDensityProblems
     rng = Random.Xoshiro(3)
     data = [
@@ -116,12 +117,12 @@ end
             for _ in 1:600
     ]
     template = LD.PhaseTypeDist(two_phase(), 1.0)
-    prob = distribution_to_logdensity(template, data; unconstrained = true)
+    prob = to_logdensity(template, data; unconstrained = true)
     z0 = DistributionsInference.to_unconstrained(prob)
     f(z) = -LogDensityProblems.logdensity(prob, z)
     res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 400))
     @test f(Optim.minimizer(res)) < f(z0)
-    fitted = DistributionsInference.objective_to_distribution(
+    fitted = DistributionsInference.from_inference(
         prob, Optim.minimizer(res)
     )
     @test fitted isa LD.PhaseTypeDist

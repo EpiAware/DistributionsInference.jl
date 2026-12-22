@@ -38,7 +38,7 @@ from the flat vector).
 
 Every fittable object implements this with its own method;
 [`estimated_rows`](@ref), [`flat_dimension`](@ref) and the engine's
-[`distribution_to_logdensity`](@ref) are built on it. A bare `AbstractVector` of
+[`to_logdensity`](@ref) are built on it. A bare `AbstractVector` of
 already-built rows is its own `parameter_rows`, so a literal row list can
 stand in for a fittable object without a wrapping type.
 
@@ -236,7 +236,7 @@ rebuilt = DistributionsInference.reconstruct_rows(DemoLeaf(2.0, 1.0), [3.5])
 
 # See also
 - [`parameter_rows`](@ref): the row inventory whose order fixes `x`'s layout.
-- [`distribution_to_logdensity`](@ref): the engine assembler built on
+- [`to_logdensity`](@ref): the engine assembler built on
   `reconstruct_rows`.
 "
 function reconstruct_rows(obj, x::AbstractVector)
@@ -313,7 +313,7 @@ The estimated rows whose own struct field is concretely typed, precomputed
 once.
 
 `_concrete_field_candidates(objtype, rows)` walks the estimated `rows`
-[`distribution_to_logdensity`](@ref) already derived at construction and keeps
+[`to_logdensity`](@ref) already derived at construction and keeps
 the `(index, name, declared_type)` triples the concrete-field-under-AD guard
  must check: `index` into the estimated flat vector, `name` the row's
 own struct field, `declared_type` that field's concrete type. A row with a
@@ -360,7 +360,7 @@ end
 
 Structure-dependent state [`extra_logprior`](@ref) needs, computed once.
 
-`extra_prior_state(obj)` runs once, when [`distribution_to_logdensity`](@ref)
+`extra_prior_state(obj)` runs once, when [`to_logdensity`](@ref)
 assembles a [`FitLogDensity`](@ref), and the result is threaded into every
 [`extra_logprior`](@ref) call for that `obj`. The default returns `nothing`,
 which suits most fittable objects since [`extra_logprior`](@ref)'s default is
@@ -392,7 +392,7 @@ true
 
 # See also
 - [`extra_logprior`](@ref): consumes this state.
-- [`distribution_to_logdensity`](@ref): computes it once, at construction.
+- [`to_logdensity`](@ref): computes it once, at construction.
 "
 extra_prior_state(obj) = nothing
 

@@ -120,20 +120,6 @@ function DistributionsInference.logdensity_to_objective(prob::FitLogDensity)
     )
 end
 
-function DistributionsInference.objective_to_distribution(
-        prob::UnconstrainedLogDensity, z::AbstractVector
-    )
-    return DistributionsInference.objective_to_distribution(prob.prob, z)
-end
-
-# The last step of a point fit: an optimiser's minimiser back to an object.
-function DistributionsInference.objective_to_distribution(
-        prob::FitLogDensity, z::AbstractVector
-    )
-    x, _ = DistributionsInference.to_constrained(prob, z)
-    return DistributionsInference.reconstruct_rows(template(prob), x)
-end
-
 # `inference_to_parameter_distribution`'s joint Gaussian: reuses
 # `inference_to_parameters` for the exact per-row draws — its `NamedTuple`
 # preserves `estimated_rows(obj)` row order, the same order `flat_priors`/
@@ -159,7 +145,7 @@ function DistributionsInference.inference_to_parameter_distribution(
                 "selected draw; the resolved `draws` selection is empty"
         )
     )
-    prob = DistributionsInference.distribution_to_logdensity(obj, nothing)
+    prob = DistributionsInference.to_logdensity(obj, nothing)
     dim = _dimension(prob)
     # A Gaussian fitted to `n <= dim` draws gives a singular (at best
     # rank-deficient) sample covariance, which `MvNormal` would otherwise

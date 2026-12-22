@@ -47,11 +47,12 @@ end
     ArrayRowFixture,
 ] begin
     using DistributionsInference, Distributions, LogDensityProblems
-    using DistributionsInference: flat_dimension, logdensity, reconstruct_rows
+    using DistributionsInference: flat_dimension, logdensity, reconstruct_rows,
+        to_logdensity
 
     walk, y = WalkFit(0.3, zeros(3)), [1, 2, 4]
     @test flat_dimension(walk) == 4
-    prob = distribution_to_logdensity(walk, y; loglik = walk_loglik)
+    prob = to_logdensity(walk, y; loglik = walk_loglik)
     @test LogDensityProblems.dimension(prob) == 4
     x = [0.4, 0.3, -0.2, 0.7]
     @test logdensity(prob, x) ≈ logpdf(LogNormal(-1.0, 0.5), 0.4) +
@@ -61,7 +62,7 @@ end
     @test flat_dimension(rows) == 5
     x = [1.1, 0.9, 0.3, 1.7, 0.6]
     A = [1.1 0.3; 0.9 1.7]
-    prob = distribution_to_logdensity(rows, nothing; loglik = none)
+    prob = to_logdensity(rows, nothing; loglik = none)
     @test logdensity(prob, x) ≈ sum(logpdf.(priors, A)) +
         logpdf(Beta(2, 3), 0.6)
     @test logdensity(prob, [-1.0; x[2:5]]) == -Inf
@@ -75,9 +76,10 @@ end
 ] begin
     using DistributionsInference, Distributions, Bijectors, ForwardDiff
     using LinearAlgebra: logabsdet
-    using DistributionsInference: logdensity, to_constrained, to_unconstrained
+    using DistributionsInference: logdensity, to_constrained, to_logdensity,
+        to_unconstrained
 
-    prob = distribution_to_logdensity(rows, nothing; loglik = none)
+    prob = to_logdensity(rows, nothing; loglik = none)
     x = [1.1, 0.9, 0.3, 1.7, 0.6]
     z = to_unconstrained(prob, x)
     @test z ≈ [log(1.1), log(0.9), log(0.3 / 0.7), log(1.7), log(0.6 / 0.4)]
@@ -89,7 +91,7 @@ end
     @test first(to_constrained(prob, to_unconstrained(prob))) ≈
         [1.0, 1.0, 0.5, 2.0, 0.5]
     # So far out that one element rounds onto the edge of its support.
-    far = distribution_to_logdensity(
+    far = to_logdensity(
         rows, nothing; loglik = none, unconstrained = true
     )
     @test logdensity(far, [0.0, 0.0, 800.0, 0.0, 0.0]) == -Inf
@@ -101,20 +103,21 @@ end
             support = (0.0, 1.0),
         ),
     ]
-    prob = distribution_to_logdensity(simplex, nothing; loglik = none)
+    prob = to_logdensity(simplex, nothing; loglik = none)
     @test_throws "Dirichlet" to_constrained(prob, zeros(3))
     @test_throws "Dirichlet" to_unconstrained(prob)
 end
 
 @testitem "array rows: the prior must have the size of the value" begin
     using DistributionsInference, Distributions
+    using DistributionsInference: to_logdensity
 
     row(prior) = [(name = :w, value = ones(2), prior, support = (0.0, Inf))]
     for prior in (
             LogNormal(), product_distribution(fill(LogNormal(), 3)),
             product_distribution(fill(LogNormal(), 1, 2)),
         )
-        @test_throws "the prior of :w has size" distribution_to_logdensity(
+        @test_throws "the prior of :w has size" to_logdensity(
             row(prior), nothing
         )
     end
@@ -127,6 +130,7 @@ end
 
 @testitem "array rows: a prior scored by extra_logprior" begin
     using DistributionsInference, Distributions, Bijectors
+    using DistributionsInference: to_logdensity
     using DistributionsInference: DistributionsInference as DI
 
     # The steps of the walk are scored as a whole, at the estimated scale.
@@ -147,7 +151,7 @@ end
     DI.extra_logprior(::CentredWalk, d, x, state) =
         sum(logpdf.(LogNormal(0.0, d.sigma), d.x))
 
-    prob = distribution_to_logdensity(
+    prob = to_logdensity(
         CentredWalk(1.0, ones(2)), nothing; loglik = (d, data) -> 0.0
     )
     @test DI.logdensity(prob, [0.5, 1.2, 0.8]) ≈ logpdf(LogNormal(), 0.5) +
@@ -159,7 +163,7 @@ end
     ArrayRowFixture,
 ] begin
     using DistributionsInference, Distributions, Bijectors, Random, Statistics
-    using DistributionsInference: draws_to_chain
+    using DistributionsInference: draws_to_chain, from_inference
 
     rng = Xoshiro(1)
     draws = rand(rng, 5, 40)
@@ -168,10 +172,10 @@ end
     @test keys(params) == (:A, :c)
     @test params.A[3] == reshape(draws[1:4, 3], 2, 2)
     @test params.c == draws[5, :]
-    fitted = inference_to_distribution(rows, chain, mean)
+    fitted = from_inference(rows, chain, mean)
     @test fitted[1].value ≈ reshape(mean(draws[1:4, :]; dims = 2), 2, 2)
     @test fitted[2].value == [1.0, 2.0]
-    each = inference_to_distribution(rows, chain; each = true)
+    each = from_inference(rows, chain; each = true)
     @test each[7][1].value == reshape(draws[1:4, 7], 2, 2)
 
     gaussian = inference_to_parameter_distribution(rows, chain)
@@ -181,6 +185,7 @@ end
 
 @testitem "array rows: a concretely typed array field is refused under AD" begin
     using DistributionsInference, Distributions, ForwardDiff
+    using DistributionsInference: to_logdensity
     using DistributionsInference: DistributionsInference as DI
 
     struct ConcreteArrayFit
@@ -194,7 +199,7 @@ end
     ]
     DI.reconstruct_rows(::ConcreteArrayFit, x::AbstractVector) =
         ConcreteArrayFit(x)
-    prob = distribution_to_logdensity(
+    prob = to_logdensity(
         ConcreteArrayFit(zeros(2)), nothing; loglik = (d, data) -> 0.0
     )
     @test DI.logdensity(prob, zeros(2)) ≈ -log(2pi)
@@ -207,12 +212,13 @@ end
     ArrayRowFixture,
 ] begin
     using DistributionsInference, Distributions, DynamicPPL, Turing, Random
-    using DistributionsInference: logdensity
+    using DistributionsInference: from_inference, logdensity, to_logdensity,
+        to_turing
     using FlexiChains: FlexiChain
 
     walk, y = WalkFit(0.3, zeros(3)), [1, 2, 4]
-    model = distribution_to_turing(walk, y; loglik = walk_loglik)
-    prob = distribution_to_logdensity(walk, y; loglik = walk_loglik)
+    model = to_turing(walk, y; loglik = walk_loglik)
+    prob = to_logdensity(walk, y; loglik = walk_loglik)
     z = [0.3, -0.2, 0.7]
     given = DynamicPPL.condition(
         model, @varname(d.sigma) => 0.4, @varname(d.z) => z
@@ -227,16 +233,17 @@ end
     params = inference_to_parameters(walk, chain)
     @test keys(params) == (:sigma, :z)
     @test all(z -> length(z) == 3, params.z)
-    @test inference_to_distribution(walk, chain, mean).z ≈ mean(params.z)
+    @test from_inference(walk, chain, mean).z ≈ mean(params.z)
 end
 
 @testitem "array rows: a Wren model" setup = [ArrayRowFixture] begin
     using DistributionsInference, Distributions, Wren, ForwardDiff, Random
-    using DistributionsInference: logdensity
+    using DistributionsInference: from_inference, logdensity, to_logdensity,
+        to_wren
 
     walk, y = WalkFit(0.3, zeros(3)), [1, 2, 4]
-    model = distribution_to_wren(walk, y; loglik = walk_loglik)
-    prob = distribution_to_logdensity(walk, y; loglik = walk_loglik)
+    model = to_wren(walk, y; loglik = walk_loglik)
+    prob = to_logdensity(walk, y; loglik = walk_loglik)
     z = [0.3, -0.2, 0.7]
     point = Wren.VarNamedTuple(Dict(Wren.@vn(θ) => (sigma = 0.4, z = z)))
     @test Wren.logjoint(model, point) ≈ logdensity(prob, [0.4; z])
@@ -247,5 +254,5 @@ end
     )
     params = inference_to_parameters(walk, chain)
     @test all(z -> length(z) == 3, params.z)
-    @test inference_to_distribution(walk, chain, mean).z ≈ mean(params.z)
+    @test from_inference(walk, chain, mean).z ≈ mean(params.z)
 end

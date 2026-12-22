@@ -93,14 +93,15 @@ end
 end
 
 @testitem "with_priors: the wrapper goes through every verb and reads back a Gamma" setup = [FamilyFixture] begin
+    using DistributionsInference: from_inference, to_logdensity
     using LogDensityProblems, FlexiChains
     data = rand(Xoshiro(1), Gamma(2.0, 1.0), 100)
     tight = with_priors(
         Gamma(2.0, 1.0); priors = Dict(:alpha => LogNormal(log(5.0), 0.05))
     )
     loose = Gamma(2.0, 1.0)
-    p_tight = distribution_to_logdensity(tight, data)
-    p_loose = distribution_to_logdensity(loose, data)
+    p_tight = to_logdensity(tight, data)
+    p_loose = to_logdensity(loose, data)
     # The override changes the prior term, so the same point scores differently.
     @test LogDensityProblems.logdensity(p_tight, [2.0, 1.0]) !=
         LogDensityProblems.logdensity(p_loose, [2.0, 1.0])
@@ -112,10 +113,10 @@ end
             FlexiChains.Parameter(:theta) => reshape([1.0, 1.1, 1.2], 3, 1),
         )
     )
-    fitted = inference_to_distribution(tight, chain, mean)
+    fitted = from_inference(tight, chain, mean)
     @test fitted isa Gamma
     @test fitted.α ≈ 2.2
-    @test inference_to_distribution(tight, chain; each = true) isa Vector{
+    @test from_inference(tight, chain; each = true) isa Vector{
         <:Gamma,
     }
 end
@@ -139,10 +140,11 @@ end
 @testitem "a plain Gamma is fittable without hand-written methods" setup = [
     FamilyFixture,
 ] begin
+    using DistributionsInference: to_logdensity
     using LogDensityProblems
     template = Gamma(2.0, 1.0)
     data = rand(Xoshiro(1), Gamma(2.0, 1.0), 200)
-    prob = distribution_to_logdensity(template, data)
+    prob = to_logdensity(template, data)
     @test LogDensityProblems.dimension(prob) == 2
     @test isfinite(LogDensityProblems.logdensity(prob, [2.0, 1.0]))
     # The generating parameters score higher than a poor fit.
@@ -159,17 +161,18 @@ end
 
 @testitem "a Uniform with its bounds out of order has no density" begin
     using DistributionsInference, Distributions, DynamicPPL, Wren
+    using DistributionsInference: to_logdensity, to_turing, to_wren
 
     data = [1.0, 2.0]
-    prob = distribution_to_logdensity(Uniform(0.0, 3.0), data)
+    prob = to_logdensity(Uniform(0.0, 3.0), data)
     @test isfinite(DistributionsInference.logdensity(prob, [0.0, 3.0]))
     @test DistributionsInference.logdensity(prob, [2.0, 1.0]) == -Inf
 
     ldf = DynamicPPL.LogDensityFunction(
-        distribution_to_turing(Uniform(0.0, 3.0), data)
+        to_turing(Uniform(0.0, 3.0), data)
     )
     @test DynamicPPL.LogDensityProblems.logdensity(ldf, [2.0, 1.0]) == -Inf
-    model = distribution_to_wren(Uniform(0.0, 3.0), data)
+    model = to_wren(Uniform(0.0, 3.0), data)
     θ = Wren.VarNamedTuple(Dict(Wren.@vn(θ) => (a = 2.0, b = 1.0)))
     @test Wren.logjoint(model, θ) == -Inf
 end

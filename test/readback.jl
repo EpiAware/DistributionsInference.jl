@@ -5,8 +5,8 @@
 # hard dependency (implemented directly in `src/readback.jl`), so every item
 # here still loads `FlexiChains` itself for its own `FlexiChain`/`Parameter`
 # constructors, rather than relying on a sibling item having done so.
-# Chain-to-object readback (`inference_to_distribution`/
-# `each = true`) is covered in `test/inference_to_distribution.jl`.
+# Chain-to-object readback (`from_inference`/
+# `each = true`) is covered in `test/from_inference.jl`.
 
 @testitem "draws_to_chain: matrix and vector-of-vectors input agree" setup = [
     ToyFixture,
@@ -72,10 +72,10 @@ end
     @test isempty(FlexiChains.parameters(chain_vec))
 
     # The readbacks refuse an object that estimates nothing.
-    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
+    @test_throws ArgumentError DistributionsInference.from_inference(
         fixed_leaf, chain_mat, mean
     )
-    @test_throws ArgumentError DistributionsInference.inference_to_distribution(
+    @test_throws ArgumentError DistributionsInference.from_inference(
         fixed_leaf, chain_mat; each = true
     )
 end
@@ -106,7 +106,7 @@ end
     # per-chain blocks are disjoint and obviously identifiable, so a layout
     # bug (pooling iteration-major instead of chain-major) fails on the
     # actual numbers rather than merely on a count.
-    # `inference_to_distribution`'s `draws` selection and a `VarName` chain
+    # `from_inference`'s `draws` selection and a `VarName` chain
     # pooled by a sampler all share this ordering assumption, so this pins the
     # one place that assumption is actually built.
     chain1 = fill(1.0, 3)
@@ -123,7 +123,7 @@ end
     @test pooled[1:3] == chain1
     @test pooled[4:6] == chain2
 
-    all_fitted = DistributionsInference.inference_to_distribution(
+    all_fitted = DistributionsInference.from_inference(
         leaf, chain; each = true
     )
     @test [f.shape for f in all_fitted[1:3]] == chain1

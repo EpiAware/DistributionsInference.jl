@@ -24,14 +24,9 @@ end
     @test exported == [
         :DistributionsInference,
         :NegBin,
-        :distribution_to_logdensity,
-        :distribution_to_turing,
-        :distribution_to_wren,
-        :inference_to_distribution,
         :inference_to_parameter_distribution,
         :inference_to_parameters,
         :logdensity_to_objective,
-        :objective_to_distribution,
         :parameter_rows,
         :with_priors,
     ]
@@ -46,17 +41,22 @@ end
         :extra_prior_state,
         :flat_dimension,
         :flat_priors,
+        :from_inference,
         :logdensity,
         :observations,
         :reconstruct_rows,
         :template,
         :to_constrained,
+        :to_logdensity,
+        :to_turing,
         :to_unconstrained,
+        :to_wren,
     ]
 end
 
 @testitem "an unknown keyword names the keyword and the valid set" begin
     using DistributionsInference, Distributions
+    using DistributionsInference: from_inference, to_logdensity
 
     rows = [
         (
@@ -65,7 +65,7 @@ end
         ),
     ]
     err = try
-        distribution_to_logdensity(rows, [1.5]; logglik = sum)
+        to_logdensity(rows, [1.5]; logglik = sum)
         nothing
     catch e
         e
@@ -75,31 +75,32 @@ end
     @test occursin("loglik", err.msg)
     @test occursin("unconstrained", err.msg)
 
-    @test_throws ArgumentError distribution_to_logdensity(
+    @test_throws ArgumentError to_logdensity(
         rows, [1.5]; bogus = 1
     )
     @test_throws ArgumentError inference_to_parameters(
         rows, [2.0 2.1]; bogus = 1
     )
-    @test_throws ArgumentError inference_to_distribution(
+    @test_throws ArgumentError from_inference(
         rows, [2.0 2.1]; bogus = 1
     )
 end
 
 @testitem "a verb refuses an object that estimates nothing" begin
     using DistributionsInference, Distributions
+    using DistributionsInference: from_inference, to_logdensity
 
     fixed = [
         (name = :shape, value = 2.0, prior = nothing, support = (0.0, Inf)),
     ]
     for call in (
-            () -> distribution_to_logdensity(fixed, [1.5]),
-            () -> distribution_to_logdensity(
+            () -> to_logdensity(fixed, [1.5]),
+            () -> to_logdensity(
                 fixed, [1.5]; unconstrained = true
             ),
             () -> inference_to_parameters(fixed, zeros(0, 3)),
-            () -> inference_to_distribution(fixed, zeros(0, 3)),
-            () -> inference_to_distribution(fixed, zeros(0, 3); each = true),
+            () -> from_inference(fixed, zeros(0, 3)),
+            () -> from_inference(fixed, zeros(0, 3); each = true),
         )
         err = try
             call()
@@ -125,7 +126,7 @@ end
 
     rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
         support = (0.0, Inf))]
-    prob = DistributionsInference.distribution_to_logdensity(rows, [1.5, 2.0])
+    prob = DistributionsInference.to_logdensity(rows, [1.5, 2.0])
 
     cases = [
         (() -> DistributionsInference.logdensity_to_objective(prob),
@@ -134,14 +135,14 @@ end
             "Bijectors", "DistributionsInferenceBijectorsExt"),
         (() -> DistributionsInference.to_unconstrained(prob, [2.0]),
             "Bijectors", "DistributionsInferenceBijectorsExt"),
-        (() -> DistributionsInference.objective_to_distribution(prob, [0.0]),
+        (() -> DistributionsInference.from_inference(prob, [0.0]),
             "Bijectors", "DistributionsInferenceBijectorsExt"),
         (() -> DistributionsInference.inference_to_parameter_distribution(
                 rows, [1.5 2.0]),
             "Bijectors", "DistributionsInferenceBijectorsExt"),
-        (() -> DistributionsInference.distribution_to_turing(rows, [1.5]),
+        (() -> DistributionsInference.to_turing(rows, [1.5]),
             "DynamicPPL", "DistributionsInferenceDynamicPPLExt"),
-        (() -> DistributionsInference.distribution_to_wren(rows, [1.5]),
+        (() -> DistributionsInference.to_wren(rows, [1.5]),
             "Wren", "DistributionsInferenceWrenExt"),
     ]
     for (call, pkg, ext) in cases
