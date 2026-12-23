@@ -94,7 +94,7 @@ end
 
 # The body of the model, as a call of its own so that the model function is
 # small enough to be inlined. A call to that copies the model, with the data
-# beside the parameters, and Enzyme refuses the copy without runtime activity.
+# beside the parameters, which Enzyme reverse refuses without runtime activity.
 @noinline function _draw_and_score(context, vi, prob, priors, vns, slots)
     first_param, vi = _assume_or_observe!!(
         context, first(priors), first(vns), vi

@@ -114,23 +114,22 @@ end
     @test mean(draws[2]) ≈ 0.6 atol = 0.2
 end
 
-# Only a law that holds arrays, such as a piecewise hazard, needs runtime
-# activity.
-@testitem "Enzyme takes a Turing model without runtime activity" tags = [
-    :ad, :enzyme, :enzyme_reverse, :enzyme_forward,
+# DynamicPPL needs runtime activity in forward mode, and so does a law that
+# holds arrays, such as a piecewise hazard.
+@testitem "Enzyme reverse takes a Turing model without runtime activity" tags = [
+    :ad, :enzyme, :enzyme_reverse,
 ] setup = [ADHelpers] begin
-    using ADTypes: AutoEnzyme
-
+    backend = AutoEnzyme(;
+        mode = Enzyme.Reverse, function_annotation = Enzyme.Const
+    )
     for scenario in ADFixtures.scenarios(; category = :dynamicppl)
         occursin("to_turing model", scenario.name) || continue
-        reference = gradient(
-            scenario.f, AutoForwardDiff(), scenario.x, scenario.contexts...
-        )
-        for mode in (Enzyme.Forward, Enzyme.Reverse)
-            backend = AutoEnzyme(; mode, function_annotation = Enzyme.Const)
-            @test reference ≈
-                gradient(scenario.f, backend, scenario.x, scenario.contexts...)
+        reference, taken = map((AutoForwardDiff(), backend)) do ad
+            DifferentiationInterface.gradient(
+                scenario.f, ad, scenario.x, scenario.contexts...
+            )
         end
+        @test taken ≈ reference
     end
 end
 
