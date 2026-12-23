@@ -9,8 +9,9 @@ module DistributionsInferenceWrenExt
 
 using DistributionsInference: DistributionsInference, template, flat_priors,
     extra_logprior, estimated_rows, reconstruct_rows,
-    to_logdensity, _check_generic_fields, _require_estimated,
-    _check_keywords, _flatten
+    to_logdensity, _check_generic_fields, _into_range, _out_of_range,
+    _score_at_end,
+    _require_estimated, _check_keywords, _flatten
 import DistributionsInference: to_wren,
     from_inference, to_parameters
 using Distributions: Distributions
@@ -28,15 +29,22 @@ end
 # directly so `prob.flat_priors`'s abstract `Vector` field never enters the
 # `@wren` body and AD backends infer concrete parameter types cleanly.
 @wren function _fit_wren_model(
-        obj_template, scored_data, loglik, extra_state, concrete_fields, nt_dist
+        obj_template, scored_data, loglik, bounds, extra_state, concrete_fields,
+        nt_dist
     )
     θ ~ nt_dist
     x = _flatten(values(θ))
+    if _out_of_range(bounds, x)
+        @addloglikelihood -Inf
+        return nothing
+    end
     _check_generic_fields(typeof(obj_template), concrete_fields, x)
-    obj = reconstruct_rows(obj_template, x)
-    extra = extra_logprior(obj_template, obj, x, extra_state)
+    inside = _into_range(bounds, x)
+    obj = reconstruct_rows(obj_template, inside)
+    extra = extra_logprior(obj_template, obj, inside, extra_state)
     # A point the prior rules out may not be a valid law, so it is not scored.
-    @addloglikelihood extra == -Inf ? extra : extra + loglik(obj, scored_data)
+    @addloglikelihood extra == -Inf ? extra :
+        _score_at_end(extra + loglik(obj, scored_data), bounds, x)
     return obj
 end
 
@@ -50,7 +58,7 @@ function to_wren(
     prob = to_logdensity(obj, data; loglik = loglik)
     nt_dist = _wren_product_prior(rows, flat_priors(prob))
     return _fit_wren_model(
-        template(prob), prob.scored_data, prob.loglik,
+        template(prob), prob.scored_data, prob.loglik, prob.bounds,
         prob.extra_state, prob.concrete_fields, nt_dist
     )
 end

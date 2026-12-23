@@ -6,7 +6,7 @@ module DistributionsInferenceBijectorsExt
 using DistributionsInference: DistributionsInference, FitLogDensity,
     UnconstrainedLogDensity, template, flat_priors, _dimension,
     _flatten, _group_read, _read_slot, _write_slot!,
-    _check_keywords
+    _check_keywords, _parameter_draws, _Problem, _RawDraws
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 using Distributions: Gamma, MvNormal
 using FlexiChains: FlexiChains
@@ -175,7 +175,15 @@ function DistributionsInference.to_parameter_distribution(
 end
 
 function DistributionsInference.to_parameter_distribution(
-        obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}};
+        prob::_Problem, draws::_RawDraws; kwargs...
+    )
+    return DistributionsInference.to_parameter_distribution(
+        template(prob), _parameter_draws(prob, draws); kwargs...
+    )
+end
+
+function DistributionsInference.to_parameter_distribution(
+        obj, raw::_RawDraws;
         draws = nothing, nchains::Int = 1, rng = Random.default_rng(), kwargs...
     )
     _check_keywords(

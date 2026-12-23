@@ -43,6 +43,38 @@ end
 
 _draws_matrix(draws, dim::Int) = _malformed_draws(draws)
 
+# A draw outside the range of its parameter is most often one on the
+# unconstrained scale, which would be read back as an impossible law.
+function _check_draws_in_range(rows, mat)
+    for (row, slot) in zip(rows, _row_slots(rows))
+        isnothing(row.support) && continue
+        lower, upper = row.support
+        for i in slot, value in view(mat, i, :)
+            lower > value || value > upper || continue
+            throw(
+                ArgumentError(
+                    "a draw of `$(row.name)` is $value, outside its range " *
+                        "($lower, $upper). Draws on the unconstrained scale " *
+                        "are read with their problem in place of the object, " *
+                        "as in `from_inference(prob, draws)`."
+                )
+            )
+        end
+    end
+    return nothing
+end
+
+# A problem reads its own draws, on its own scale.
+_parameter_draws(::FitLogDensity, draws) = draws
+function _parameter_draws(prob::UnconstrainedLogDensity, draws)
+    mat = _draws_matrix(draws, LogDensityProblems.dimension(prob))
+    isempty(mat) && return mat
+    return stack(z -> first(to_constrained(prob, z)), eachcol(mat))
+end
+
+const _Problem = Union{FitLogDensity, UnconstrainedLogDensity}
+const _RawDraws = Union{AbstractMatrix, AbstractVector{<:AbstractVector}}
+
 function _malformed_draws(draws)
     throw(
         ArgumentError(
@@ -80,6 +112,8 @@ sampler hands back: a `dim x niter` matrix, or a `niter`-length vector of
 object estimating nothing (`dim == 0`) still needs `draws` to carry the draw
 count — pass a `(0, niter)` matrix or a `niter`-length vector of empty
 vectors.
+A problem in place of `obj` takes draws on its own scale; see
+[`from_inference`](@ref).
 
 `nchains` splits the pooled `niter` draws into that many equal chains,
 chain-major: the first `niter / nchains` columns are chain 1, the next
@@ -142,8 +176,10 @@ function to_chain(obj, draws; nchains::Int = 1)
         )
     )
     rows = estimated_rows(obj)
+    _require_unique_names(:to_chain, rows)
     dim = sum(_row_length, rows; init = 0)
     mat = _draws_matrix(draws, dim)
+    _check_draws_in_range(rows, mat)
     total = size(mat, 2)
     niters, remainder = divrem(total, nchains)
     remainder == 0 || throw(
@@ -159,6 +195,10 @@ function to_chain(obj, draws; nchains::Int = 1)
         data[FlexiChains.Parameter(row.name)] = reshape(draws, niters, nchains)
     end
     return FlexiChains.FlexiChain{Symbol}(niters, nchains, data)
+end
+
+function to_chain(prob::_Problem, draws::_RawDraws; kwargs...)
+    return to_chain(template(prob), _parameter_draws(prob, draws); kwargs...)
 end
 
 function _chain_column(chain::FlexiChains.FlexiChain, name::Symbol)

@@ -165,3 +165,24 @@ end
     )
     @test fitted.components[2].x == fitted.components[2].y
 end
+
+@testitem "a shared tag that names a position, or two laws, is refused" begin
+    using ConvolvedDistributions, Distributions
+    using ComposedDistributions: shared
+    using DistributionsInference: from_inference, to_logdensity
+
+    # The second component is already called `c2`.
+    clash = convolved(shared(:c2, Gamma(2.0, 1.0)), Gamma(5.0, 3.0))
+    @test_throws "more than once: c2.alpha" to_logdensity(clash, [1.0])
+    draws = reshape([2.0, 1.0, 5.0, 3.0], 4, 1)
+    @test_throws "more than once: c2.alpha" from_inference(clash, draws)
+
+    laws = (Gamma(2.0, 1.0), Gamma(3.0, 1.0), LogNormal(5.0, 3.0))
+    for other in laws[2:3]
+        two = convolved(shared(:a, laws[1]), shared(:a, other))
+        @test_throws "`a` is on two different" to_logdensity(two, [1.0])
+    end
+    # Built twice, but the same law.
+    twice = convolved(shared(:a, Gamma(2.0, 1.0)), shared(:a, Gamma(2.0, 1.0)))
+    @test length(to_logdensity(twice, [1.0]).slots) == 2
+end

@@ -38,6 +38,7 @@ using DistributionsInference, Distributions
 module DistributionsInference
 
 using ComposedDistributions: ComposedDistributions
+using EpiAwareADTools: primal
 using Distributions: Distributions
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES

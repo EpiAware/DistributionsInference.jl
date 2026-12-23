@@ -624,3 +624,50 @@ end
         @test score(z) == -Inf
     end
 end
+
+@testitem "draws on the unconstrained scale are read with their problem" begin
+    using Bijectors, DistributionsInference, Distributions
+    using DistributionsInference: from_inference, to_chain, to_logdensity,
+        to_parameter_distribution, to_parameters
+
+    template = Gamma(2.0, 1.0)
+    prob = to_logdensity(template, [1.0, 2.0]; unconstrained = true)
+    z = [0.7 -0.2 0.1; -0.1 0.3 0.4]
+    natural = exp.(z)
+    expected = [Gamma(a, b) for (a, b) in eachcol(natural)]
+
+    for draws in (z, collect.(eachcol(z)))
+        fitted = from_inference(prob, draws; each = true)
+        @test params.(fitted) == params.(expected)
+        @test mean(from_inference(prob, draws)) ≈ mean(mean.(expected))
+        @test params(from_inference(prob, draws, median)) ==
+            Tuple(median(natural; dims = 2))
+        @test to_parameters(prob, draws).theta ≈ natural[2, :]
+    end
+    @test vec(to_chain(prob, z)[:alpha]) ≈ natural[1, :]
+    @test to_parameter_distribution(prob, z) ≈ to_parameter_distribution(
+        template, natural
+    )
+
+    # A problem on the natural scale reads its draws as they are.
+    plain = to_logdensity(template, [1.0, 2.0])
+    @test params.(from_inference(plain, natural; each = true)) ==
+        params.(expected)
+
+    # Without the problem they would be impossible laws.
+    refused = "`alpha` is -0.2, outside its range"
+    @test_throws refused from_inference(template, z)
+    @test_throws refused to_parameters(template, z)
+end
+
+@testitem "an unconstrained problem has a score far out" begin
+    using Bijectors, DistributionsInference, Distributions
+    using DistributionsInference: logdensity, to_logdensity
+
+    for d in (Gamma(2.0, 1.0), LogNormal(0.5, 0.6), NegativeBinomial(2.0, 0.5))
+        prob = to_logdensity(d, [1, 2]; unconstrained = true)
+        for z in ([1.0, 800.0], [1.0, -800.0], [800.0, 1.0], [-800.0, -800.0])
+            @test logdensity(prob, z) < -1.0e4
+        end
+    end
+end
