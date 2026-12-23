@@ -1,11 +1,13 @@
 # DistributionsInference x ConvolvedDistributions: the fit protocol
 # (`parameter_rows`/`reconstruct_rows`) for a plain `Convolved` (a sum of
-# independent components) and `Difference` (`X - Y`).
+# independent components), `Difference` (`X - Y`) and `Compound` (a sum of a
+# random number of terms).
 #
 # The components' own rows are the convolution's rows. Each component's row
 # names are prefixed by its position so that two components of the same family
-# stay distinct: `c1`, `c2`, ... for a `Convolved`, and `x`, `y` for a
-# `Difference` (for example `c1.alpha` and `c2.lambda`). A component that is
+# stay distinct: `c1`, `c2`, ... for a `Convolved`, `x`, `y` for a
+# `Difference`, and `count`, `summand` for a `Compound` (for example `c1.alpha`
+# and `c2.lambda`). A component that is
 # itself a convolution nests the prefixes (`c1.x.mu`). `reconstruct_rows` slices
 # the flat vector back into the components, rebuilds each, and builds the
 # convolution again with the same solver method.
@@ -22,24 +24,31 @@
 # component.
 module DistributionsInferenceConvolvedDistributionsExt
 
-using ConvolvedDistributions: ConvolvedDistributions, Convolved, Difference,
-    convolved, difference
+using ConvolvedDistributions: ConvolvedDistributions, Compound, Convolved,
+    Difference, compound, convolved, difference
 using DistributionsInference: DistributionsInference, _share_tag
-import DistributionsInference: _flat_length, _is_law, estimated_rows,
-    extra_logprior, extra_prior_state, parameter_rows, reconstruct_rows
+import DistributionsInference: _flat_length, _is_law, _one_pass,
+    estimated_rows, extra_logprior, extra_prior_state, parameter_rows,
+    reconstruct_rows
 
-const _Convolution = Union{Convolved, Difference}
+const _Convolution = Union{Convolved, Difference, Compound}
+
+_one_pass(::Union{Convolved, Compound}) = true
 
 # The `(key, component)` pairs of a convolution, in order (row naming only).
 function _children(d::Convolved)
     return [(Symbol(:c, i), c) for (i, c) in enumerate(d.components)]
 end
 _children(d::Difference) = [(:x, d.x), (:y, d.y)]
+_children(d::Compound) = [(:count, d.count), (:summand, d.summand)]
 
 # Build the convolution again from rebuilt components, with the same solver.
 _assemble(d::Convolved, parts::Tuple) = convolved(parts; method = d.method)
 function _assemble(d::Difference, parts::Tuple)
     return difference(parts[1], parts[2]; method = d.method)
+end
+function _assemble(d::Compound, parts::Tuple)
+    return compound(parts[1], parts[2]; method = d.method)
 end
 
 _join(::Nothing, key::Symbol) = key
@@ -100,6 +109,7 @@ end
 
 _components(d::Convolved) = d.components
 _components(d::Difference) = (d.x, d.y)
+_components(d::Compound) = (d.count, d.summand)
 
 # Every component that is not itself a convolution, in the order `_collect!`
 # visits them.
