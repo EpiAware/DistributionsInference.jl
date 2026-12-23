@@ -43,7 +43,7 @@ DistributionsInferenceWrenExt = "Wren"
 
 [sources]
 ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "034dd8376184dc2a1b38e1e8d444bd00555eaf37"}
-ConvolvedDistributions = {rev = "2dc0ffda96bee3c6bbe14e225dd667f72197d1d3", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
+ConvolvedDistributions = {rev = "085e9c8f3171a35e0092091a263037dd470a5d65", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 
 [compat]

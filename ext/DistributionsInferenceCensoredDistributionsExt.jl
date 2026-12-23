@@ -12,11 +12,14 @@ module DistributionsInferenceCensoredDistributionsExt
 
 using CensoredDistributions: IntervalCensored, PrimaryCensored, get_dist
 using ComposedDistributions: from_table, node_attributes
-import DistributionsInference: _inner, reconstruct_rows
+import DistributionsInference: _inner, _one_pass, reconstruct_rows
 
 const _Censored = Union{IntervalCensored, PrimaryCensored}
 
 _inner(d::_Censored) = get_dist(d)
+# Neighbouring intervals share a bound, which is costly to find only when the
+# primary event is censored too.
+_one_pass(::IntervalCensored{<:PrimaryCensored}) = true
 function reconstruct_rows(d::_Censored, x::AbstractVector)
     return from_table(
         typeof(d), reconstruct_rows(get_dist(d), x), node_attributes(d)

@@ -6,9 +6,16 @@ function _default_loglik(obj, data)
     return sum(record -> Distributions.logpdf(obj, record), data)
 end
 
+# Whether `logpdf(obj, records)` shares work between the records, so that a
+# whole vector costs less than one call for each.
+_one_pass(obj) = false
+
 # A loop, because `sum` calls its function from several places and Enzyme
 # compiles the density again for each.
 function _default_loglik(obj, data::AbstractVector)
+    if eltype(data) <: Real && _one_pass(obj)
+        return sum(Distributions.logpdf(obj, data))
+    end
     total = Distributions.logpdf(obj, data[begin])
     for i in (firstindex(data) + 1):lastindex(data)
         total += Distributions.logpdf(obj, data[i])
@@ -57,9 +64,20 @@ end
 # rejected by strict Enzyme.
 function _default_loglik(obj, data::_RepeatedRecords)
     (; records, counts) = data
+    if eltype(records) <: Real && _one_pass(obj)
+        return _weighted_sum(counts, Distributions.logpdf(obj, records))
+    end
     total = counts[1] * Distributions.logpdf(obj, records[1])
     for i in 2:length(records)
         total += counts[i] * Distributions.logpdf(obj, records[i])
+    end
+    return total
+end
+
+function _weighted_sum(counts, values)
+    total = counts[1] * values[1]
+    for i in 2:length(counts)
+        total += counts[i] * values[i]
     end
     return total
 end
