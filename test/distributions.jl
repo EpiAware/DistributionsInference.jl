@@ -13,7 +13,6 @@
             (NegativeBinomial(3.0, 0.4), [:r, :p], [positive, (0.0, 1.0)]),
             (Poisson(4.0), [:lambda], [positive]),
             (Uniform(0.0, 1.0), [:a, :b], [real, real]),
-            (NegBin(1.5, 0.5), [:R, :k], [positive, positive]),
         )
         @testset "$(nameof(typeof(d)))" begin
             rows = parameter_rows(d)
@@ -86,41 +85,4 @@ end
     @test_throws ArgumentError with_priors(
         law; default = DistributionsInference.default_prior
     )
-end
-
-@testitem "NegBin is the negative binomial in its mean and dispersion" begin
-    using Distributions, Random
-
-    d = NegBin(1.5, 0.5)
-    ref = NegativeBinomial(0.5, 0.5 / (0.5 + 1.5))
-    @test mean(d) == 1.5
-    @test var(d) ≈ var(ref)
-    @test logpdf.(d, 0:8) ≈ logpdf.(ref, 0:8)
-    @test cdf.(d, 0:8) ≈ cdf.(ref, 0:8)
-    @test (minimum(d), maximum(d)) == (0, Inf)
-    @test_throws DomainError NegBin(-1.0, 0.5)
-    @test_throws DomainError NegBin(1.0, 0.0)
-    @test mean(rand(Xoshiro(1), d, 20_000)) ≈ 1.5 rtol = 0.1
-    # A proposal on the end of the range has no density, and does not throw.
-    edge = DistributionsInference.reconstruct_rows(d, [1.0, 0.0])
-    @test !isfinite(logpdf(edge, 1))
-end
-
-@testitem "a NegBin is fitted to counts" setup = [Fits, OptimFit] begin
-    using DynamicPPL, Random, Wren
-
-    counts = rand(Xoshiro(7), NegBin(1.8, 0.6), 2000)
-    fitted = optim_fit(NegBin(1.0, 1.0), counts; method = NelderMead())
-    @test fitted isa NegBin
-    @test fitted.R ≈ 1.8 rtol = 0.15
-    @test fitted.k ≈ 0.6 rtol = 0.3
-
-    template, few, x = NegBin(1.5, 0.8), [0, 1, 3, 0, 2, 5], [1.7, 0.9]
-    expected = logdensity(to_logdensity(template, few), x)
-    model = DynamicPPL.condition(
-        to_turing(template, few), @varname(d.R) => x[1], @varname(d.k) => x[2]
-    )
-    @test DynamicPPL.logjoint(model, DynamicPPL.VarInfo(model)) ≈ expected
-    θ = Wren.VarNamedTuple(Dict(Wren.@vn(θ) => (R = x[1], k = x[2])))
-    @test Wren.logjoint(to_wren(template, few), θ) ≈ expected
 end

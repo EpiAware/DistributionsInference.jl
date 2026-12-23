@@ -18,11 +18,6 @@ public estimated_rows, reconstruct_rows,
 export with_priors
 public default_prior, WithPriors
 
-# A negative binomial in its mean and dispersion, fittable as it stands
-# (`src/negbin.jl`). Exported because a caller writes `NegBin(R, k)`; a package
-# with its own `NegBin` imports this one instead of defining a second.
-export NegBin
-
 # A model or log density to sample or optimise, and the result read back.
 # `logdensity` is a second spelling of `LogDensityProblems.logdensity`.
 # `template`, `observations` and `flat_priors` read a `FitLogDensity`.

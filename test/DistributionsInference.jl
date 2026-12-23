@@ -13,7 +13,7 @@ end
     exported =
         filter(s -> Base.isexported(DistributionsInference, s), all_names)
     @test sort(exported) == [
-        :DistributionsInference, :NegBin, :parameter_rows, :with_priors,
+        :DistributionsInference, :parameter_rows, :with_priors,
     ]
     @test sort(setdiff(all_names, exported)) == [
         :FitLogDensity, :UnconstrainedLogDensity, :WithPriors,
