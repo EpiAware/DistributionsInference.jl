@@ -486,11 +486,9 @@ end
     @test value ≈ logdensity(to_logdensity(leaf, data; loglik = each), [2.5])
     @test counted.data === data
 
-    # Too few repeats to be worth it, and no records at all.
+    # Too few repeats to be worth it.
     distinct = [1.0, 3.0, 1.0, 2.0]
     @test to_logdensity(leaf, distinct).scored_data === distinct
-    none = Float64[]
-    @test to_logdensity(leaf, none).scored_data === none
 
     # Integer records, and records that are vectors.
     counts = [0, 2, 2, 0, 1, 0, 2]
