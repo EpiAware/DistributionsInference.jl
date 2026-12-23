@@ -320,7 +320,7 @@ end
 end
 
 @testitem "no data gives the prior" setup = [Fits] begin
-    using ForwardDiff
+    using Bijectors, ForwardDiff
 
     d, x = Gamma(2.0, 1.0), [1.5, 0.7]
     prior(x) = sum(logpdf(r.prior, v) for (r, v) in zip(parameter_rows(d), x))
@@ -328,4 +328,12 @@ end
     @test @inferred(logdensity(prob, x)) ≈ prior(x)
     @test ForwardDiff.gradient(x -> logdensity(prob, x), x) ≈
         ForwardDiff.gradient(prior, x)
+
+    # Both parameters are positive, so the transform is `exp`.
+    free = to_logdensity(d, Float64[]; unconstrained = true)
+    target(z) = prior(exp.(z)) + sum(z)
+    z = log.(x)
+    @test logdensity(free, z) ≈ target(z)
+    @test ForwardDiff.gradient(z -> logdensity(free, z), z) ≈
+        ForwardDiff.gradient(target, z)
 end

@@ -8,7 +8,7 @@
 #
 # The scenarios cover the four public differentiable paths, so a
 # backend-specific regression in any of them reds the matrix rather than only
-# the engine's own hot path (DI#33): the engine's `logdensity` over several
+# the engine's own hot path: the engine's `logdensity` over several
 # fit-protocol objects; `to_constrained` composed with it, the
 # unconstrained-scale target a sampler differentiates, covering the
 # `Bijectors` extension's log, identity and logit links; both paths over a
@@ -17,20 +17,6 @@
 # `reconstruct_rows`.
 # The readback is absent: it maps a sampled chain onto an object, so there is no
 # parameter vector to differentiate.
-#
-# `Mooncake` is deliberately not a dependency here even though `backends()`
-# lists both its configurations: this registry loads `ComposedDistributions`,
-# whose `ComposedDistributionsMooncakeExt` (CD#99) and `EpiAwareADTools`'s
-# `EpiAwareADToolsLogExpFunctionsMooncakeExt` (triggered once
-# `DistributionsInference`'s hard `LogExpFunctions`/`EpiAwareADTools` deps
-# and `Mooncake` are all loaded) both define the same
-# `LogExpFunctions.xlogy`/`xlog1py` rules, which Julia refuses as a method
-# overwrite during precompilation. DI#73 removed this package's own copy of
-# that rule, but the duplication between `ComposedDistributions` and
-# `EpiAwareADTools` themselves remains, so this deliberate omission stays.
-# The `ADTypes` backend entries need no import here, and `test/ad/setup.jl`
-# does the `using Mooncake` at test time, where the duplicate rules are only
-# a load warning.
 module ADFixtures
 
 using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoMooncake,
@@ -337,10 +323,7 @@ const _CENSORED_TREE_DATA = [[2.0, 1.5], [1.0, 2.5], [3.0, 0.9]]
 # through at a genuine multi-parameter flat vector rather than a single
 # coordinate. The two leaves carry DIFFERENT prior families (`LogNormal` vs a
 # truncated `Normal`) so the tree's `flat_priors` is abstractly typed, the
-# same shape `to_constrained` builds its per-row bijector list from — the
-# path a hand-written mixed-prior fit type (scenarios 7 and 8 above) already
-# covers, but which the extension's own `parameter_rows`/`reconstruct_rows`
-# translation had not reached until now (DI#78).
+# same shape `to_constrained` builds its per-row bijector list from.
 function _composed_tree()
     return compose(
         (
@@ -392,15 +375,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "fit-protocol engine logdensity"
     )
 
-    # The `xlogy` edge case (DI#7, CD#99): `shape == 1.0` routes a nonzero
-    # cotangent into `LogExpFunctions.xlogy`'s `iszero(x)` branch inside
-    # `Distributions.gammalogpdf`, where Mooncake derives `0` instead of
-    # `log(y)`. `EpiAwareADToolsLogExpFunctionsMooncakeExt` imports the
-    # `ChainRulesCore` rules as Mooncake primitives to fix this; it lives in
-    # the kit rather than in this package so it cannot clash with the copy in
-    # `ComposedDistributions` (DI#73). This scenario is the regression test
-    # that the rules still reach here; if they ever stop, quarantine it via
-    # `broken_scenario_names`/`backend_broken_scenarios` below.
+    # The `xlogy` edge case: a shape of 1 sends a nonzero cotangent into the
+    # `iszero(x)` branch of `LogExpFunctions.xlogy` inside
+    # `Distributions.gammalogpdf`, where Mooncake alone derives `0` instead of
+    # `log(y)`. EpiAwareADTools has the rules that fix it, and this checks that
+    # they reach here.
     scen(
         _engine_target, [1.0], (Constant(one_param),),
         "fit-protocol engine logdensity (shape at 1.0, xlogy edge case)"
@@ -448,7 +427,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # The same `xlogy` edge case as above, reached through `to_constrained`
     # instead of directly: `z = 0.0` maps to `shape = exp(0) = 1.0`, so a
     # Mooncake-class `xlogy` regression inside the bijectors path is caught
-    # here rather than only on the engine's own hot path (DI#33).
+    # here rather than only on the engine's own hot path.
     scen(
         _unconstrained_target, [0.0], (Constant(one_param),),
         "unconstrained logdensity (shape at 1.0, xlogy edge case)"
