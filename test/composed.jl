@@ -170,7 +170,7 @@ end
     odd_prob = DistributionsInference.to_logdensity(
         plain_tree, odd
     )
-    @test odd_prob.scored_data === odd
+    @test isequal(odd_prob.scored_data, odd)
 end
 
 @testitem "logdensity matches the CD reference for a plain tree" setup = [

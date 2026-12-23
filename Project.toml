@@ -34,7 +34,7 @@ DistributionsInferenceModifiedDistributionsExt = "ModifiedDistributions"
 DistributionsInferenceWrenExt = "Wren"
 
 [sources]
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "c40c0d077a805913f3797e1fe8c19909db1281a4"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "edd4665cf4474fc70c452018319feaef32d6bcfb"}
 
 [compat]
 Bijectors = "0.13, 0.14, 0.15, 0.16"

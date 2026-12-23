@@ -725,6 +725,26 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "engine logdensity (tree truncated on an event)"
     )
 
+    # --- Records of the same delays on different dates, scored once ---------
+    dated_prob = DistributionsInference.to_logdensity(
+        sequential(
+            (
+                infection_onset = uncertain(
+                    Gamma(2.0, 1.5); alpha = LogNormal(log(2.0), 0.2)
+                ),
+                onset_admit = LogNormal(0.5, 0.4),
+            )
+        ),
+        [
+            (infection = d, onset = d + 2, admit = d + 3, interval = 1)
+                for d in (1, 15, 40)
+        ]
+    )
+    scen(
+        _engine_target, [2.2], (Constant(dated_prob),),
+        "engine logdensity (dated records counted)"
+    )
+
     # --- A bare uncertain leaf, with no tree around it ----------------------
     bare_leaf = DistributionsInference.to_logdensity(
         uncertain(

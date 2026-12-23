@@ -138,6 +138,16 @@ function extra_logprior(
     return ComposedDistributions.pool_centred_logprior(state, nt)
 end
 
+# Records keyed by event are measured from their first event, so that the same
+# delays on different dates repeat and are scored once. The score depends only on
+# the time between events. A record this could change comes back as it was.
+function _prepare_default_loglik_data(
+        d::Union{_ComposedTree, ComposedDistributions.TruncatedTree},
+        data::AbstractVector{<:NamedTuple}
+    )
+    return map(r -> ComposedDistributions.since_first_event(d, r), data)
+end
+
 # A batch of step-keyed `NamedTuple` records is matched to `d`'s value-name
 # layout by `ComposedDistributions.named_value_vector`, and that match is
 # invariant across a fit because `reconstruct_rows` only changes numeric fields.
@@ -145,8 +155,7 @@ end
 # than on every `logpdf(d, ::NamedTuple)` call, where it heap-allocates a vector
 # per record inside the gradient loop. The `Missing`-admitting element type is
 # kept so the censored `logpdf` specialisation is still selected. Records keyed
-# by event (or windowed, or with a follow-up time) have no step-keyed form, so
-# they stay as given and `logpdf(d, record)` scores them.
+# by event (or windowed, or with a follow-up time) have no step-keyed form.
 function _prepare_default_loglik_data(
         d::_SteppedTree, data::AbstractVector{<:NamedTuple}
     )
@@ -157,6 +166,9 @@ function _prepare_default_loglik_data(
         ]
     catch err
         err isa ArgumentError || rethrow()
-        return data
+        return invoke(
+            _prepare_default_loglik_data,
+            Tuple{_ComposedTree, AbstractVector{<:NamedTuple}}, d, data
+        )
     end
 end
