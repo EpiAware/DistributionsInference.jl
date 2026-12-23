@@ -6,6 +6,16 @@ function _default_loglik(obj, data)
     return sum(record -> Distributions.logpdf(obj, record), data)
 end
 
+# A loop, because `sum` calls its function from several places and Enzyme
+# compiles the density again for each.
+function _default_loglik(obj, data::AbstractVector)
+    total = Distributions.logpdf(obj, data[begin])
+    for i in (firstindex(data) + 1):lastindex(data)
+        total += Distributions.logpdf(obj, data[i])
+    end
+    return total
+end
+
 # The batch a `FitLogDensity` actually scores `loglik` against, prepared once
 # at construction rather than re-derived on every `logdensity` call.
 # Generic no-op: an extension overrides this for its own object/record shape
