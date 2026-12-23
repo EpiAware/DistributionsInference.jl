@@ -659,7 +659,8 @@ end
 # The law at `x`, or `nothing` where there is none, and its score: the extra
 # prior and the likelihood, without the priors of the rows. The Turing and Wren
 # models score those themselves and call `_checked_score_law` for the rest.
-function _score_law(
+# Inlined, because Enzyme cannot follow the union it returns through a call.
+@inline function _score_law(
         template, scored_data, loglik, bounds, extra_state, concrete_fields, x
     )
     none = convert(float(eltype(x)), -Inf)
