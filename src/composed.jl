@@ -139,8 +139,8 @@ function extra_logprior(
 end
 
 # Records keyed by event are measured from their first event, so that the same
-# delays on different dates repeat and are scored once. The score depends only on
-# the time between events. A record this could change comes back as it was.
+# delays on different dates repeat and are scored once. The score depends only
+# on the time between events. A record this could change comes back as it was.
 function _prepare_default_loglik_data(
         d::Union{_ComposedTree, ComposedDistributions.TruncatedTree},
         data::AbstractVector{<:NamedTuple}
