@@ -27,10 +27,16 @@ struct _RepeatedRecords{R <: AbstractVector}
     counts::Vector{Int}
 end
 
+# A batch with no records, which leaves the prior as the score. `false` adds
+# nothing to a number of any type.
+struct _NoRecords end
+_default_loglik(obj, ::_NoRecords) = false
+
 _count_repeats(data) = data
 function _count_repeats(data::AbstractVector)
+    isempty(data) && return _NoRecords()
     records = unique(data)
-    0 < 2 * length(records) <= length(data) || return data
+    2 * length(records) <= length(data) || return data
     position = Dict(record => i for (i, record) in enumerate(records))
     counts = zeros(Int, length(records))
     foreach(record -> counts[position[record]] += 1, data)
