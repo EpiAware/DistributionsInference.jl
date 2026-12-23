@@ -92,6 +92,9 @@ end
     for wrap in (
             d -> truncated(d; upper = 10.0), d -> interval_censored(d, 1.0),
             d -> primary_censored(d, Uniform(0, 1)),
+            d -> double_interval_censored(
+                d, Uniform(0, 1); interval = 1.0, upper = 10.0
+            ),
         )
         d = wrap(chain(uncertain(Gamma(2.0, 1.0); alpha = prior)))
         @test row_names(d) == [Symbol("a.alpha")]
