@@ -98,6 +98,8 @@ end
     is_param = table.role .== :param
     @test table.param[is_param] == names_of(parameter_rows(d))
     @test table.value[is_param] == values_of(parameter_rows(d))
+    # A thinning factor is a probability.
+    @test all(r -> r.support == (0.0, 1.0), parameter_rows(d)[3:4])
 end
 
 @testitem "a layer with no parameters survives the rebuild" setup = [
