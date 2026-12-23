@@ -31,36 +31,38 @@ function _middle(lower, upper)
 end
 
 # A replay keeps the pullback of the recording, so each one below reads the
-# values its arguments have when it is called.
-_into_range(bounds, x::_TrackedVector) = track(_into_range, bounds, x)
+# values its arguments have when it is called. Every array takes an array of
+# derivatives, and a `Ref` around the ranges keeps them out of that.
+_into_range(bounds, x::_TrackedVector) = track(_into_range, Ref(bounds), x)
 ReverseDiff.@grad function _into_range(bounds, x)
-    back(Δ) = (nothing, Δ .* _within.(bounds, value(x)))
-    return _nearby.(bounds, value(x)), back
+    back(Δ) = (nothing, Δ .* _within.(bounds[], value(x)))
+    return _nearby.(bounds[], value(x)), back
 end
 
 function _score_at_end(score, bounds, x::_TrackedVector)
-    return track(_score_at_end, score, bounds, x)
+    return track(_score_at_end, score, Ref(bounds), x)
 end
 ReverseDiff.@grad function _score_at_end(score, bounds, x)
     function checked()
-        _within(bounds, value(x)) || return oftype(value(score), -Inf)
-        return _score_at_end(value(score), bounds, value(x))
+        _within(bounds[], value(x)) || return oftype(value(score), -Inf)
+        return _score_at_end(value(score), bounds[], value(x))
     end
-    back(Δ) = (checked() == -Inf ? zero(Δ) : Δ, nothing, nothing)
+    back(Δ) = (checked() == -Inf ? zero(Δ) : Δ, nothing, zero(value(x)))
     return checked(), back
 end
 
 function _add_logjac(score, logjac, bounds, x::_TrackedVector)
-    return track(_add_logjac, score, logjac, bounds, x)
+    return track(_add_logjac, score, logjac, Ref(bounds), x)
 end
 ReverseDiff.@grad function _add_logjac(score, logjac, bounds, x)
     function checked()
-        _rounded_to_end(bounds, value(x)) && return oftype(value(score), -Inf)
-        return _add_logjac(value(score), value(logjac), bounds, value(x))
+        values = value(x)
+        _rounded_to_end(bounds[], values) && return oftype(value(score), -Inf)
+        return _add_logjac(value(score), value(logjac), bounds[], values)
     end
     function back(Δ)
         partial = checked() == -Inf ? zero(Δ) : Δ
-        return (partial, partial, nothing, nothing)
+        return (partial, partial, nothing, zero(value(x)))
     end
     return checked(), back
 end
@@ -84,7 +86,7 @@ function logdensity(prob::FitLogDensity, x::_TrackedVector)
     pass = _Pass(no_law, 0, false)
     score = invoke(
         logdensity, Tuple{FitLogDensity, AbstractVector}, prob,
-        track(_enter, prob.bounds, x, pass)
+        track(_enter, Ref(prob.bounds), x, pass)
     )
     return track(_leave, score, pass)
 end
@@ -93,7 +95,8 @@ function _enter end
 ReverseDiff.@grad function _enter(bounds, x, pass)
     pass.passes += 1
     back(Δ) = (nothing, pass.ruled_out ? zero(Δ) : Δ, nothing)
-    entered = _at_recorded_end(pass) ? _off_end.(bounds, value(x)) : value(x)
+    entered = _at_recorded_end(pass) ? _off_end.(bounds[], value(x)) :
+        value(x)
     return entered, back
 end
 function _off_end(range, value)
