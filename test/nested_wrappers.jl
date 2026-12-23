@@ -1,17 +1,14 @@
 # A law inside a modifier, a censoring window or a convolution keeps the rows
 # and the extra prior it has on its own.
 
-@testsnippet NestedFixture begin
-    using DistributionsInference, Distributions
+@testsnippet Nested begin
     using CensoredDistributions, ConvolvedDistributions, ModifiedDistributions
-    using ComposedDistributions: pool, shared, uncertain
-    using DistributionsInference: estimated_rows, logdensity, reconstruct_rows,
-        to_logdensity
-    row_names(d) = [row.name for row in estimated_rows(d)]
+    using ComposedDistributions: pool, sequential, shared, uncertain
+    row_names(d) = names_of(estimated_rows(d))
 end
 
 @testitem "a pooled parameter is kept inside another law" setup = [
-    NestedFixture,
+    Fits, Nested,
 ] begin
     population = uncertain(LogNormal(0.0, 1.0); mu = Normal(0.0, 1.0))
     x = [0.3, 1.5]
@@ -39,7 +36,7 @@ end
 end
 
 @testitem "a pooled parameter is kept inside a convolution" setup = [
-    NestedFixture,
+    Fits, Nested,
 ] begin
     population = uncertain(LogNormal(0.0, 1.0); mu = Normal(0.0, 1.0))
     alpha = pool(:g, population; noncentred = false)
@@ -67,7 +64,7 @@ end
 end
 
 @testitem "crossed Uniform bounds give -Inf inside another law" setup = [
-    NestedFixture,
+    Fits, Nested,
 ] begin
     uniform = Uniform(0.0, 5.0)
     for d in (
@@ -82,9 +79,8 @@ end
 end
 
 @testitem "an uncertain chain is fitted on its total time" setup = [
-    NestedFixture,
+    Fits, Nested,
 ] begin
-    using ComposedDistributions: sequential
     using ForwardDiff
 
     chain(shape) = sequential(:a => shape, :b => LogNormal(0.5, 0.4))

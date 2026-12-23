@@ -1,156 +1,119 @@
-@testitem "Package loads" begin
-    using DistributionsInference
+@testitem "every extension loads" begin
+    using EpiAwarePackageTools: test_extensions_load
 
-    @test isdefined(DistributionsInference, :DistributionsInference)
+    test_extensions_load(DistributionsInference; env = @__DIR__)
 end
 
-@testitem "the exported and public surfaces are the declared ones" begin
-    using DistributionsInference
-
-    # `export` carries the names a caller writes; `public` carries the ones a
-    # caller implements or that a package loaded alongside this one owns.
-    # Pinning both catches a name that drifts across the line. Two names are
-    # load-bearing on the `public` side: `ComposedDistributions` exports
-    # `default_prior` and `LogDensityProblems` exports `logdensity`, so
-    # exporting either here makes it ambiguous in a session holding both.
-    exported = sort(
-        filter(
-            s -> Base.isexported(DistributionsInference, s),
-            names(DistributionsInference)
-        )
-    )
-    public_only = sort(setdiff(names(DistributionsInference), exported))
-
-    @test exported == [
+@testitem "the exported and public names are the declared ones" begin
+    # `export` carries the names a caller writes. `public` carries the ones a
+    # caller implements or that another package owns: ComposedDistributions
+    # exports `default_prior` and LogDensityProblems exports `logdensity`, so
+    # exporting either here would make it ambiguous.
+    all_names = names(DistributionsInference)
+    exported =
+        filter(s -> Base.isexported(DistributionsInference, s), all_names)
+    @test sort(exported) == [
         :DistributionsInference, :NegBin, :parameter_rows, :with_priors,
     ]
-    @test public_only == sort(
-        [
-            :FitLogDensity, :UnconstrainedLogDensity, :WithPriors,
-            :default_prior, :estimated_rows, :extra_logprior,
-            :extra_prior_state, :flat_priors,
-            :from_inference, :logdensity, :observations, :reconstruct_rows,
-            :template, :to_chain, :to_constrained, :to_logdensity,
-            :to_parameter_distribution, :to_parameters,
-            :to_turing, :to_unconstrained, :to_wren,
-        ]
-    )
+    @test sort(setdiff(all_names, exported)) == [
+        :FitLogDensity, :UnconstrainedLogDensity, :WithPriors,
+        :default_prior, :estimated_rows, :extra_logprior,
+        :extra_prior_state, :flat_priors, :from_inference, :logdensity,
+        :observations, :reconstruct_rows, :template, :to_chain,
+        :to_constrained, :to_logdensity, :to_parameter_distribution,
+        :to_parameters, :to_turing, :to_unconstrained, :to_wren,
+    ]
 end
 
-@testitem "an unknown keyword names the keyword and the valid set" begin
-    using DistributionsInference, Distributions
-    using DistributionsInference: from_inference, to_logdensity, to_parameters
+@testitem "an unknown keyword is named beside the valid ones" setup = [Fits] begin
+    using DynamicPPL, Wren
+    using EpiAwarePackageTools: test_option_validation
 
-    rows = [
-        (
-            name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-            support = (0.0, Inf),
-        ),
-    ]
-    err = try
-        to_logdensity(rows, [1.5]; logglik = sum)
-        nothing
-    catch e
-        e
-    end
-    @test err isa ArgumentError
-    @test occursin("logglik", err.msg)
-    @test occursin("loglik", err.msg)
-    @test occursin("unconstrained", err.msg)
-
-    @test_throws ArgumentError to_logdensity(
-        rows, [1.5]; bogus = 1
-    )
-    @test_throws ArgumentError to_parameters(
-        rows, [2.0 2.1]; bogus = 1
-    )
-    @test_throws ArgumentError from_inference(
-        rows, [2.0 2.1]; bogus = 1
-    )
-end
-
-@testitem "a verb refuses an object that estimates nothing" begin
-    using DistributionsInference, Distributions
-    using DistributionsInference: from_inference, to_logdensity, to_parameters
-
-    fixed = [
-        (name = :shape, value = 2.0, prior = nothing, support = (0.0, Inf)),
-    ]
-    for call in (
-            () -> to_logdensity(fixed, [1.5]),
-            () -> to_logdensity(
-                fixed, [1.5]; unconstrained = true
-            ),
-            () -> to_parameters(fixed, zeros(0, 3)),
-            () -> from_inference(fixed, zeros(0, 3)),
-            () -> from_inference(fixed, zeros(0, 3); each = true),
+    for (verb, valid) in (
+            to_logdensity => [:loglik, :unconstrained],
+            to_turing => [:prefix, :loglik], to_wren => [:loglik],
         )
-        err = try
-            call()
-            nothing
-        catch e
-            e
+        test_option_validation(valid; n = 5) do name
+            verb(leaf, data; name => 1)
         end
-        @test err isa ArgumentError
-        @test occursin("estimates nothing", err.msg)
     end
+    for verb in (to_parameters, from_inference)
+        @test_throws ArgumentError verb(leaf, [2.0 2.1]; bogus = 1)
+    end
+
+    # Sampling belongs to Turing and to Wren.
+    @test_throws ["ArgumentError", "sample"] to_turing(leaf, data, :nuts, 10)
+    @test_throws ["ArgumentError", "Wren.nuts"] to_wren(leaf, data, 10)
 end
 
-@testitem "an extension-backed stub names the package to load" begin
-    using DistributionsInference
+@testitem "every verb refuses an object that estimates nothing" setup = [
+    Fits,
+] begin
+    using Bijectors, DynamicPPL, Wren
 
-    # Without its trigger package each stub raises an `ArgumentError` naming
-    # the package and the extension, rather than a `MethodError` that names
-    # neither. Sibling items load `Bijectors` and `DynamicPPL`, so this is
-    # only reachable in a fresh process. The `FlexiChains` readback stubs
-    # have the same coverage in `test/readback.jl`.
-    script = """
-    using DistributionsInference, Distributions
-
-    rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-        support = (0.0, Inf))]
-    prob = DistributionsInference.to_logdensity(rows, [1.5, 2.0])
-
-    cases = [
-        (() -> DistributionsInference.to_constrained(prob, [0.0]),
-            "Bijectors", "DistributionsInferenceBijectorsExt"),
-        (() -> DistributionsInference.to_unconstrained(prob, [2.0]),
-            "Bijectors", "DistributionsInferenceBijectorsExt"),
-        (() -> DistributionsInference.from_inference(
-                DistributionsInference.to_logdensity(
-                    rows, [1.5]; unconstrained = true), [0.0]),
-            "Bijectors", "DistributionsInferenceBijectorsExt"),
-        (() -> DistributionsInference.to_parameter_distribution(
-                rows, [1.5 2.0]),
-            "Bijectors", "DistributionsInferenceBijectorsExt"),
-        (() -> DistributionsInference.to_turing(rows, [1.5]),
-            "DynamicPPL", "DistributionsInferenceDynamicPPLExt"),
-        (() -> DistributionsInference.to_wren(rows, [1.5]),
-            "Wren", "DistributionsInferenceWrenExt"),
-    ]
-    for (call, pkg, ext) in cases
-        thrown = try
-            call()
-            nothing
-        catch e
-            e
-        end
-        thrown isa ArgumentError ||
-            error("expected an ArgumentError, got \$(repr(thrown))")
-        occursin(pkg, thrown.msg) ||
-            error("the message does not name \$pkg: \$(thrown.msg)")
-        occursin(ext, thrown.msg) ||
-            error("the message does not name \$ext: \$(thrown.msg)")
+    chains = (
+        zeros(0, 3), empty_chain(5), empty_chain(5; key = DynamicPPL.VarName),
+    )
+    builds = (
+        () -> to_logdensity(fixed_leaf, data),
+        () -> to_logdensity(fixed_leaf, data; unconstrained = true),
+        () -> to_turing(fixed_leaf, data), () -> to_wren(fixed_leaf, data),
+    )
+    readbacks = Iterators.map(chains) do chain
+        return (
+            () -> from_inference(fixed_leaf, chain),
+            () -> from_inference(fixed_leaf, chain, mean),
+            () -> from_inference(fixed_leaf, chain; each = true),
+            () -> to_parameters(fixed_leaf, chain),
+            () -> to_parameter_distribution(fixed_leaf, chain),
+        )
     end
-    print("stub-error-ok")
-    """
+    refusal = ["ArgumentError", "estimates nothing", "parameter_rows"]
+    for call in Iterators.flatten((builds, Iterators.flatten(readbacks)))
+        @test_throws refusal call()
+    end
+    # So is a chain that has a parameter the object does not.
+    chain = chain_of(@varname(d.shape) => [1.0, 2.0]; key = DynamicPPL.VarName)
+    @test_throws ArgumentError from_inference(fixed_leaf, chain, mean)
+end
 
-    out = IOBuffer()
-    cmd = `$(Base.julia_cmd()) --project=$(Base.active_project())
-           --startup-file=no -e $script`
-    ok = success(pipeline(cmd; stdout = out, stderr = out))
-    output = String(take!(out))
-    ok || println(output)
-    @test ok
-    @test occursin("stub-error-ok", output)
+@testitem "a verb with no extension loaded names the package to load" setup = [
+    Fits,
+] begin
+    # The other items load the packages, so this needs a new session.
+    @test run_alone(
+        """
+        using DistributionsInference, Distributions, Test
+        using DistributionsInference: from_inference, to_constrained,
+            to_logdensity, to_parameter_distribution, to_turing,
+            to_unconstrained, to_wren
+        rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
+            support = (0.0, Inf))]
+        prob = to_logdensity(rows, [1.5, 2.0])
+        free = to_logdensity(rows, [1.5]; unconstrained = true)
+        for (call, package) in (
+                (() -> to_constrained(prob, [0.0]), "Bijectors"),
+                (() -> to_unconstrained(prob, [2.0]), "Bijectors"),
+                (() -> from_inference(free, [0.0]), "Bijectors"),
+                (() -> to_parameter_distribution(rows, [1.5 2.0]), "Bijectors"),
+                (() -> to_turing(rows, [1.5]), "DynamicPPL"),
+                (() -> to_wren(rows, [1.5]), "Wren"),
+            )
+            extension = "DistributionsInference\$(package)Ext"
+            @test_throws ["ArgumentError", package, extension] call()
+        end
+        """
+    )
+end
+
+@testitem "to_turing needs DynamicPPL alone" setup = [Fits] begin
+    # The readback uses FlexiChains, which the user need not load.
+    @test run_alone(
+        """
+        using DistributionsInference, Distributions, DynamicPPL, Test
+        model = DistributionsInference.to_turing(
+            Gamma(2.0, 1.5), [1.5, 2.0, 3.2])
+        @test isfinite(DynamicPPL.logjoint(model, DynamicPPL.VarInfo(model)))
+        """
+    )
 end
