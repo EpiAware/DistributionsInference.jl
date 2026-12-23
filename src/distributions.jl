@@ -94,11 +94,13 @@ end
 
 _flat_length(d::_FitFamily) = ComposedDistributions.flat_dimension(d)
 
-# A `Uniform` with its bounds out of order is not a law.
-function extra_logprior(::Distributions.Uniform, d, x, state)
-    lp = zero(float(eltype(x)))
-    return d.a < d.b ? lp : oftype(lp, -Inf)
+# Whether the parameters make a law. The range of each one alone cannot say so
+# for the bounds of a `Uniform`, which have to be in order.
+function _is_law(obj)
+    inner = _inner(obj)
+    return inner === nothing || _is_law(inner)
 end
+_is_law(d::Distributions.Uniform) = d.a < d.b
 
 # A truncated law is fitted through the law it truncates. ComposedDistributions
 # rebuilds a truncated family, whose truncation mass needs an AD-safe `cdf`.

@@ -8,10 +8,8 @@ module DistributionsInferenceWrenExt
 # Docstrings live on the stubs in `src/wren.jl` and `src/inference.jl`.
 
 using DistributionsInference: DistributionsInference, template, flat_priors,
-    extra_logprior, estimated_rows, reconstruct_rows,
-    to_logdensity, _check_generic_fields, _into_range, _out_of_range,
-    _score_at_end,
-    _require_estimated, _check_keywords, _flatten
+    estimated_rows, to_logdensity, _checked_score_law, _require_estimated,
+    _check_keywords, _flatten
 import DistributionsInference: to_wren,
     from_inference, to_parameters
 using Distributions: Distributions
@@ -34,18 +32,12 @@ end
     )
     θ ~ nt_dist
     x = _flatten(values(θ))
-    if _out_of_range(bounds, x)
-        @addloglikelihood -Inf
-        return nothing
-    end
-    _check_generic_fields(typeof(obj_template), concrete_fields, x)
-    inside = _into_range(bounds, x)
-    obj = reconstruct_rows(obj_template, inside)
-    extra = extra_logprior(obj_template, obj, inside, extra_state)
-    # A point the prior rules out may not be a valid law, so it is not scored.
-    @addloglikelihood extra == -Inf ? extra :
-        _score_at_end(extra + loglik(obj, scored_data), bounds, x)
-    return obj
+    law, score = _checked_score_law(
+        obj_template, scored_data, loglik, bounds, extra_state,
+        concrete_fields, x
+    )
+    @addloglikelihood score
+    return law
 end
 
 function to_wren(

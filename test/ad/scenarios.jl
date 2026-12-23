@@ -263,7 +263,8 @@ end
 ] setup = [ADHelpers] begin
     using Bijectors, DistributionsInference
     using DistributionsInference: logdensity, to_logdensity
-    using DistributionsInference.Distributions: Gamma, Normal, Poisson
+    using DistributionsInference.Distributions: Gamma, Normal, Poisson, Uniform
+    using ComposedDistributions: compose, uncertain
 
     function replays_match(prob, points)
         score(x) = logdensity(prob, x)
@@ -296,8 +297,16 @@ end
     # Far out, an unconstrained value rounds to the end of its range.
     @test replays_match(
         to_logdensity(gamma, data; unconstrained = true),
-        [[0.7, 0.2], [0.1, -800.0], [2.0, -1.0]]
+        [[0.7, 0.2], [0.1, -800.0], [0.1, 800.0]]
     )
+    # The bounds of a `Uniform` move past the data, and cross.
+    bounds = [[0.0, 5.0], [1.0, 5.0], [5.0, 0.0]]
+    @test replays_match(to_logdensity(Uniform(0.0, 5.0), [0.3, 2.0]), bounds)
+    uniform = uncertain(
+        Uniform(0.0, 5.0); a = Normal(0.0, 2.0), b = Normal(5.0, 2.0)
+    )
+    tree = compose((x = uniform, y = Gamma(2.0, 1.0)))
+    @test replays_match(to_logdensity(tree, [[0.3, 1.0], [2.0, 1.0]]), bounds)
 end
 
 @testitem "ForwardDiff scores a value on the end of its range" tags = [
@@ -314,4 +323,28 @@ end
     @test score(gamma, [1.0, 0.0]) == -Inf
     counts = to_logdensity(Poisson(1.0), [0, 0])
     @test score(counts, [0.0]) ≈ logdensity(counts, [0.0])
+end
+
+@testitem "ReverseDiff (compiled) refuses a tape that has gone stale" tags = [
+    :ad, :reversediff_compiled,
+] setup = [ADHelpers] begin
+    using DistributionsInference
+    using DistributionsInference: logdensity, to_logdensity
+    using DistributionsInference.Distributions: Gamma, logpdf
+
+    # A likelihood of the user's own that takes a different branch.
+    function loglik(d, data)
+        return d.α > 3 ? logpdf(d, data[1]) : logpdf(d, data[2])
+    end
+    prob = to_logdensity(Gamma(2.0, 1.0), [0.5, 4.0]; loglik)
+    tape = ReverseDiff.compile(
+        ReverseDiff.GradientTape(x -> logdensity(prob, x), [2.0, 1.0])
+    )
+    gradient = zeros(2)
+    ReverseDiff.gradient!(gradient, tape, [2.5, 1.0])
+    @test gradient ≈
+        ReverseDiff.gradient(x -> logdensity(prob, x), [2.5, 1.0])
+    @test_throws "compiled ReverseDiff tape" ReverseDiff.gradient!(
+        gradient, tape, [4.0, 1.0]
+    )
 end

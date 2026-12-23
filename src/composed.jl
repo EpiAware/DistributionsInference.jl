@@ -85,6 +85,8 @@ end
 # through the tree it wraps, and the truncation is put back on the rebuilt tree.
 _inner(d::ComposedDistributions.TruncatedTree) = d.tree
 
+_is_law(d::_ComposedTree) = all(_is_law, ComposedDistributions.node_children(d))
+
 # A bare `uncertain` leaf (not inside a tree) is fitted as a one-leaf tree, with
 # the tree's `x.` edge prefix dropped from the row names and the fitted leaf
 # taken back out of the rebuilt tree.

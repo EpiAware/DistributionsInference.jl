@@ -230,10 +230,12 @@ function _flat_bounds(rows, priors)
 end
 
 _row_range(row, prior) = isnothing(row.support) ? _prior_range(prior) :
-    Float64.(Tuple(row.support))
+    _as_range(row.support)
 _prior_range(prior::Distributions.UnivariateDistribution) =
-    Float64.((minimum(prior), maximum(prior)))
+    _as_range((minimum(prior), maximum(prior)))
 _prior_range(_) = (-Inf, Inf)
+# A range decides whether there is a score, and is not itself differentiated.
+_as_range((lower, upper)) = (Float64(primal(lower)), Float64(primal(upper)))
 
 # Whether a value is outside its range, where no law exists. A value that is not
 # a number is not hidden here: it makes the score one too. `primal` drops the
@@ -253,21 +255,12 @@ function _on_an_end(bounds, x)
     return false
 end
 
-# A compiled ReverseDiff tape keeps the side of a branch it was recorded on, so
-# the ReverseDiff extension records each check here as an operation instead.
-# The law is then scored at a value inside the range, which this gives.
-_into_range(bounds, x) = x
-
 # A law may exist at the end of a range, as a `Poisson` does at a rate of zero,
-# or not, as a `Gamma` does not at a scale of zero and then scores `NaN`.
+# or not, as a `Gamma` does not at a scale of zero and then scores `NaN`, and a
+# `Normal` whose mean is an observation scores `Inf`.
 function _score_at_end(score, bounds, x)
-    return isnan(score) && _on_an_end(bounds, x) ? oftype(score, -Inf) : score
+    return score < Inf || !_on_an_end(bounds, x) ? score : oftype(score, -Inf)
 end
-
-# Only rounding, far enough out, puts an unconstrained value on the end of its
-# range.
-_rounded_to_end(bounds, x) = _on_an_end(bounds, x)
-_add_logjac(score, logjac, bounds, x) = score == -Inf ? score : score + logjac
 
 # Two rows with one name would overwrite each other in a chain.
 function _require_unique_names(f::Symbol, rows)
@@ -593,10 +586,14 @@ template(prob::UnconstrainedLogDensity) = template(prob.prob)
 observations(prob::UnconstrainedLogDensity) = observations(prob.prob)
 
 function logdensity(prob::UnconstrainedLogDensity, z::AbstractVector)
+    return _score(prob, z)
+end
+function _score(prob::UnconstrainedLogDensity, z::AbstractVector)
     x, logjac = to_constrained(prob.prob, z)
-    bounds = prob.prob.bounds
-    _rounded_to_end(bounds, x) && return oftype(logjac, -Inf)
-    return _add_logjac(logdensity(prob.prob, x), logjac, bounds, x)
+    # Only rounding, far enough out, puts a value on the end of its range.
+    _on_an_end(prob.prob.bounds, x) && return oftype(logjac, -Inf)
+    lp = _score(prob.prob, x)
+    return lp == -Inf ? lp : lp + logjac
 end
 
 # `@noinline` keeps the error-message construction (which `show`s `obj`) out
@@ -667,21 +664,43 @@ true
   calls.
 "
 function logdensity(prob::FitLogDensity, x::AbstractVector)
+    return _score(prob, x)
+end
+function _score(prob::FitLogDensity, x::AbstractVector)
     length(x) == _dimension(prob) ||
         _throw_logdensity_dimmismatch(x, _dimension(prob), prob.obj)
     _out_of_range(prob.bounds, x) && return convert(float(eltype(x)), -Inf)
-    inside = _into_range(prob.bounds, x)
-    lp = _logprior_sum(prob.grouped_priors, inside)
+    lp = _logprior_sum(prob.grouped_priors, x)
     # A point the priors rule out may not be a valid law, so it is not scored.
     lp == -Inf && return lp
-    _check_generic_fields(typeof(prob.obj), prob.concrete_fields, x)
-    obj = reconstruct_rows(prob.obj, inside)
-    lp += extra_logprior(prob.obj, obj, inside, prob.extra_state)
-    lp == -Inf && return lp
-    return _score_at_end(
-        lp + prob.loglik(obj, prob.scored_data), prob.bounds, x
+    _, score = _score_law(
+        prob.obj, prob.scored_data, prob.loglik, prob.bounds, prob.extra_state,
+        prob.concrete_fields, x
     )
+    return lp + score
 end
+
+# The law at `x`, or `nothing` where there is none, and its score: the extra
+# prior and the likelihood, without the priors of the rows. The Turing and Wren
+# models score those themselves and call `_checked_score_law` for the rest.
+function _score_law(
+        template, scored_data, loglik, bounds, extra_state, concrete_fields, x
+    )
+    none = convert(float(eltype(x)), -Inf)
+    _out_of_range(bounds, x) && return nothing, none
+    _check_generic_fields(typeof(template), concrete_fields, x)
+    law = reconstruct_rows(template, x)
+    _is_law(law) || return nothing, none
+    extra = extra_logprior(template, law, x, extra_state)
+    extra == -Inf && return nothing, oftype(none, extra)
+    score = extra + loglik(law, scored_data)
+    return law, _score_at_end(score, bounds, x)
+end
+
+# A compiled ReverseDiff tape keeps the side of a branch it was recorded on, so
+# the ReverseDiff extension checks the score of each replay. `logdensity` has
+# the same check around `_score`.
+_checked_score_law(args...) = _score_law(args...)
 
 # The summed row priors, group by group. A `sum` over a generator of loaded
 # priors needs runtime activity under Enzyme, a plain loop does not; and a loop

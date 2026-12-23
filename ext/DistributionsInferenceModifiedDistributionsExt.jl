@@ -26,8 +26,8 @@ using ModifiedDistributions: ModifiedDistributions,
     get_multipliers, get_op, get_prob, get_rate, get_scale, get_shift,
     get_weight, modify, piecewise_effect, series_transform, thin,
     thin_factors, thin_layer_key, weight
-import DistributionsInference: _flat_length, estimated_rows, extra_logprior,
-    extra_prior_state, parameter_rows, reconstruct_rows
+import DistributionsInference: _flat_length, _is_law, estimated_rows,
+    extra_logprior, extra_prior_state, parameter_rows, reconstruct_rows
 
 # The innermost non-modifier distribution, peeled with `get_dist`.
 function _native(d)
@@ -235,6 +235,8 @@ function estimated_rows(d::AbstractModifiedDistribution)
         filter(row -> row.prior !== nothing, effects)
     )
 end
+
+_is_law(d::AbstractModifiedDistribution) = _is_law(_native(d))
 
 function extra_prior_state(d::AbstractModifiedDistribution)
     return extra_prior_state(_native(d))

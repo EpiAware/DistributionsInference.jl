@@ -606,3 +606,32 @@ end
         ForwardDiff.gradient(prior, x)
     @inferred logdensity(prob, x)
 end
+
+@testitem "a prior whose bound is differentiated" begin
+    using DistributionsInference, Distributions, ForwardDiff
+    using DistributionsInference: logdensity, to_logdensity
+
+    function score(bound)
+        priors = Dict(:alpha => Uniform(0.0, bound))
+        d = with_priors(Gamma(2.0, 1.0); priors)
+        return logdensity(to_logdensity(d, [1.0, 2.0]), [1.5, 1.0])
+    end
+    # Only the density of the prior, one over the bound, depends on it.
+    @test ForwardDiff.derivative(score, 3.5) ≈ -1 / 3.5
+end
+
+@testitem "a law that does not exist scores -Inf" begin
+    using DistributionsInference, Distributions
+    using ComposedDistributions: sequential, uncertain
+    using DistributionsInference: logdensity, to_logdensity
+
+    # No spread, with an observation at the mean.
+    @test logdensity(to_logdensity(Normal(0.0, 1.0), [0.3]), [0.3, 0.0]) == -Inf
+    # Bounds in the wrong order, also in a tree.
+    uniform = uncertain(
+        Uniform(0.0, 5.0); a = Normal(0.0, 2.0), b = Normal(5.0, 2.0)
+    )
+    tree = sequential(:x => uniform, :y => LogNormal(0.0, 1.0))
+    @test logdensity(to_logdensity(uniform, [0.3]), [3.0, 1.0]) == -Inf
+    @test logdensity(to_logdensity(tree, [[0.3, 1.0]]), [3.0, 1.0]) == -Inf
+end
