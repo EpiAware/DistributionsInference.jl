@@ -5,14 +5,23 @@
 function _default_loglik(obj, data)
     return sum(record -> Distributions.logpdf(obj, record), data)
 end
-function _default_loglik(obj, data::AbstractVector{<:Real})
-    _one_pass(obj) && return sum(Distributions.logpdf(obj, data))
-    return sum(record -> Distributions.logpdf(obj, record), data)
-end
 
 # Whether `logpdf(obj, records)` shares work between the records, so that a
 # whole vector costs less than one call for each.
 _one_pass(obj) = false
+
+# A loop, because `sum` calls its function from several places and Enzyme
+# compiles the density again for each.
+function _default_loglik(obj, data::AbstractVector)
+    if eltype(data) <: Real && _one_pass(obj)
+        return sum(Distributions.logpdf(obj, data))
+    end
+    total = Distributions.logpdf(obj, data[begin])
+    for i in (firstindex(data) + 1):lastindex(data)
+        total += Distributions.logpdf(obj, data[i])
+    end
+    return total
+end
 
 # The batch a `FitLogDensity` actually scores `loglik` against, prepared once
 # at construction rather than re-derived on every `logdensity` call.
@@ -668,7 +677,8 @@ end
 # The law at `x`, or `nothing` where there is none, and its score: the extra
 # prior and the likelihood, without the priors of the rows. The Turing and Wren
 # models score those themselves and call `_checked_score_law` for the rest.
-function _score_law(
+# Inlined, because Enzyme cannot follow the union it returns through a call.
+@inline function _score_law(
         template, scored_data, loglik, bounds, extra_state, concrete_fields, x
     )
     none = convert(float(eltype(x)), -Inf)

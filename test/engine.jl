@@ -217,7 +217,8 @@ end
     @test to_logdensity(counting, distinct).scored_data === distinct
 
     # Integer records.
-    counts, law, x = [0, 2, 2, 0, 1, 0, 2], NegBin(1.5, 0.8), [1.2, 0.6]
+    counts = [0, 2, 2, 0, 1, 0, 2]
+    law, x = NegativeBinomial(1.5, 0.4), [1.2, 0.6]
     @test logdensity(to_logdensity(law, counts), x) ≈
         logdensity(to_logdensity(law, counts; loglik = each), x)
 end

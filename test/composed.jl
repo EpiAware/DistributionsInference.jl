@@ -311,7 +311,6 @@ end
         Geometric(0.5), NegativeBinomial(2.0, 0.5), Uniform(0.5, 1.0),
         GeneralizedExtremeValue(0.5, 1.0, 0.1),
         GeneralizedPareto(0.5, 1.0, 0.1), SkewNormal(0.5, 1.0, 0.1),
-        NegBin(2.0, 0.5),
     ]
     # A centred pool has no prior of its own, so its transform comes from the
     # range alone. The population allows every value.
