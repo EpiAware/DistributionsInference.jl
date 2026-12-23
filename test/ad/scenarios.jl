@@ -3,257 +3,71 @@
 # Per-backend AD gradient test items. Each backend is its own `@testitem`,
 # tagged so the per-backend CI can select it with a tag filter (e.g.
 # `julia test/ad/runtests.jl enzyme_reverse`). The harness wiring lives in the
-# managed `setup.jl`; the scenarios come from `ADFixtures`. Each item calls
-# the kit's `test_working_backend` directly rather than the thin local in
-# `setup.jl`, which forwards only `category`: these scenarios need a tighter
-# tolerance than the harness default (see `tolerances.jl`).
+# managed `setup.jl`; the scenarios come from `ADFixtures`.
 
-@testitem "ForwardDiff gradients (marginal)" tags = [
-    :ad, :forwarddiff,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "ForwardDiff"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal)
-    )
+# Every category of scenario under one backend. Quadrature carries noise, so it
+# has a looser tolerance. DynamicPPL needs runtime activity under Enzyme, so
+# that category can name another entry; every other scenario runs under the
+# strict one.
+@testsnippet BackendGradients begin
+    function test_gradients(name; dynamicppl = name)
+        loose = (; rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL)
+        tight = (; rtol = AD_RTOL, atol = AD_ATOL)
+        for (category, backend, tolerance) in (
+                (:marginal, name, tight), (:quadrature, name, loose),
+                (:dynamicppl, dynamicppl, tight),
+            )
+            @testset "$category" begin
+                EpiAwarePackageTools.test_working_backend(
+                    REG, backend; tolerance..., scenario_kwargs = (; category)
+                )
+            end
+        end
+    end
 end
 
-@testitem "ReverseDiff (tape) gradients (marginal)" tags = [
-    :ad, :reversediff,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "ReverseDiff (tape)"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal)
-    )
+@testitem "ForwardDiff gradients" tags = [:ad, :forwarddiff] setup =
+    [ADHelpers, ADTolerances, BackendGradients] begin
+    test_gradients("ForwardDiff")
 end
 
-@testitem "ReverseDiff (compiled) gradients (marginal)" tags = [
+@testitem "ReverseDiff (tape) gradients" tags = [:ad, :reversediff] setup =
+    [ADHelpers, ADTolerances, BackendGradients] begin
+    test_gradients("ReverseDiff (tape)")
+end
+
+@testitem "ReverseDiff (compiled) gradients" tags = [
     :ad, :reversediff_compiled,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "ReverseDiff (compiled)"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal)
-    )
+] setup = [ADHelpers, ADTolerances, BackendGradients] begin
+    test_gradients("ReverseDiff (compiled)")
 end
 
-@testitem "Enzyme forward gradients (marginal)" tags = [
+@testitem "Enzyme forward gradients" tags = [
     :ad, :enzyme, :enzyme_forward,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "Enzyme forward"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal)
+] setup = [ADHelpers, ADTolerances, BackendGradients] begin
+    test_gradients(
+        "Enzyme forward"; dynamicppl = "Enzyme forward (runtime activity)"
     )
 end
 
-@testitem "Enzyme reverse gradients (marginal)" tags = [
+@testitem "Enzyme reverse gradients" tags = [
     :ad, :enzyme, :enzyme_reverse,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "Enzyme reverse"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal)
+] setup = [ADHelpers, ADTolerances, BackendGradients] begin
+    test_gradients(
+        "Enzyme reverse"; dynamicppl = "Enzyme reverse (runtime activity)"
     )
 end
 
-@testitem "Mooncake reverse gradients (marginal)" tags = [
-    :ad, :mooncake, :mooncake_reverse,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "Mooncake reverse"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal)
-    )
-end
-
-@testitem "Mooncake forward gradients (marginal)" tags = [
+@testitem "Mooncake forward gradients" tags = [
     :ad, :mooncake, :mooncake_forward,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "Mooncake forward"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :marginal)
-    )
+] setup = [ADHelpers, ADTolerances, BackendGradients] begin
+    test_gradients("Mooncake forward")
 end
 
-# Numerically integrated convolutions, with the looser tolerance their
-# quadrature noise needs (see `_quadrature_scenarios` in ADFixtures).
-
-@testitem "ForwardDiff gradients (quadrature)" tags = [
-    :ad, :forwarddiff,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "ForwardDiff";
-        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
-        scenario_kwargs = (; category = :quadrature)
-    )
-end
-
-@testitem "ReverseDiff (tape) gradients (quadrature)" tags = [
-    :ad, :reversediff,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "ReverseDiff (tape)";
-        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
-        scenario_kwargs = (; category = :quadrature)
-    )
-end
-
-@testitem "ReverseDiff (compiled) gradients (quadrature)" tags = [
-    :ad, :reversediff_compiled,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "ReverseDiff (compiled)";
-        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
-        scenario_kwargs = (; category = :quadrature)
-    )
-end
-
-@testitem "Enzyme forward gradients (quadrature)" tags = [
-    :ad, :enzyme, :enzyme_forward,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "Enzyme forward";
-        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
-        scenario_kwargs = (; category = :quadrature)
-    )
-end
-
-@testitem "Enzyme reverse gradients (quadrature)" tags = [
-    :ad, :enzyme, :enzyme_reverse,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "Enzyme reverse";
-        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
-        scenario_kwargs = (; category = :quadrature)
-    )
-end
-
-@testitem "Mooncake reverse gradients (quadrature)" tags = [
+@testitem "Mooncake reverse gradients" tags = [
     :ad, :mooncake, :mooncake_reverse,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "Mooncake reverse";
-        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
-        scenario_kwargs = (; category = :quadrature)
-    )
-end
-
-@testitem "Mooncake forward gradients (quadrature)" tags = [
-    :ad, :mooncake, :mooncake_forward,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "Mooncake forward";
-        rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL,
-        scenario_kwargs = (; category = :quadrature)
-    )
-end
-
-# The DynamicPPL turing model, kept apart because DynamicPPL needs runtime
-# activity under Enzyme (see `_dynamicppl_scenarios` in ADFixtures). The
-# Enzyme entries here are the runtime-activity ones; the strict entries run
-# every other scenario.
-
-@testitem "ForwardDiff gradients (dynamicppl)" tags = [
-    :ad, :forwarddiff,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "ForwardDiff"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :dynamicppl)
-    )
-end
-
-@testitem "ReverseDiff (tape) gradients (dynamicppl)" tags = [
-    :ad, :reversediff,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "ReverseDiff (tape)"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :dynamicppl)
-    )
-end
-
-@testitem "ReverseDiff (compiled) gradients (dynamicppl)" tags = [
-    :ad, :reversediff_compiled,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "ReverseDiff (compiled)"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :dynamicppl)
-    )
-end
-
-@testitem "Enzyme forward (runtime activity) gradients (dynamicppl)" tags = [
-    :ad, :enzyme, :enzyme_forward,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "Enzyme forward (runtime activity)";
-        rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :dynamicppl)
-    )
-end
-
-@testitem "Enzyme reverse (runtime activity) gradients (dynamicppl)" tags = [
-    :ad, :enzyme, :enzyme_reverse,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "Enzyme reverse (runtime activity)";
-        rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :dynamicppl)
-    )
-end
-
-@testitem "Mooncake reverse gradients (dynamicppl)" tags = [
-    :ad, :mooncake, :mooncake_reverse,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "Mooncake reverse"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :dynamicppl)
-    )
-end
-
-@testitem "Mooncake forward gradients (dynamicppl)" tags = [
-    :ad, :mooncake, :mooncake_forward,
-] setup = [
-    ADHelpers, ADTolerances,
-] begin
-    EpiAwarePackageTools.test_working_backend(
-        REG, "Mooncake forward"; rtol = AD_RTOL, atol = AD_ATOL,
-        scenario_kwargs = (; category = :dynamicppl)
-    )
+] setup = [ADHelpers, ADTolerances, BackendGradients] begin
+    test_gradients("Mooncake reverse")
 end
 
 # A compiled tape is recorded at one point and used at others. A parameter's

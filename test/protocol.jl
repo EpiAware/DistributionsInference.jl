@@ -1,311 +1,89 @@
-# The fit protocol over a bare row vector (the identity fallback) and over a
-# toy protocol implementation, plus `reconstruct_rows`'s round-trip contract
-# (#2).
+# The fit protocol: `parameter_rows`, `reconstruct_rows` and the hooks around
+# them, on rows given as they are and on types that implement it.
 
-@testsnippet ToyFixture begin
-    using DistributionsInference, Distributions
+@testitem "a type without the protocol is named in the error" setup = [Fits] begin
+    # An `Int` stands in for any type with no methods of its own.
+    @test_throws [
+        "ArgumentError", "no `parameter_rows` method for Int",
+        "parameter_rows(obj)",
+    ] parameter_rows(1)
+    @test_throws [
+        "ArgumentError", "no `reconstruct_rows` method for Int",
+        "reconstruct_rows(obj, x::AbstractVector)",
+    ] reconstruct_rows(1, [1.0])
+    # What is built on `parameter_rows` gives the same error.
+    @test_throws ArgumentError estimated_rows(1)
+    @test_throws ArgumentError _flat_length(1)
+end
 
-    # A minimal fit-protocol object: a Gamma leaf with its shape estimated (an
-    # attached prior) and its scale fixed. Implementable without loading us
-    # (CD#185).
-    struct ToyGammaLeaf
-        shape::Float64
-        scale::Float64
-        shape_prior::Union{Nothing, Distribution}
-    end
+@testitem "the estimated rows are those with a prior" setup = [Fits] begin
+    rows = [row(:shape, 2.0, shape_prior), row(:scale, 1.0)]
+    @test parameter_rows(rows) === rows
+    @test names_of(estimated_rows(rows)) == [:shape]
+    @test isempty(estimated_rows(rows[2:2]))
+    @test _flat_length(leaf) == 1
+    @test _flat_length(fixed_leaf) == 0
+end
 
-    ToyGammaLeaf(shape::Real, scale::Real) = ToyGammaLeaf(shape, scale, nothing)
-
-    Distributions.logpdf(d::ToyGammaLeaf, y::Real) = logpdf(
-        Gamma(d.shape, d.scale), y
-    )
-
-    function DistributionsInference.parameter_rows(d::ToyGammaLeaf)
-        return [
-            (
-                name = :shape, value = d.shape, prior = d.shape_prior,
-                support = (0.0, Inf),
-            ),
-            (
-                name = :scale, value = d.scale, prior = nothing,
-                support = (0.0, Inf),
-            ),
-        ]
-    end
-
-    function DistributionsInference.reconstruct_rows(
-            d::ToyGammaLeaf, x::AbstractVector
-        )
-        n = DistributionsInference._flat_length(d)
-        length(x) == n || throw(
-            DimensionMismatch(
-                "ToyGammaLeaf has $n estimated parameter(s), got $(length(x))"
-            )
-        )
-        n == 0 && return d
-        return ToyGammaLeaf(x[1], d.scale, d.shape_prior)
+@testitem "reconstruct_rows sets what is estimated and keeps the rest" setup =
+    [Fits] begin
+    @test reconstruct_rows(leaf, [3.5]) == Leaf(3.5, 1.0, shape_prior)
+    @test reconstruct_rows(fixed_leaf, Float64[]) == fixed_leaf
+    for x in (Float64[], [1.0, 2.0])
+        @test_throws DimensionMismatch reconstruct_rows(leaf, x)
     end
 end
 
-@testitem "parameter_rows/reconstruct_rows: a type omitting the protocol is named" begin
-    using DistributionsInference
+@testitem "extra_logprior is zero unless a type adds a term" setup = [Fits] begin
+    using DistributionsInference: extra_logprior, extra_prior_state
 
-    # The generic `parameter_rows` fallback is the protocol's error surface for
-    # a type that never implemented it, so the message has to name the offending
-    # type and the method to add. An `Int` stands in for any such type: it
-    # matches neither the bare-row-vector identity nor a user method.
-    rows_err = try
-        DistributionsInference.parameter_rows(1)
-        nothing
-    catch caught
-        caught
-    end
-    @test rows_err isa ArgumentError
-    @test occursin("no `parameter_rows` method for Int", rows_err.msg)
-    @test occursin("parameter_rows(obj)", rows_err.msg)
+    @test extra_prior_state(leaf) === nothing
+    rebuilt = reconstruct_rows(leaf, [3.5])
+    @test extra_logprior(leaf, rebuilt, [3.5], nothing) == 0.0
 
-    rec_err = try
-        DistributionsInference.reconstruct_rows(1, [1.0])
-        nothing
-    catch caught
-        caught
-    end
-    @test rec_err isa ArgumentError
-    @test occursin("no `reconstruct_rows` method for Int", rec_err.msg)
-    @test occursin("reconstruct_rows(obj, x::AbstractVector)", rec_err.msg)
-
-    # Everything built on `parameter_rows` inherits the same clear error
-    # rather than a `MethodError` from somewhere further in.
-    @test_throws ArgumentError DistributionsInference.estimated_rows(1)
-    @test_throws ArgumentError DistributionsInference._flat_length(1)
+    prob = to_logdensity(NoPriorLeaf(2.0, 1.0), data)
+    @test logdensity(prob, [2.5]) ≈ -0.5 * 2.5^2 + loglik(2.5, 1.0)
 end
 
-@testitem "parameter_rows: bare row vector is its own identity" setup = [
-    ToyFixture,
-] begin
-    rows = [
-        (
-            name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-            support = (0.0, Inf),
-        ),
-        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf)),
-    ]
-    @test DistributionsInference.parameter_rows(rows) === rows
-end
+@testitem "a field too narrow for a gradient is named in the error" setup =
+    [Fits] begin
+    using DynamicPPL, ForwardDiff, Random, Wren
 
-@testitem "estimated_rows: filters to the prior-carrying rows" setup = [
-    ToyFixture,
-] begin
-    rows = [
-        (
-            name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-            support = (0.0, Inf),
-        ),
-        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf)),
-    ]
-    est = DistributionsInference.estimated_rows(rows)
-    @test length(est) == 1
-    @test only(est).name == :shape
-
-    fixed_rows = [
-        (
-            name = :scale, value = 1.0, prior = nothing,
-            support = (0.0, Inf),
-        ),
-    ]
-    @test isempty(DistributionsInference.estimated_rows(fixed_rows))
-end
-
-@testitem "the flat vector has an entry for each of the estimated rows" setup = [ToyFixture] begin
-    leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    @test DistributionsInference._flat_length(leaf) == 1
-
-    fixed_leaf = ToyGammaLeaf(2.0, 1.0)
-    @test DistributionsInference._flat_length(fixed_leaf) == 0
-end
-
-@testitem "reconstruct_rows: rebuilds the estimated parameter, holds the fixed one" setup = [ToyFixture] begin
-    leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    rebuilt = DistributionsInference.reconstruct_rows(leaf, [3.5])
-    @test rebuilt.shape == 3.5
-    @test rebuilt.scale == leaf.scale
-    @test rebuilt.shape_prior === leaf.shape_prior
-
-    fixed_leaf = ToyGammaLeaf(2.0, 1.0)
-    @test DistributionsInference.reconstruct_rows(fixed_leaf, Float64[]) ==
-        fixed_leaf
-
-    @test_throws DimensionMismatch DistributionsInference.reconstruct_rows(
-        leaf, Float64[]
-    )
-    @test_throws DimensionMismatch DistributionsInference.reconstruct_rows(
-        leaf, [1.0, 2.0]
-    )
-end
-
-@testitem "extra_logprior: neutral by default, wired for an overriding type" setup = [ToyFixture] begin
-    leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    rebuilt = DistributionsInference.reconstruct_rows(leaf, [3.5])
-    @test DistributionsInference.extra_prior_state(leaf) === nothing
-    @test DistributionsInference.extra_logprior(
-        leaf, rebuilt, [3.5], nothing
-    ) == 0.0
-
-    # A type overriding it: an object-dependent penalty scored against the
-    # reconstructed object rather than a per-row prior.
-    struct PenalisedLeaf
-        shape::Float64
-        scale::Float64
-    end
-
-    function DistributionsInference.parameter_rows(d::PenalisedLeaf)
-        return [
-            (
-                name = :shape, value = d.shape, prior = nothing,
-                support = (0.0, Inf),
-            ),
-            (
-                name = :scale, value = d.scale, prior = nothing,
-                support = (0.0, Inf),
-            ),
-        ]
-    end
-
-    # Estimate `shape` only, overriding the generic prior-based default.
-    DistributionsInference.estimated_rows(d::PenalisedLeaf) = [
-        DistributionsInference.parameter_rows(d)[1],
-    ]
-    function DistributionsInference.reconstruct_rows(
-            d::PenalisedLeaf, x::AbstractVector
-        )
-        return PenalisedLeaf(x[1], d.scale)
-    end
-    function DistributionsInference.extra_logprior(
-            ::PenalisedLeaf, rebuilt::PenalisedLeaf, x::AbstractVector, ::Any
-        )
-        return -0.5 * rebuilt.shape^2
-    end
-    Distributions.logpdf(d::PenalisedLeaf, y::Real) = logpdf(
-        Gamma(d.shape, d.scale), y
-    )
-
-    template = PenalisedLeaf(2.0, 1.0)
-    data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.to_logdensity(template, data)
+    concrete = ConcreteLeaf(2.0, 1.0, shape_prior)
+    named = ["ArgumentError", "shape", "ConcreteLeaf", "generically typed"]
+    prob = to_logdensity(concrete, data)
     x = [2.5]
-    expected = -0.5 * 2.5^2 + sum(y -> logpdf(Gamma(2.5, 1.0), y), data)
-    @test DistributionsInference.logdensity(prob, x) ≈ expected
-end
+    dual = [ForwardDiff.Dual(2.5, 1.0)]
+    @test logdensity(prob, x) ≈ logpdf(shape_prior, 2.5) + loglik(2.5, 1.0)
+    @test_throws named logdensity(prob, dual)
+    @test logdensity(to_logdensity(leaf, data), dual) isa ForwardDiff.Dual
 
-@testitem "reconstruct_rows: a concrete estimated field is guarded against a tracer number (DI#48)" begin
-    using DistributionsInference, Distributions, ForwardDiff
+    # The Turing model checks each element, because its vector has the abstract
+    # element type `Real`.
+    ldf = DynamicPPL.LogDensityFunction(to_turing(concrete, data))
+    score(x) = LogDensityProblems.logdensity(ldf, x)
+    @test score(x) ≈ logdensity(prob, x)
+    @test_throws named ForwardDiff.gradient(score, x)
 
-    # The bug this guards: an estimated field typed to a concrete Float64
-    # rejects a `ForwardDiff.Dual` with an opaque `MethodError` inside
-    # `reconstruct_rows`.
-    struct ConcreteFitLeaf
-        shape::Float64
-        scale::Float64
-    end
-
-    Distributions.logpdf(d::ConcreteFitLeaf, y::Real) = logpdf(
-        Gamma(d.shape, d.scale), y
-    )
-
-    function DistributionsInference.parameter_rows(d::ConcreteFitLeaf)
-        return [
-            (
-                name = :shape, value = d.shape,
-                prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
-            ),
-            (
-                name = :scale, value = d.scale, prior = nothing,
-                support = (0.0, Inf),
-            ),
-        ]
-    end
-
-    function DistributionsInference.reconstruct_rows(
-            d::ConcreteFitLeaf, x::AbstractVector
-        )
-        return ConcreteFitLeaf(x[1], d.scale)
-    end
-
-    leaf = ConcreteFitLeaf(2.0, 1.0)
-    data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.to_logdensity(leaf, data)
-
-    @test DistributionsInference.logdensity(prob, [2.5]) ≈
-        logpdf(LogNormal(log(2.0), 0.2), 2.5) +
-        sum(y -> logpdf(Gamma(2.5, 1.0), y), data)
-
-    # A `Dual`-valued flat vector: the guard raises a named `ArgumentError`
-    # instead of the opaque `MethodError`.
-    dual_x = [ForwardDiff.Dual(2.5, 1.0)]
+    # Wren may run its chains in tasks, which wrap the error.
     err = try
-        DistributionsInference.logdensity(prob, dual_x)
-        nothing
-    catch caught
-        caught
+        Wren.nuts(
+            Xoshiro(1), to_wren(concrete, data), 10, 1;
+            adtype = Wren.AutoForwardDiff(), progress = false
+        )
+    catch err
+        err isa CompositeException ? only(err.exceptions).task.exception : err
     end
     @test err isa ArgumentError
-    @test occursin("shape", err.msg)
-    @test occursin("ConcreteFitLeaf", err.msg)
     @test occursin("generically typed", err.msg)
-
-    # A generically typed field: the same `Dual`-valued vector flows through
-    # untouched, no guard fires.
-    struct GenericFitLeaf{S <: Real}
-        shape::S
-        scale::Float64
-    end
-
-    Distributions.logpdf(d::GenericFitLeaf, y::Real) = logpdf(
-        Gamma(d.shape, d.scale), y
-    )
-
-    function DistributionsInference.parameter_rows(d::GenericFitLeaf)
-        return [
-            (
-                name = :shape, value = d.shape,
-                prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
-            ),
-            (
-                name = :scale, value = d.scale, prior = nothing,
-                support = (0.0, Inf),
-            ),
-        ]
-    end
-
-    function DistributionsInference.reconstruct_rows(
-            d::GenericFitLeaf, x::AbstractVector
-        )
-        return GenericFitLeaf(x[1], d.scale)
-    end
-
-    generic_leaf = GenericFitLeaf(2.0, 1.0)
-    generic_prob = DistributionsInference.to_logdensity(
-        generic_leaf, data
-    )
-    @test DistributionsInference.logdensity(generic_prob, dual_x) isa
-        ForwardDiff.Dual
 end
 
-@testitem "reconstruct_rows: the supported-type check is inferred" begin
-    using DistributionsInference, ComposedDistributions, Distributions
-    using Test: @inferred
+@testitem "the check for a supported type is inferred" setup = [Fits] begin
+    using ComposedDistributions, Distributions
 
-    @test @inferred(
-        DistributionsInference.reconstruct_rows(Gamma(2.0, 1.0), [2.5, 1.0])
-    ) == Gamma(2.5, 1.0)
-    tree = compose(
-        (
-            a = uncertain(
-                Gamma(2.0, 1.0); alpha = LogNormal(log(2.0), 0.2)
-            ),
-        )
-    )
-    @test @inferred(
-        DistributionsInference.reconstruct_rows(tree, [2.5])
-    ) isa ComposedDistributions.Parallel
+    @test @inferred(reconstruct_rows(Gamma(2.0, 1.0), [2.5, 1.0])) ==
+        Gamma(2.5, 1.0)
+    tree = compose((a = uncertain(Gamma(2.0, 1.0); alpha = shape_prior),))
+    @test @inferred(reconstruct_rows(tree, [2.5])) isa
+        ComposedDistributions.Parallel
 end
