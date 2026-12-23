@@ -79,6 +79,30 @@ end
     @test logpdf(rebuilt, 2.0) ≈ logpdf(law(Gamma(3.0, 1.5)), 2.0)
 end
 
+@testitem "a double interval censored delay with truncation is scored" setup =
+    [CensoredFixture] begin
+    law(d) = double_interval_censored(
+        d, Uniform(0, 1); interval = 1.0, upper = 10.0
+    )
+    d = law(Gamma(2.0, 1.0))
+    x = [3.0, 1.5]
+    @test reconstruct_rows(d, x) == law(Gamma(3.0, 1.5))
+    data = [1.0, 2.0]
+    prob = DistributionsInference.to_logdensity(d, data)
+    priors = [row.prior for row in parameter_rows(d)]
+    @test DistributionsInference.logdensity(prob, x) ≈
+        sum(logpdf.(priors, x)) + sum(logpdf.(law(Gamma(3.0, 1.5)), data))
+end
+
+@testitem "an estimated primary event is refused" setup = [
+    CensoredFixture,
+] begin
+    using ComposedDistributions: uncertain
+    event = uncertain(Uniform(0.0, 1.0); b = LogNormal(0.0, 1.0))
+    d = primary_censored(Gamma(2.0, 1.0), event)
+    @test_throws "keep the primary event fixed" reconstruct_rows(d, [2.0, 1.0])
+end
+
 @testitem "end-to-end: a double-interval-censored Gamma is fitted by an unconstrained Optim fit" setup = [CensoredFixture, OptimFit] begin
     using Random
     truth = double_interval_censored(
