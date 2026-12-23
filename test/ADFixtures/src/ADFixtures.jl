@@ -591,6 +591,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [2.2, 1.3], (Constant(truncated_double_censored_prob),),
         "censored leaf engine logdensity (truncated double-interval Gamma)"
     )
+    # Equal scales, where a fit of two `Gamma`s often starts.
+    equal_scale_prob = DistributionsInference.to_logdensity(
+        convolved(Gamma(2.0, 1.0), Gamma(3.0, 1.0)), _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [2.0, 1.0, 3.0, 1.0], (Constant(equal_scale_prob),),
+        "convolved engine logdensity (Gammas of equal scale)"
+    )
 
     # A hundred delays in whole days take eleven values between them, so each is
     # scored once and weighted by its count.
