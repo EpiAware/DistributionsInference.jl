@@ -573,6 +573,23 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [2.2, 1.3], (Constant(truncated_double_censored_prob),),
         "censored leaf engine logdensity (truncated double-interval Gamma)"
     )
+    # The same for a chain of two delays, one of them uncertain.
+    censored_chain_prob = DistributionsInference.to_logdensity(
+        double_interval_censored(
+            sequential(
+                :first => uncertain(
+                    Gamma(2.0, 1.0); alpha = LogNormal(0.0, 1.0)
+                ),
+                :second => LogNormal(0.5, 0.4)
+            ),
+            Distributions.Uniform(0, 1); interval = 1.0, upper = 10.0
+        ),
+        _CENSORED_DATA
+    )
+    scen(
+        _engine_target, [2.2], (Constant(censored_chain_prob),),
+        "censored chain engine logdensity (truncated double-interval)"
+    )
     # Equal scales, where a fit of two `Gamma`s often starts.
     equal_scale_prob = DistributionsInference.to_logdensity(
         convolved(Gamma(2.0, 1.0), Gamma(3.0, 1.0)), _GAMMA_DATA
