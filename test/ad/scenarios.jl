@@ -255,3 +255,63 @@ end
         scenario_kwargs = (; category = :dynamicppl)
     )
 end
+
+# A compiled tape is recorded at one point and used at others. A parameter's
+# range is checked again at each, whichever side the tape was recorded on.
+@testitem "ReverseDiff (compiled) checks ranges on replay" tags = [
+    :ad, :reversediff_compiled,
+] setup = [ADHelpers] begin
+    using Bijectors, DistributionsInference
+    using DistributionsInference: logdensity, to_logdensity
+    using DistributionsInference.Distributions: Gamma, Normal, Poisson
+
+    function replays_match(prob, points)
+        score(x) = logdensity(prob, x)
+        return all(Iterators.product(points, points)) do (recorded, x)
+            tape = ReverseDiff.compile(
+                ReverseDiff.GradientTape(score, recorded)
+            )
+            result = ReverseDiff.DiffResults.GradientResult(x)
+            ReverseDiff.gradient!(result, tape, x)
+            value = ReverseDiff.DiffResults.value(result)
+            isequal(value, score(x)) || value ≈ score(x) || return false
+            gradient = ReverseDiff.DiffResults.gradient(result)
+            value == -Inf && return iszero(gradient)
+            # The rate of a `Poisson` has no gradient at zero.
+            fresh = ReverseDiff.gradient(score, x)
+            return any(isnan, fresh) || gradient ≈ fresh
+        end
+    end
+
+    priors = Dict(:alpha => Normal(2, 2))
+    gamma = with_priors(Gamma(2.0, 2.0); priors)
+    data = [0.2, 0.4]
+    # Inside, outside, and on the end, where the law does not exist.
+    points = [[2.0, 1.0], [-1.5, 2.0], [1.0, 0.0], [0.7, 3.0]]
+    @test replays_match(to_logdensity(gamma, data), points)
+    # A `Poisson` exists on the end.
+    @test replays_match(
+        to_logdensity(Poisson(1.0), [0, 0]), [[0.0], [1.2], [-1.0]]
+    )
+    # Far out, an unconstrained value rounds to the end of its range.
+    @test replays_match(
+        to_logdensity(gamma, data; unconstrained = true),
+        [[0.7, 0.2], [0.1, -800.0], [2.0, -1.0]]
+    )
+end
+
+@testitem "ForwardDiff scores a value on the end of its range" tags = [
+    :ad, :forwarddiff,
+] setup = [ADHelpers] begin
+    using DistributionsInference
+    using DistributionsInference: logdensity, to_logdensity
+    using DistributionsInference.Distributions: Gamma, Poisson
+
+    score(prob, x) = ForwardDiff.value(
+        logdensity(prob, [ForwardDiff.Dual(v, 1.0) for v in x])
+    )
+    gamma = to_logdensity(Gamma(2.0, 2.0), [0.2, 0.4])
+    @test score(gamma, [1.0, 0.0]) == -Inf
+    counts = to_logdensity(Poisson(1.0), [0, 0])
+    @test score(counts, [0.0]) ≈ logdensity(counts, [0.0])
+end

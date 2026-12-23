@@ -8,6 +8,7 @@ version = "0.2.0"
 ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 DocStringExtensions = "ffbed154-4ef7-542d-bbb7-c09d3a79fcae"
+EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 FlexiChains = "4a37a8b9-6e57-4b92-8664-298d46e639f7"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 LogDensityProblems = "6fdf6af0-433a-55f7-b3ed-c6c6e0b8df7c"
@@ -22,6 +23,7 @@ ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 DynamicPPL = "366bfd00-2699-11ea-058f-f148b4cae6d8"
 LoweredDistributions = "8539b7eb-0b85-40d0-a8a6-65093c3d0137"
 ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
+ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
 Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [extensions]
@@ -31,10 +33,12 @@ DistributionsInferenceConvolvedDistributionsExt = "ConvolvedDistributions"
 DistributionsInferenceDynamicPPLExt = "DynamicPPL"
 DistributionsInferenceLoweredDistributionsExt = "LoweredDistributions"
 DistributionsInferenceModifiedDistributionsExt = "ModifiedDistributions"
+DistributionsInferenceReverseDiffExt = "ReverseDiff"
 DistributionsInferenceWrenExt = "Wren"
 
 [sources]
 ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "edd4665cf4474fc70c452018319feaef32d6bcfb"}
+EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 
 [compat]
 Bijectors = "0.13, 0.14, 0.15, 0.16"
@@ -44,12 +48,14 @@ ConvolvedDistributions = "0.5"
 Distributions = "0.25.130"
 DocStringExtensions = "0.9, 0.10"
 DynamicPPL = "0.40, 0.41, 0.42"
+EpiAwareADTools = "0.2.5"
 FlexiChains = "0.6.14, 0.7"
 LogDensityProblems = "2"
 LoweredDistributions = "0.2"
 ModifiedDistributions = "0.2"
 PrecompileTools = "1"
 Random = "1"
+ReverseDiff = "1.15"
 LinearAlgebra = "1"
 Statistics = "1"
 Wren = "0.2"

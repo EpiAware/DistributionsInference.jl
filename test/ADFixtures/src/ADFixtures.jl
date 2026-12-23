@@ -476,6 +476,25 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [0.7, 0.2], (Constant(wrapped_gamma),),
         "unconstrained wrapper logdensity (Gamma shape and scale)"
     )
+    # Priors of two types, on an identity and a log link.
+    wrapped_lognormal = DistributionsInference.to_logdensity(
+        LogNormal(0.5, 0.6), _GAMMA_DATA; unconstrained = true
+    )
+    scen(
+        _engine_target, [0.4, -0.3], (Constant(wrapped_lognormal),),
+        "unconstrained wrapper logdensity (LogNormal)"
+    )
+    # A pool whose population is estimated, with its members on their own scale.
+    population = uncertain(LogNormal(0.5, 0.3); mu = Normal(0.5, 0.5))
+    pooled(shape) = uncertain(Gamma(shape, 1.0); alpha = pool(:g, population))
+    wrapped_pool = DistributionsInference.to_logdensity(
+        compose((north = pooled(1.8), south = pooled(2.2))), _COMPOSED_DATA;
+        unconstrained = true
+    )
+    scen(
+        _engine_target, [0.6, 0.2, -0.4], (Constant(wrapped_pool),),
+        "unconstrained wrapper logdensity (non-centred pool)"
+    )
 
     # --- The composed-distribution methods --------------------------------
     composed_prob = DistributionsInference.to_logdensity(

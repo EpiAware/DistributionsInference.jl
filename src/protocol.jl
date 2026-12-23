@@ -22,6 +22,7 @@ each a `NamedTuple` with fields:
   array. `product_distribution(priors)` gives each element its own prior.
 - `support`: the `(lower, upper)` bounds of the parameter's admissible domain,
   or of every element of an array. It is `nothing` when they are not known.
+  An estimated value outside them scores `-Inf`.
 
 An array takes one entry of the flat vector per element, in column-major
 order.

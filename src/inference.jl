@@ -158,6 +158,11 @@ Three results share this one verb, picked by the keyword and the optional
 draws with no chain of their own: a `dim x ndraws` matrix or an
 `ndraws`-length vector of `dim`-length vectors, built into a chain through
 [`to_chain`](@ref).
+Raw draws from a sampler run on a problem are read with that problem in place
+of `obj`, as in `from_inference(prob, draws)`.
+They are taken on its own scale, so those of
+`to_logdensity(obj, data; unconstrained = true)` are mapped back first.
+A raw draw outside the range of its parameter is an `ArgumentError`.
 An object that estimates nothing has no draws to read, and is an
 `ArgumentError`.
 
@@ -282,8 +287,15 @@ function from_inference(obj, chain, reduction = nothing; kwargs...)
 end
 
 function from_inference(
-        obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}},
-        reduction = nothing;
+        prob::_Problem, draws::_RawDraws, reduction = nothing; kwargs...
+    )
+    return from_inference(
+        template(prob), _parameter_draws(prob, draws), reduction; kwargs...
+    )
+end
+
+function from_inference(
+        obj, raw::_RawDraws, reduction = nothing;
         draws = nothing, nchains::Int = 1, rng = Random.default_rng(),
         each::Bool = false, kwargs...
     )
@@ -293,22 +305,6 @@ function from_inference(
     return from_inference(
         obj, to_chain(obj, raw; nchains = nchains), reduction;
         draws = draws, rng = rng, each = each
-    )
-end
-
-# A duplicate dotted name would collide in the returned `NamedTuple`.
-function _require_unique_parameter_names(f::Symbol, names::Tuple)
-    length(names) == length(Set(names)) && return names
-    counts = Dict{Symbol, Int}()
-    for n in names
-        counts[n] = get(counts, n, 0) + 1
-    end
-    dupes = [n for (n, c) in counts if c > 1]
-    throw(
-        ArgumentError(
-            "`$f` needs unique estimated parameter names; " *
-                "parameter_rows(obj) gives duplicate dotted name(s) $(dupes)"
-        )
     )
 end
 
@@ -333,9 +329,9 @@ column the same length), so `DataFrame(result)` (or any other Tables.jl
 consumer) works with **no Tables.jl dependency** on this package's part.
 The interface is the promise, not a wrapper type this package defines.
 
-`chain` also accepts raw draws with no chain of their own; see
-[`from_inference`](@ref) for the accepted forms and the
-`nchains` keyword.
+`chain` also accepts raw draws with no chain of their own, for `obj` or for a
+problem in its place; see [`from_inference`](@ref) for the accepted forms and
+the `nchains` keyword.
 
 # Arguments
 - `obj`: the fittable object the draws were sampled for.
@@ -396,8 +392,8 @@ function to_parameters(
     _require_estimated(:to_parameters, obj)
     idx = _resolve_pooled_draws(_pooled_ndraws(chain), draws, rng)
     rows = estimated_rows(obj)
+    _require_unique_names(:to_parameters, rows)
     names = Tuple(row.name for row in rows)
-    _require_unique_parameter_names(:to_parameters, names)
     vals = Tuple(vec(_chain_column(chain, row.name))[idx] for row in rows)
     return NamedTuple{names}(vals)
 end
@@ -406,8 +402,14 @@ function to_parameters(obj, chain; kwargs...)
     return _wrong_chain_type(:to_parameters, chain)
 end
 
+function to_parameters(prob::_Problem, draws::_RawDraws; kwargs...)
+    return to_parameters(
+        template(prob), _parameter_draws(prob, draws); kwargs...
+    )
+end
+
 function to_parameters(
-        obj, raw::Union{AbstractMatrix, AbstractVector{<:AbstractVector}};
+        obj, raw::_RawDraws;
         draws = nothing, nchains::Int = 1, rng = Random.default_rng(), kwargs...
     )
     _check_keywords(:to_parameters, kwargs, (:draws, :nchains, :rng))

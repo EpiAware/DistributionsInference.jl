@@ -715,3 +715,27 @@ end
     @test DynamicPPL.logjoint(cm, DynamicPPL.VarInfo(cm)) ≈
         DistributionsInference.logdensity(prob, x)
 end
+
+@testitem "the models score a value outside its range as -Inf" setup = [
+    TuringFixture,
+] begin
+    using DynamicPPL, Wren
+    using DistributionsInference: to_turing, to_wren
+
+    # The prior allows a negative shape, which no `Gamma` has.
+    leaf = with_priors(
+        Gamma(2.0, 1.5); priors = Dict(:alpha => Normal(2.0, 2.0))
+    )
+    data = [1.5, 2.0, 3.2]
+    prob = DistributionsInference.to_logdensity(leaf, data)
+    turing = DynamicPPL.LogDensityFunction(to_turing(leaf, data))
+    wren = to_wren(leaf, data)
+    for x in ([-0.5, 1.2], [2.2, 1.2])
+        expected = DistributionsInference.logdensity(prob, x)
+        @test DynamicPPL.LogDensityProblems.logdensity(turing, x) ≈ expected
+        values = Wren.VarNamedTuple(
+            Dict(Wren.@vn(θ) => (alpha = x[1], theta = x[2]))
+        )
+        @test Wren.logjoint(wren, values) ≈ expected
+    end
+end
