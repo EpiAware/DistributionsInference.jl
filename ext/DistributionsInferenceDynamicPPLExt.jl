@@ -92,18 +92,26 @@ end
     end
 end
 
-@model function _fit_turing_model(prob::FitLogDensity, priors, vns, slots)
-    first_param, __varinfo__ = _assume_or_observe!!(
-        __model__.context, first(priors), first(vns), __varinfo__
+# The body of the model, as a call of its own so that the model function is
+# small enough to be inlined. A call to that copies the model, with the data
+# beside the parameters, and Enzyme refuses the copy without runtime activity.
+@noinline function _draw_and_score(context, vi, prob, priors, vns, slots)
+    first_param, vi = _assume_or_observe!!(
+        context, first(priors), first(vns), vi
     )
     θ = Vector{eltype(first_param)}(undef, _dimension(prob))
     θ = _write_slot!(θ, first(slots), first_param)
-    θ, __varinfo__ = _draw_rows(
-        __model__.context, priors, vns, slots, θ, __varinfo__
-    )
+    θ, vi = _draw_rows(context, priors, vns, slots, θ, vi)
     law, score = _checked_score_law(
         prob.obj, prob.scored_data, prob.loglik, prob.bounds, prob.extra_state,
         prob.concrete_fields, θ
+    )
+    return law, score, vi
+end
+
+@model function _fit_turing_model(prob::FitLogDensity, priors, vns, slots)
+    law, score, __varinfo__ = _draw_and_score(
+        __model__.context, __varinfo__, prob, priors, vns, slots
     )
     DynamicPPL.@addlogprob! score
     return law

@@ -70,6 +70,26 @@ end
     test_gradients("Mooncake reverse")
 end
 
+# Only a law that holds arrays, such as a piecewise hazard, needs runtime
+# activity.
+@testitem "Enzyme takes a Turing model without runtime activity" tags = [
+    :ad, :enzyme, :enzyme_reverse, :enzyme_forward,
+] setup = [ADHelpers] begin
+    using ADTypes: AutoEnzyme
+
+    for scenario in ADFixtures.scenarios(; category = :dynamicppl)
+        occursin("to_turing model", scenario.name) || continue
+        reference = gradient(
+            scenario.f, AutoForwardDiff(), scenario.x, scenario.contexts...
+        )
+        for mode in (Enzyme.Forward, Enzyme.Reverse)
+            backend = AutoEnzyme(; mode, function_annotation = Enzyme.Const)
+            @test reference ≈
+                gradient(scenario.f, backend, scenario.x, scenario.contexts...)
+        end
+    end
+end
+
 # A compiled tape is recorded at one point and used at others. A parameter's
 # range is checked again at each, whichever side the tape was recorded on.
 @testitem "ReverseDiff (compiled) checks ranges on replay" tags = [
