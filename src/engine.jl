@@ -6,9 +6,16 @@ function _default_loglik(obj, data)
     return sum(record -> Distributions.logpdf(obj, record), data)
 end
 
+# Whether `logpdf(obj, records)` shares work between the records, so that a
+# whole vector costs less than one call for each.
+_one_pass(obj) = false
+
 # A loop, because `sum` calls its function from several places and Enzyme
 # compiles the density again for each.
 function _default_loglik(obj, data::AbstractVector)
+    if eltype(data) <: Real && _one_pass(obj)
+        return sum(Distributions.logpdf(obj, data))
+    end
     total = Distributions.logpdf(obj, data[begin])
     for i in (firstindex(data) + 1):lastindex(data)
         total += Distributions.logpdf(obj, data[i])
@@ -26,9 +33,15 @@ end
 # sees the untouched `data` it was handed at construction.
 _prepare_scored_data(obj, data, loglik) = data
 function _prepare_scored_data(obj, data, ::typeof(_default_loglik))
-    return _count_repeats(_prepare_default_loglik_data(obj, data))
+    return _count_repeats(_prepare_default_loglik_data(obj, _narrow(data)))
 end
 _prepare_default_loglik_data(obj, data) = data
+
+# Records collected into a `Vector{Any}` have a narrower type in common.
+_narrow(data) = data
+function _narrow(data::AbstractVector)
+    return isconcretetype(eltype(data)) ? data : map(identity, data)
+end
 
 # The distinct records of a batch and how often each occurs. Delays recorded in
 # days repeat a few values many times, and a record scores the same each time.
@@ -57,9 +70,20 @@ end
 # rejected by strict Enzyme.
 function _default_loglik(obj, data::_RepeatedRecords)
     (; records, counts) = data
+    if eltype(records) <: Real && _one_pass(obj)
+        return _weighted_sum(counts, Distributions.logpdf(obj, records))
+    end
     total = counts[1] * Distributions.logpdf(obj, records[1])
     for i in 2:length(records)
         total += counts[i] * Distributions.logpdf(obj, records[i])
+    end
+    return total
+end
+
+function _weighted_sum(counts, values)
+    total = counts[1] * values[1]
+    for i in 2:length(counts)
+        total += counts[i] * values[i]
     end
     return total
 end
@@ -86,8 +110,8 @@ directly, so it is sampleable by any LogDensityProblems consumer.
 - `scored_data`: the batch `loglik` is actually called against, prepared once
   from `data` at construction. It is `data` for a `loglik` of your own. For the
   default one, a batch in which most records are repeats is held as the
-  distinct records and their counts, and `NamedTuple` records of a composed
-  distribution are converted to vectors.
+  distinct records and their counts. `NamedTuple` records of a composed
+  distribution are converted to vectors, or grouped by which dates are missing.
 - `flat_priors`: the estimated rows' priors, one per row in
   [`parameter_rows`](@ref) order,
   collected once at construction. An estimated row scored through

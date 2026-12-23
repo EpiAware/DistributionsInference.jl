@@ -41,9 +41,10 @@ using CensoredDistributions: CensoredDistributions, double_interval_censored,
 using ModifiedDistributions: ModifiedDistributions, affine, modify
 using ReparameterisedDistributions: ReparameterisedDistributions, reparameterise
 using ModifiedDistributions: piecewise_effect, thin
-using ConvolvedDistributions: ConvolvedDistributions, convolved, difference
+using ConvolvedDistributions: ConvolvedDistributions, compound, convolved,
+    difference
 using ComposedDistributions: ComposedDistributions, compose, pool,
-    sequential, shared, uncertain
+    resolve, sequential, shared, uncertain
 using DynamicPPL: DynamicPPL
 using LoweredDistributions: LoweredDistributions, PhaseType, PhaseTypeDist
 using LogDensityProblems: LogDensityProblems
@@ -611,6 +612,20 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [1.1, 1.0, 0.3, 0.9], (Constant(diff_prob),),
         "difference engine logdensity (Normal - Normal)"
     )
+    # Cluster sizes with zeros and repeats, scored in one pass: counted when
+    # most are repeats, and as they are otherwise.
+    clusters = compound(
+        Distributions.NegativeBinomial(2.0, 0.3), Distributions.Poisson(1.5)
+    )
+    for (label, sizes) in (
+            ("counted", [7, 0, 3, 7, 0, 7, 3, 0]), ("each once", [4, 0, 9]),
+        )
+        prob = DistributionsInference.to_logdensity(clusters, sizes)
+        scen(
+            _engine_target, [1.7, 0.4, 1.2], (Constant(prob),),
+            "compound engine logdensity (cluster sizes, $label)"
+        )
+    end
     # A shared component is one parameter set across nesting levels
     # (`reconstruct_rows` builds it once and reuses it).
     inc = shared(:inc, Normal(0.8, 0.9))
@@ -807,6 +822,36 @@ function _dynamicppl_scenarios(; with_reference::Bool)
             with_reference = with_reference
         )
     )
+    onset_admit = uncertain(LogNormal(1.0, 0.5); mu = Normal(1.0, 0.3))
+    for (label, tree, record) in (
+            (
+                "one step", sequential(:onset_admit => onset_admit),
+                (onset = 0.0, admit = 2.0),
+            ),
+            (
+                "a split",
+                sequential(
+                    :onset_admit => onset_admit,
+                    :outcome => resolve(
+                        :death => (LogNormal(0.5, 0.4), 0.3),
+                        :discharge => (Gamma(2.0, 1.0), 0.7)
+                    )
+                ),
+                (onset = 0.0, admit = 2.0, death = 4.0, discharge = missing),
+            ),
+        )
+        tree_ldf = DynamicPPL.LogDensityFunction(
+            DistributionsInference.to_turing(tree, [record])
+        )
+        push!(
+            out,
+            _scenario(
+                _turing_target, [1.1], (Constant(tree_ldf),),
+                "to_turing model logdensity (event tree with $label)";
+                with_reference = with_reference
+            )
+        )
+    end
     # A larger model that uses the law the fit returns.
     counts_ldf = DynamicPPL.LogDensityFunction(
         _counts_model(
@@ -933,6 +978,7 @@ function benchmark_scenario_names()
         "censored leaf engine logdensity (100 daily records)",
         "modified leaf engine logdensity (affine Gamma)",
         "convolved engine logdensity (Normal + Normal)",
+        "compound engine logdensity (cluster sizes, counted)",
         "engine logdensity (reparameterised negative binomial)",
     ]
 end

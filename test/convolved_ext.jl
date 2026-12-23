@@ -186,3 +186,49 @@ end
     twice = convolved(shared(:a, Gamma(2.0, 1.0)), shared(:a, Gamma(2.0, 1.0)))
     @test length(to_logdensity(twice, [1.0]).slots) == 2
 end
+
+@testitem "a compound law is fitted through its count and its terms" begin
+    using ConvolvedDistributions, Distributions
+    using DistributionsInference: from_inference, reconstruct_rows,
+        to_logdensity
+
+    d = compound(NegativeBinomial(2.0, 0.3), Poisson(1.5))
+    @test [row.name for row in parameter_rows(d)] ==
+        [Symbol("count.r"), Symbol("count.p"), Symbol("summand.lambda")]
+    rebuilt = reconstruct_rows(d, [1.2, 0.4, 2.5])
+    @test rebuilt.count == NegativeBinomial(1.2, 0.4)
+    @test rebuilt.summand == Poisson(2.5)
+    @test rebuilt.method == d.method
+    fitted = from_inference(to_logdensity(d, [3, 0]), [1.2, 0.4, 2.5])
+    @test fitted.count == rebuilt.count && fitted.summand == rebuilt.summand
+end
+
+@testitem "records scored in one pass match one call for each" begin
+    using CensoredDistributions, Distributions
+    using ConvolvedDistributions
+    using ConvolvedDistributions: Convolved
+    using DistributionsInference: logdensity, to_logdensity
+
+    each(d, data) = sum(x -> logpdf(d, x), data)
+    delay = Gamma(2.0, 1.5)
+    laws = (
+        compound(Poisson(4.0), Poisson(2.0)),
+        compound(NegativeBinomial(2.0, 0.3), NegativeBinomial(1.5, 0.4)),
+        convolved(Normal(0.5, 0.8), Normal(0.4, 0.6)),
+        convolved(delay, LogNormal(0.5, 0.4)),
+        double_interval_censored(delay, Uniform(0, 1); interval = 1.0),
+    )
+    # Zeros and repeats out of order, too few repeats to count, and one record.
+    batches = ([7, 0, 3, 7, 0, 7, 3, 0], [4, 0, 9, 4], [2])
+    for d in laws, batch in batches
+        data = d isa Convolved ? batch .+ 0.5 : batch
+        @test DistributionsInference._one_pass(d)
+        x = [row.value for row in parameter_rows(d)] .* 0.9
+        @test logdensity(to_logdensity(d, data), x) ≈
+            logdensity(to_logdensity(d, data; loglik = each), x)
+    end
+    # A record with no probability still gives a score of -Inf.
+    impossible = to_logdensity(laws[1], [3, -1, 3, 3])
+    @test logdensity(impossible, [4.0, 2.0]) == -Inf
+    @test logdensity(to_logdensity(laws[1], Int[]), [4.0, 2.0]) isa Real
+end

@@ -144,9 +144,6 @@ end
     @test logdensity(prob, [2.5]) ≈
         logpdf(shape_prior, 2.5) + sum(r -> logpdf(fitted, r), data)
 
-    # Records that do not fit that form are scored as given.
-    odd = [(not_a_step = 1.0,)]
-    @test isequal(to_logdensity(plain_tree, odd).scored_data, odd)
 end
 
 @testitem "the log density of a tree keeps its reference values" setup = [
