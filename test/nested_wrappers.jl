@@ -85,6 +85,7 @@ end
     NestedFixture,
 ] begin
     using ComposedDistributions: sequential
+    using ForwardDiff
 
     chain(shape) = sequential(:a => shape, :b => LogNormal(0.5, 0.4))
     prior = LogNormal(0.0, 1.0)
@@ -98,8 +99,13 @@ end
         )
         d = wrap(chain(uncertain(Gamma(2.0, 1.0); alpha = prior)))
         @test row_names(d) == [Symbol("a.alpha")]
-        @test logdensity(to_logdensity(d, data), [2.5]) ≈
+        prob = to_logdensity(d, data)
+        @test logdensity(prob, [2.5]) ≈
             logpdf(prior, 2.5) +
             sum(logpdf.(wrap(chain(Gamma(2.5, 1.0))), data))
+        slope = ForwardDiff.gradient(x -> logdensity(prob, x), [2.5])
+        step = 1.0e-5
+        rise = logdensity(prob, [2.5 + step]) - logdensity(prob, [2.5 - step])
+        @test only(slope) ≈ rise / (2 * step) rtol = 1.0e-5
     end
 end
