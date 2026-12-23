@@ -123,6 +123,35 @@ end
     @test replays_match(to_logdensity(tree, [[0.3, 1.0], [2.0, 1.0]]), bounds)
 end
 
+# The law a Turing model returns follows the tape, and where there is none the
+# score is `-Inf` and no part of the gradient is `NaN`.
+@testitem "ReverseDiff (compiled) replays a model that uses the law" tags = [
+    :ad, :reversediff_compiled,
+] setup = [ADHelpers] begin
+    model = only(
+        s for s in ADFixtures.scenarios(; category = :dynamicppl)
+            if occursin("larger model", s.name)
+    )
+    score(x) = model.f(x, map(c -> c.data, model.contexts)...)
+    points = ([2.0, 1.5], [1.2, 0.7], [3.0, 0.4])
+    for recorded in points
+        tape = ReverseDiff.compile(ReverseDiff.GradientTape(score, recorded))
+        for x in (points..., [-1.0, 1.0], [2.0, -0.5])
+            result = ReverseDiff.DiffResults.GradientResult(x)
+            ReverseDiff.gradient!(result, tape, x)
+            value = ReverseDiff.DiffResults.value(result)
+            gradient = ReverseDiff.DiffResults.gradient(result)
+            if all(>(0), x)
+                @test value ≈ score(x)
+                @test gradient ≈ ForwardDiff.gradient(score, x)
+            else
+                @test value == score(x) == -Inf
+                @test all(isfinite, gradient)
+            end
+        end
+    end
+end
+
 @testitem "ForwardDiff scores a value on the end of its range" tags = [
     :ad, :forwarddiff,
 ] setup = [ADHelpers] begin

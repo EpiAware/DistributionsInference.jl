@@ -26,6 +26,9 @@ explicitly unless that backend is loaded.
 `VNChain` directly by mapping `θ`'s named fields back onto `obj`'s dotted
 names.
 
+The model returns the law built from its parameters, or `nothing` where they
+give no law and the log-density is `-Inf`, as [`to_turing`](@ref) does.
+
 An estimated row with no prior of its own (`prior === nothing`, scored through
 [`extra_logprior`](@ref)) has a flat density on its `support`.
 Drawing it from the prior alone gives a start point, not a prior draw.
