@@ -1,165 +1,119 @@
 # # [Fitting a composed distribution](@id composed-distributions)
 #
-# A tree built with
-# [ComposedDistributions](https://composeddistributions.epiaware.org/dev/) is
-# fittable as it stands.
-# Loading both packages activates an extension that maps the tree's own
-# `composed_to_table` onto this package's row schema, so every verb from
-# [Fitting a custom distribution](@ref custom-distribution) works on the tree.
-#
-# This tutorial fits a two-event pathway with `Wren`, then fits a partially
-# pooled tree.
+# A tree of delays built with [ComposedDistributions](https://composeddistributions.epiaware.org/dev/) is fitted in the same way as a single one.
+# This tutorial fits a hospital pathway, then shares information between districts.
 
 using DistributionsInference, Distributions, Random
+using DistributionsInference: from_inference, to_wren
 using ComposedDistributions
-using ComposedDistributions: compose, uncertain, pool, event
+using ComposedDistributions: event, pool
+using Wren, ForwardDiff
+using AlgebraOfGraphics, CairoMakie
+
+CairoMakie.activate!(type = "png", px_per_unit = 2)
+# ## Say what is unknown
+#
+# [`uncertain`](https://composeddistributions.epiaware.org/dev/lib/public) gives a parameter a prior.
+# Here the shape of each delay is unknown and the scale is fixed.
 
 tree = compose(
     (
-        onset_admit = uncertain(Gamma(2.0, 1.0); alpha = LogNormal(log(2.0), 0.2)),
-        admit_death = LogNormal(0.5, 0.4),
+        onset_admit = uncertain(Gamma(2.0, 1.0); alpha = LogNormal(1.0, 0.5)),
+        onset_report = uncertain(Gamma(2.0, 2.0); alpha = LogNormal(1.0, 0.5)),
     )
 )
 
-# ## What the tree declares
+# ## Fit it
 #
-# [`parameter_rows`](@ref) reports every parameter in the tree, keyed by
-# `edge.parameter`.
-# The `onset_admit` shape carries the prior attached by `uncertain`, so it is
-# estimated; everything else has no prior and stays at its value.
+# The data are 100 patients simulated with shapes of 4 and 1.5.
 
-parameter_rows(tree)
+truth = compose((onset_admit = Gamma(4.0, 1.0), onset_report = Gamma(1.5, 2.0)))
+patients = [rand(Xoshiro(i), truth) for i in 1:100]
 
-# One row of the four carries a prior, so the fit has one parameter.
+function sample_fit(tree, records)
+    return Wren.nuts(
+        Xoshiro(1), to_wren(tree, records), 500, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
+end
+chain = sample_fit(tree, patients);
 
-DistributionsInference.flat_dimension(tree)
+# The fit comes back as trees, and `event` finds a delay by its name.
 
-# ## Fitting it
-#
-# A tree simulates the records it scores, so the data here are 200 draws from
-# the tree itself, each a named delay per event.
-# A fit should land near the shape those draws were generated at, 2.
+fits = from_inference(tree, chain; each = true)
 
-rng = Xoshiro(1)
-tree_data = [rand(rng, tree) for _ in 1:200]
-tree_data[1]
-
-# From here the calls are the ones the hand-written distribution used, pointed
-# at `tree`.
-# [`distribution_to_wren`](@ref) builds the model over a tree, one stochastic
-# parameter block across every estimated row, and `Wren.nuts` samples it.
-# A tree's own dotted row names come back on the chain with no manual
-# construction.
-
-using Wren, ForwardDiff
-
-tree_model = distribution_to_wren(tree, tree_data)
-chain = Wren.nuts(
-    Random.Xoshiro(1), tree_model, 300, 1;
-    adtype = Wren.AutoForwardDiff(), progress = false
+ts = collect(0.0:0.1:12.0)
+function densities(name)
+    at = [pdf(event(fit, name), t) for t in ts, fit in fits]
+    return (
+        t = ts, lower = [quantile(row, 0.05) for row in eachrow(at)],
+        upper = [quantile(row, 0.95) for row in eachrow(at)],
+        truth = pdf.(event(truth, name), ts),
+        delay = fill(string(name), length(ts)),
+    )
+end
+draw(
+    (data(densities(:onset_admit)) + data(densities(:onset_report))) * (
+        mapping(:t, :lower, :upper, color = :delay => "") *
+            visual(Band, alpha = 0.4) +
+            mapping(:t, :truth, color = :delay => "") *
+            visual(Lines, linestyle = :dash)
+    );
+    axis = (xlabel = "Delay (days)", ylabel = "Density")
 )
-fitted = inference_to_distribution(tree, chain, mean)
 
-# The fit comes back as a tree, so its nodes are reachable by name.
+# Each band holds 90% of the fitted densities, and the dashed lines are the delays the data came from.
 
-event(fitted, :onset_admit)
-
-# ## Partial pooling
+# ## Share information between districts
 #
-# `pool` ties a parameter across branches through a shared population
-# distribution, so three districts share what they know about their delay
-# without being forced to agree.
+# Three districts have similar delays, but the south has only three patients.
+# `pool` draws the shape in each district from one distribution, which is estimated too.
 
 population = uncertain(
-    LogNormal(log(2.0), 0.3);
-    mu = Normal(log(2.0), 0.2),
-    sigma = truncated(Normal(0.0, 0.3); lower = 0.0)
+    LogNormal(1.0, 0.3);
+    mu = Normal(1.0, 0.5), sigma = truncated(Normal(0.0, 0.3); lower = 0.0)
 )
-pooled = compose(
-    (
-        north = uncertain(Gamma(2.0, 1.0); alpha = pool(:district, population)),
-        east = uncertain(Gamma(2.0, 1.0); alpha = pool(:district, population)),
-        south = uncertain(Gamma(2.0, 1.0); alpha = pool(:district, population)),
-    )
+together() = uncertain(Gamma(2.0, 1.0); alpha = pool(:district, population))
+alone() = uncertain(Gamma(2.0, 1.0); alpha = LogNormal(1.0, 1.0))
+
+districts = (:north, :east, :south)
+tree_of(leaf) = compose(NamedTuple{districts}(ntuple(_ -> leaf(), 3)))
+pooled, separate = tree_of(together), tree_of(alone)
+
+district_truth = compose(
+    (north = Gamma(3.0, 1.0), east = Gamma(3.6, 1.0), south = Gamma(3.3, 1.0))
 )
-
-[row.name for row in DistributionsInference.estimated_rows(pooled)]
-
-# A location-scale population is reparameterised non-centred, so what is
-# estimated is the population's two hyperparameters and one standard normal
-# offset per district.
-# The estimation boundary moved and the fitting code is unchanged.
-
-pooled_data = [rand(rng, pooled) for _ in 1:200]
-pooled_chain = Wren.nuts(
-    Random.Xoshiro(1), distribution_to_wren(pooled, pooled_data), 300, 1;
-    adtype = Wren.AutoForwardDiff(), progress = false,
-    init = Wren.FromUnconstrainedInterval(-0.1, 0.1),
-    initial_stepsize = 0.01
-)
-
-# The readback puts the offsets back through the population, so a district's
-# shape comes out rather than its offset.
-
-event(inference_to_distribution(pooled, pooled_chain, mean), :north)
-
-# ## The one tree PPL samplers refuse
-#
-# A centred pool scores its members against the reconstructed population rather
-# than against a fixed prior of their own, and neither `Wren` nor `DynamicPPL`
-# has a sampling path for that yet.
-# `distribution_to_wren` (like `distribution_to_turing`) says so instead of
-# mis-scoring the model.
-
-centred_pool() = pool(:region, LogNormal(log(2.0), 0.3); noncentred = false)
-centred = compose(
-    (
-        north = uncertain(Gamma(2.0, 1.0); alpha = centred_pool()),
-        south = uncertain(Gamma(2.0, 1.0); alpha = centred_pool()),
-    )
-)
-
-centred_data = [rand(rng, centred) for _ in 1:200]
-
-try
-    distribution_to_wren(centred, centred_data)
-catch err
-    println(sprint(showerror, err))
+function district_record(i)
+    r = rand(Xoshiro(i), district_truth)
+    return i <= 3 ? r : merge(r, (south = missing,))
 end
+records = [district_record(i) for i in 1:60];
 
-# The log-density route has no such gap, and a sampler driven by hand reads it
-# on the *constrained* scale directly.
-# The trade is the hand-written `-Inf` guard a random-walk proposal needs
-# there, since nothing stops it stepping `alpha` negative.
-# (`unconstrained = true` would need a per-row prior to build its transform,
-# which a centred row's `extra_logprior` term does not have.)
+# The pooled estimate for the south borrows from the other two districts, so it is less uncertain than one made on its own.
 
-centred_prob = distribution_to_logdensity(centred, centred_data)
-
-function constrained_walk(rng, prob, x, niters; stepsize = 0.05)
-    lp = DistributionsInference.logdensity(prob, x)
-    draws = Vector{Vector{Float64}}(undef, niters)
-    for i in 1:niters
-        proposal = x .+ stepsize .* randn(rng, length(x))
-        lp_new = any(<=(0), proposal) ? -Inf :
-            DistributionsInference.logdensity(prob, proposal)
-        if log(rand(rng)) < lp_new - lp
-            x, lp = proposal, lp_new
-        end
-        draws[i] = copy(x)
-    end
-    return draws
+function shapes(tree, label)
+    fits = from_inference(tree, sample_fit(tree, records); each = true)
+    draws = [[shape(event(fit, d)) for fit in fits] for d in districts]
+    return (
+        district = collect(string.(districts)), estimate = median.(draws),
+        lower = quantile.(draws, 0.05), upper = quantile.(draws, 0.95),
+        fit = fill(label, 3),
+    )
 end
+draw(
+    (data(shapes(separate, "separate")) + data(shapes(pooled, "pooled"))) * (
+        mapping(:district, :lower, :upper, color = :fit => "", dodge_x = :fit) *
+            visual(Rangebars, linewidth = 3) +
+            mapping(:district, :estimate, color = :fit => "", dodge_x = :fit) *
+            visual(Scatter, markersize = 12)
+    ),
+    scales(DodgeX = (; width = 0.4));
+    axis = (xlabel = "", ylabel = "Shape of the delay")
+)
 
-centred_start = Float64[row.value for row in DistributionsInference.estimated_rows(centred)]
-centred_draws = constrained_walk(Xoshiro(1), centred_prob, centred_start, 2000)[1001:end]
-centred_chain = DistributionsInference.draws_to_chain(centred, centred_draws)
-event(inference_to_distribution(centred, centred_chain, mean), :north)
+# With many patients in every district, `pool(...; noncentred = false)` often samples better.
 
 # ## Next
 #
-# - ComposedDistributions' [verb map](https://composeddistributions.epiaware.org/dev/explanation/concepts)
-#   covers `compose`, `uncertain`, `pool` and `update`, the verbs that built
-#   the trees here.
-# - [Public API](@ref public-api) lists the protocol this extension implements
-#   on a tree's behalf.
+# - [ComposedDistributions' concepts](https://composeddistributions.epiaware.org/dev/explanation/concepts) covers the functions that build trees.
+# - [Sampling with Turing](@ref turing-sampling) builds a Turing model from the same tree.

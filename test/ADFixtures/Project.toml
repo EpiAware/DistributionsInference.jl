@@ -19,21 +19,23 @@ DynamicPPL = "366bfd00-2699-11ea-058f-f148b4cae6d8"
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 LogDensityProblems = "6fdf6af0-433a-55f7-b3ed-c6c6e0b8df7c"
+Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
 DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 
 [sources]
 EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "674d90f08f16b30087e61aa593857871e905aa86"}
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "be2d7fb2294b72edf64160a4f4bb437ce4d9426c"}
-CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "6b62c2fd585c71e2272cafd809c262e00a6dbc87"}
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "2dc0ffda96bee3c6bbe14e225dd667f72197d1d3"}
+CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "ad5454d58e11ff2e531dfcc1e975d582f176e21d"}
 LoweredDistributions = {url = "https://github.com/EpiAware/LoweredDistributions.jl", rev = "34f2d5e51ab4729d35f8712e5c719b463b92b699"}
 ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "74fb5a0ad333942bae904172897e0b6f9f84cb59"}
 ReparameterisedDistributions = {url = "https://github.com/EpiAware/ReparameterisedDistributions.jl", rev = "aa7331dfe8ab4fbc78860b085239d965a4cb2ae5"}
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "851d9f00e1551984470efc299ed9d25b91a15624"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "034dd8376184dc2a1b38e1e8d444bd00555eaf37"}
 DistributionsInference = {path = "../.."}
 
 [compat]
+Mooncake = "0.5"
 Bijectors = "0.13, 0.14, 0.15, 0.16"
 CensoredDistributions = "0.3"
 ComposedDistributions = "0.2"

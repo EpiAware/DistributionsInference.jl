@@ -1,7 +1,6 @@
 # The PPL-neutral log-density engine: assembles a `FitLogDensity` from any
 # fit-protocol object (`protocol.jl`) and data, and evaluates its
 # (unnormalised) log-posterior over the estimated flat parameter vector.
-# Ported from ComposedDistributions.
 
 function _default_loglik(obj, data)
     return sum(record -> Distributions.logpdf(obj, record), data)
@@ -17,9 +16,43 @@ end
 # sees the untouched `data` it was handed at construction.
 _prepare_scored_data(obj, data, loglik) = data
 function _prepare_scored_data(obj, data, ::typeof(_default_loglik))
-    return _prepare_default_loglik_data(obj, data)
+    return _count_repeats(_prepare_default_loglik_data(obj, data))
 end
 _prepare_default_loglik_data(obj, data) = data
+
+# The distinct records of a batch and how often each occurs. Delays recorded in
+# days repeat a few values many times, and a record scores the same each time.
+struct _RepeatedRecords{R <: AbstractVector}
+    records::R
+    counts::Vector{Int}
+end
+
+# A batch with no records, which leaves the prior as the score. `false` adds
+# nothing to a number of any type.
+struct _NoRecords end
+_default_loglik(obj, ::_NoRecords) = false
+
+_count_repeats(data) = data
+function _count_repeats(data::AbstractVector)
+    isempty(data) && return _NoRecords()
+    records = unique(data)
+    2 * length(records) <= length(data) || return data
+    position = Dict(record => i for (i, record) in enumerate(records))
+    counts = zeros(Int, length(records))
+    foreach(record -> counts[position[record]] += 1, data)
+    return _RepeatedRecords(records, counts)
+end
+
+# A loop, because a closure over the constant records next to an active law is
+# rejected by strict Enzyme.
+function _default_loglik(obj, data::_RepeatedRecords)
+    (; records, counts) = data
+    total = counts[1] * Distributions.logpdf(obj, records[1])
+    for i in 2:length(records)
+        total += counts[i] * Distributions.logpdf(obj, records[i])
+    end
+    return total
+end
 
 @doc "
 
@@ -30,7 +63,7 @@ log-posterior of a fittable object over its estimated flat parameter vector,
 with no PPL dependency: the template `obj`, the observed `data`, a `loglik`
 reducer scoring `data` against the object reconstructed at a draw, and the
 estimated rows' priors flattened once at construction. Build it with
-[`distribution_to_logdensity`](@ref); evaluate it on a flat vector with
+[`to_logdensity`](@ref); evaluate it on a flat vector with
 [`logdensity`](@ref). It also implements the `LogDensityProblems` interface
 directly, so it is sampleable by any LogDensityProblems consumer.
 
@@ -41,19 +74,22 @@ directly, so it is sampleable by any LogDensityProblems consumer.
 - `loglik`: a reducer `(obj, data) -> Real` (default sums `logpdf(obj,
   record)`).
 - `scored_data`: the batch `loglik` is actually called against, prepared once
-  from `data` at construction (`_prepare_scored_data`). Equal to `data`
-  unless `loglik` is the default reducer and an extension has registered a
-  cheaper per-evaluation form for `obj`'s and `data`'s shape (e.g.
-  `ComposedDistributions` converting a `NamedTuple`-record batch to its
-  `Missing`-admitting vector form once, rather than on every evaluation).
-- `flat_priors`: the estimated rows' priors, in [`parameter_rows`](@ref) order,
-  collected once at construction. An entry is `nothing` for an estimated row
-  scored instead through [`extra_logprior`](@ref) (an object-dependent prior;
-  see [`parameter_rows`](@ref)), which then contributes no per-row term. A tree
+  from `data` at construction. It is `data` for a `loglik` of your own. For the
+  default one, a batch in which most records are repeats is held as the
+  distinct records and their counts, and `NamedTuple` records of a composed
+  distribution are converted to vectors.
+- `flat_priors`: the estimated rows' priors, one per row in
+  [`parameter_rows`](@ref) order,
+  collected once at construction. An estimated row scored through
+  [`extra_logprior`](@ref) has a flat density on its support here. A tree
   mixing several prior families makes this vector abstractly typed.
+- `slots`: where each of those rows sits in the flat vector, an index for a
+  number and a range for an array.
 - `grouped_priors`: the same priors grouped by concrete type, each group with
   the flat positions it scores, so [`logdensity`](@ref) sums them without a
   dynamic dispatch per row.
+- `bounds`: the range of each entry of the flat vector, from the `support` of
+  its row. A value outside its range scores `-Inf`.
 - `extra_state`: [`extra_prior_state`](@ref)`(obj)`, collected once at
   construction and threaded into every [`extra_logprior`](@ref) call.
 - `concrete_fields`: `_concrete_field_candidates(obj)`, the concrete-field-
@@ -61,7 +97,7 @@ directly, so it is sampleable by any LogDensityProblems consumer.
   for a properly generic object.
 
 # See also
-- [`distribution_to_logdensity`](@ref): the assembler.
+- [`to_logdensity`](@ref): the assembler.
 - [`logdensity`](@ref): evaluate on a flat vector.
 "
 struct FitLogDensity{D, T, L, SD, FP, GP, ES, CF}
@@ -70,9 +106,62 @@ struct FitLogDensity{D, T, L, SD, FP, GP, ES, CF}
     loglik::L
     scored_data::SD
     flat_priors::FP
+    slots::Vector{Union{Int, UnitRange{Int}}}
     grouped_priors::GP
+    bounds::Vector{NTuple{2, Float64}}
     extra_state::ES
     concrete_fields::CF
+end
+
+# The density an estimated row takes when `extra_logprior` scores it instead of
+# a prior of its own: zero on the log scale inside the row's support. The
+# support is all that the unconstrained transform and a model's `~` site need.
+struct SupportFlat{T <: Real} <: Distributions.ContinuousUnivariateDistribution
+    lower::T
+    upper::T
+end
+
+SupportFlat(lower::Real, upper::Real) = SupportFlat(promote(lower, upper)...)
+
+Base.minimum(d::SupportFlat) = d.lower
+Base.maximum(d::SupportFlat) = d.upper
+Distributions.insupport(d::SupportFlat, x::Real) = d.lower <= x <= d.upper
+function Distributions.logpdf(d::SupportFlat, x::Real)
+    lp = zero(float(x))
+    return Distributions.insupport(d, x) ? lp : oftype(lp, -Inf)
+end
+
+# Both model backends draw every site once to find a start point, so this
+# returns a point inside the support. It is not a draw from the parameter's
+# prior.
+function Base.rand(rng::Random.AbstractRNG, d::SupportFlat)
+    lower, upper = isfinite(d.lower), isfinite(d.upper)
+    lower && upper && return d.lower + (d.upper - d.lower) * rand(rng)
+    lower && return d.lower + Random.randexp(rng)
+    upper && return d.upper - Random.randexp(rng)
+    return randn(rng)
+end
+
+function _flat_prior(row)
+    dims = _row_size(row)
+    if row.prior === nothing
+        isnothing(row.support) && _throw_no_range(row.name)
+        flat = SupportFlat(row.support...)
+        return isempty(dims) ? flat :
+            Distributions.product_distribution(fill(flat, dims))
+    end
+    size(row.prior) == dims || _throw_prior_size(row, dims)
+    return row.prior
+end
+
+@noinline function _throw_prior_size(row, dims)
+    throw(
+        ArgumentError(
+            "the prior of $(repr(row.name)) has size $(size(row.prior)) but " *
+                "its value has size $dims; for one prior per element use " *
+                "`product_distribution` on an array of priors of that size"
+        )
+    )
 end
 
 # The priors of one concrete type, with the flat positions they score. A fit
@@ -81,31 +170,114 @@ end
 # whatever the element types (a tracer in a prior's hyperparameters included),
 # and the number of groups is the number of distinct prior types, not the
 # number of rows.
-struct PriorGroup{P}
-    idx::Vector{Int}
+struct PriorGroup{P, I}
+    slots::Vector{I}
     priors::Vector{P}
 end
 
-function _group_priors(priors::AbstractVector)
-    types = unique(typeof.(priors))
-    return Tuple(
-        PriorGroup(
-            findall(p -> typeof(p) === T, priors),
-            T[p for p in priors if typeof(p) === T],
-        ) for T in types
-    )
+function _group_priors(priors::AbstractVector, slots)
+    terms = mapreduce(_terms, vcat, priors, slots; init = Tuple{Any, Any}[])
+    types = unique(typeof(prior) for (prior, _) in terms)
+    return map(Tuple(types)) do T
+        group = filter(term -> typeof(first(term)) === T, terms)
+        PriorGroup([slot for (_, slot) in group], T[p for (p, _) in group])
+    end
 end
+
+const _Independent = Union{
+    Distributions.Product, Distributions.ProductDistribution{<:Any, 0},
+}
+
+# The priors one row is scored by, with their slots. Independent elements are
+# scored one by one, because the `logpdf` of a product sums a generator, which
+# needs runtime activity under Enzyme.
+_terms(prior, slot) = [(prior, slot)]
+_terms(prior::_Independent, slot) = vec(collect(zip(_elements(prior), slot)))
+_elements(d::Distributions.Product) = d.v
+_elements(d::Distributions.ProductDistribution) = d.dists
+
+_group_read(group, k, x) =
+    _read_slot(x, group.slots[k], size(group.priors[k]))
 
 function FitLogDensity(obj, data, loglik)
     rows = estimated_rows(obj)
-    flat_priors = [row.prior for row in rows]
+    _require_unique_names(:to_logdensity, rows)
+    flat_priors = [_flat_prior(row) for row in rows]
+    slots = _row_slots(rows)
     extra_state = extra_prior_state(obj)
     concrete_fields = _concrete_field_candidates(typeof(obj), rows)
     scored_data = _prepare_scored_data(obj, data, loglik)
     return FitLogDensity(
-        obj, data, loglik, scored_data, flat_priors,
-        _group_priors(flat_priors), extra_state, concrete_fields
+        obj, data, loglik, scored_data, flat_priors, slots,
+        _group_priors(flat_priors, slots), _flat_bounds(rows, flat_priors),
+        extra_state, concrete_fields
     )
+end
+
+# The range of each entry of the flat vector, inside which both the law and the
+# prior exist.
+function _flat_bounds(rows, priors)
+    bounds = NTuple{2, Float64}[]
+    for (row, prior) in zip(rows, priors)
+        row_range, prior_range = _row_range(row, prior), _prior_range(prior)
+        range = (
+            max(row_range[1], prior_range[1]),
+            min(row_range[2], prior_range[2]),
+        )
+        append!(bounds, fill(range, _row_length(row)))
+    end
+    return bounds
+end
+
+_row_range(row, prior) = isnothing(row.support) ? _prior_range(prior) :
+    _as_range(row.support)
+_prior_range(prior::Distributions.UnivariateDistribution) =
+    _as_range((minimum(prior), maximum(prior)))
+_prior_range(_) = (-Inf, Inf)
+# A range decides whether there is a score, and is not itself differentiated.
+_as_range((lower, upper)) = (Float64(primal(lower)), Float64(primal(upper)))
+
+# Whether a value is outside its range, where no law exists. A value that is not
+# a number is not hidden here: it makes the score one too. `primal` drops the
+# derivative of a `ForwardDiff.Dual`, which `<` and `==` compare in a tie.
+function _out_of_range(bounds, x)
+    for (range, value) in zip(bounds, x)
+        v = primal(value)
+        (v < range[1] || v > range[2]) && return true
+    end
+    return false
+end
+
+function _on_an_end(bounds, x)
+    for (range, value) in zip(bounds, x)
+        primal(value) in range && return true
+    end
+    return false
+end
+
+# A law may exist at the end of a range, as a `Poisson` does at a rate of zero,
+# or not, as a `Gamma` does not at a scale of zero and then scores `NaN`, and a
+# `Normal` whose mean is an observation scores `Inf`.
+function _score_at_end(score, bounds, x)
+    return score < Inf || !_on_an_end(bounds, x) ? score : oftype(score, -Inf)
+end
+
+# Two rows with one name would overwrite each other in a chain.
+function _require_unique_names(f::Symbol, rows)
+    names = [row.name for row in rows]
+    allunique(names) && return nothing
+    repeated = unique(filter(name -> count(==(name), names) > 1, names))
+    throw(
+        ArgumentError(
+            "`$f` needs a name of its own for each estimated parameter; " *
+                "these occur more than once: $(join(repeated, ", "))"
+        )
+    )
+end
+
+# The length of the flat vector.
+function _dimension(prob::FitLogDensity)
+    return isempty(prob.slots) ? 0 : last(prob.slots[end])
 end
 
 @doc "
@@ -123,6 +295,7 @@ future release does not break an engine implemented outside this package.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
+using DistributionsInference: to_logdensity
 
 struct AccessorLeaf
     shape::Float64
@@ -137,7 +310,7 @@ function DistributionsInference.parameter_rows(d::AccessorLeaf)
 end
 
 leaf = AccessorLeaf(2.0, 1.0)
-prob = distribution_to_logdensity(leaf, [1.5, 2.0, 3.2])
+prob = to_logdensity(leaf, [1.5, 2.0, 3.2])
 DistributionsInference.template(prob) === leaf
 
 # output
@@ -147,7 +320,7 @@ true
 
 # See also
 - [`observations`](@ref), [`flat_priors`](@ref): the other two accessors.
-- [`distribution_to_logdensity`](@ref): assembles `prob`.
+- [`to_logdensity`](@ref): assembles `prob`.
 "
 template(prob::FitLogDensity) = prob.obj
 
@@ -166,6 +339,7 @@ directly, for the same reason as [`template`](@ref).
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
+using DistributionsInference: to_logdensity
 
 struct AccessorLeaf2
     shape::Float64
@@ -181,7 +355,7 @@ end
 
 leaf = AccessorLeaf2(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
-prob = distribution_to_logdensity(leaf, data)
+prob = to_logdensity(leaf, data)
 DistributionsInference.observations(prob) === data
 
 # output
@@ -191,7 +365,7 @@ true
 
 # See also
 - [`template`](@ref), [`flat_priors`](@ref): the other two accessors.
-- [`distribution_to_logdensity`](@ref): assembles `prob`.
+- [`to_logdensity`](@ref): assembles `prob`.
 "
 observations(prob::FitLogDensity) = prob.data
 
@@ -201,12 +375,12 @@ The estimated rows' priors a [`FitLogDensity`](@ref) was assembled with.
 
 `flat_priors(prob)` is the accessor onto `prob`'s `flat_priors` field: the
 [`estimated_rows`](@ref)`(template(prob))` priors, collected once at
-construction, in [`parameter_rows`](@ref) order. An entry is `nothing` for a
-row scored instead through [`extra_logprior`](@ref) (an object-dependent
-prior). An engine author reaches it through this function rather than
-`prob.flat_priors` directly, for the same reason as [`template`](@ref) — this
-is also the vector [`to_constrained`](@ref)/[`to_unconstrained`](@ref) build
-their per-row transform from.
+construction, in [`parameter_rows`](@ref) order. A row scored through
+[`extra_logprior`](@ref) has a flat density on its support. An engine author
+reaches it through this function rather than `prob.flat_priors` directly, for
+the same reason as [`template`](@ref) — this is also the vector
+[`to_constrained`](@ref)/[`to_unconstrained`](@ref) build their per-row
+transform from.
 
 # Arguments
 - `prob`: the assembled [`FitLogDensity`](@ref).
@@ -214,6 +388,7 @@ their per-row transform from.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
+using DistributionsInference: to_logdensity
 
 struct AccessorLeaf3
     shape::Float64
@@ -228,7 +403,7 @@ function DistributionsInference.parameter_rows(d::AccessorLeaf3)
 end
 
 leaf = AccessorLeaf3(2.0, 1.0)
-prob = distribution_to_logdensity(leaf, [1.5, 2.0, 3.2])
+prob = to_logdensity(leaf, [1.5, 2.0, 3.2])
 length(DistributionsInference.flat_priors(prob))
 
 # output
@@ -246,7 +421,7 @@ flat_priors(prob::FitLogDensity) = prob.flat_priors
 
 Assemble a [`FitLogDensity`](@ref) from a fittable object and data.
 
-`distribution_to_logdensity(obj, data; loglik)` packages the template `obj`
+`to_logdensity(obj, data; loglik)` packages the template `obj`
 and the observed `data` into the PPL-neutral log-density spec, reading the
 priors off `obj`'s [`parameter_rows`](@ref) (the estimation boundary). The
 result evaluates the (unnormalised) log-posterior over the estimated flat
@@ -258,15 +433,14 @@ log-Jacobian) is a `Bijectors` extension concern, reached with
 
 A conditionally available exact likelihood is a `loglik` the caller writes and
 passes in, not a helper this package adds. Choose between the exact and
-approximate branch with an explicit predicate or by dispatch, never by
-catching an exception from the exact path, which would hide a genuine bug in
-the exact branch. Where the exact form does not apply, refuse loudly with a
-named structural reason, the convention [`to_constrained`](@ref) and
-[`distribution_to_turing`](@ref) follow for a row kind they do not support.
+approximate branch with an explicit predicate or by dispatch.
+Catching an exception from the exact path would hide a bug in it.
+Where the exact form does not apply, throw an error that names the reason.
 
 # Arguments
 - `obj`: the template fittable object, carrying its [`parameter_rows`](@ref).
-- `data`: the observed records.
+- `data`: the observed records. Build a new problem for new data, because a
+  change to `data` afterwards may have no effect.
 
 # Keyword Arguments
 - `loglik`: a reducer `(obj, data) -> Real` scoring `data` against the
@@ -278,14 +452,13 @@ named structural reason, the convention [`to_constrained`](@ref) and
   This needs `Bijectors` loaded.
 
 An unknown keyword is an `ArgumentError` naming it and the valid set.
-An object that estimates nothing is an `ArgumentError` too: every verb here
-works on the estimated parameters, so give a parameter a prior (see
-[`with_priors`](@ref)) or read [`parameter_rows`](@ref) to see which rows are
-fixed.
+An object that estimates nothing is an `ArgumentError` too. Read
+[`parameter_rows`](@ref) to see which rows are fixed.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using DistributionsInference, Distributions, LogDensityProblems
+using DistributionsInference: to_logdensity
 
 struct ToyLeaf
     shape::Float64
@@ -307,8 +480,8 @@ end
 
 leaf = ToyLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
-prob = distribution_to_logdensity(leaf, data)
-DistributionsInference.flat_dimension(leaf)
+prob = to_logdensity(leaf, data)
+LogDensityProblems.dimension(prob)
 
 # output
 
@@ -319,7 +492,8 @@ A conditionally exact likelihood, chosen by predicate and passed straight in
 as `loglik`:
 
 ```jldoctest
-using DistributionsInference, Distributions
+using DistributionsInference, Distributions, LogDensityProblems
+using DistributionsInference: to_logdensity
 
 struct ToyLeaf2
     shape::Float64
@@ -350,12 +524,11 @@ function chosen_loglik(obj, data)
     end
 end
 
-# Decide by an explicit predicate and refuse loudly when it does not apply,
-# never by catching an exception from the exact path.
+# Decide by an explicit predicate, with an error when it does not apply.
 leaf2 = ToyLeaf2(2.0, 1.0)
 data2 = [1.5, 2.0, 3.2]
-prob2 = distribution_to_logdensity(leaf2, data2; loglik = chosen_loglik)
-DistributionsInference.flat_dimension(leaf2)
+prob2 = to_logdensity(leaf2, data2; loglik = chosen_loglik)
+LogDensityProblems.dimension(prob2)
 
 # output
 
@@ -367,23 +540,17 @@ DistributionsInference.flat_dimension(leaf2)
 - [`parameter_rows`](@ref), [`reconstruct_rows`](@ref): the fit protocol this
   reads.
 "
-function distribution_to_logdensity(
+function to_logdensity(
         obj, data; loglik = _default_loglik, unconstrained::Bool = false,
         kwargs...
     )
     _check_keywords(
-        :distribution_to_logdensity, kwargs, (:loglik, :unconstrained)
+        :to_logdensity, kwargs, (:loglik, :unconstrained)
     )
     prob = FitLogDensity(obj, data, loglik)
     isempty(prob.flat_priors) &&
-        _throw_nothing_estimated(:distribution_to_logdensity, obj)
+        _throw_nothing_estimated(:to_logdensity, obj)
     return unconstrained ? UnconstrainedLogDensity(prob) : prob
-end
-
-function distribution_to_logdensity(
-        rows::AbstractVector{<:NamedTuple}, data; kwargs...
-    )
-    return distribution_to_logdensity(_RowsObject(rows), data; kwargs...)
 end
 
 @doc "
@@ -391,14 +558,14 @@ end
 A [`FitLogDensity`](@ref) on the unconstrained scale.
 
 `UnconstrainedLogDensity` is what
-[`distribution_to_logdensity`](@ref)`(obj, data; unconstrained = true)` returns.
+[`to_logdensity`](@ref)`(obj, data; unconstrained = true)` returns.
 It wraps the constrained problem and implements `LogDensityProblems` over the
 unconstrained flat vector `z`: its [`logdensity`](@ref) is
 `logdensity(prob, x) + logjac` at
 `(x, logjac) = `[`to_constrained`](@ref)`(prob, z)`, so an optimiser or a
 sampler works on the whole real line with no further setup.
 [`to_unconstrained`](@ref)`(prob)` gives a start point from the template's own
-values, and [`objective_to_distribution`](@ref)`(prob, z)` rebuilds the fitted
+values, and [`from_inference`](@ref)`(prob, z)` rebuilds the fitted
 object from a minimiser.
 
 The transform needs `Bijectors` loaded; without it, evaluating this raises the
@@ -408,7 +575,7 @@ usual `ArgumentError` naming the package.
 - `prob`: the wrapped constrained [`FitLogDensity`](@ref).
 
 # See also
-- [`distribution_to_logdensity`](@ref): the constructor.
+- [`to_logdensity`](@ref): the constructor.
 - [`to_constrained`](@ref), [`to_unconstrained`](@ref): the transform.
 "
 struct UnconstrainedLogDensity{P <: FitLogDensity}
@@ -419,17 +586,23 @@ template(prob::UnconstrainedLogDensity) = template(prob.prob)
 observations(prob::UnconstrainedLogDensity) = observations(prob.prob)
 
 function logdensity(prob::UnconstrainedLogDensity, z::AbstractVector)
+    return _score(prob, z)
+end
+function _score(prob::UnconstrainedLogDensity, z::AbstractVector)
     x, logjac = to_constrained(prob.prob, z)
-    return logdensity(prob.prob, x) + logjac
+    # Only rounding, far enough out, puts a value on the end of its range.
+    _on_an_end(prob.prob.bounds, x) && return oftype(logjac, -Inf)
+    lp = _score(prob.prob, x)
+    return lp == -Inf ? lp : lp + logjac
 end
 
 # `@noinline` keeps the error-message construction (which `show`s `obj`) out
 # of the hot evaluation path.
-@noinline function _throw_logdensity_dimmismatch(x, flat_priors, obj)
+@noinline function _throw_logdensity_dimmismatch(x, n, obj)
     throw(
         DimensionMismatch(
             "flat parameter vector has length $(length(x)) but $obj has " *
-                "$(length(flat_priors)) estimated parameters"
+                "$n estimated parameters"
         )
     )
 end
@@ -446,17 +619,16 @@ directly, with no Jacobian correction (an unconstrained-scale transform is a
 log-densities at `x`, plus [`extra_logprior`](@ref) (an object-dependent
 prior term; `0.0` unless `prob.obj` overrides it), plus the data
 log-likelihood of the object reconstructed there via [`reconstruct_rows`](@ref).
-`x` is [`flat_dimension`](@ref)`(prob.obj)` long — empty when `prob.obj`
-estimates nothing, where `logdensity` is just the data likelihood.
+`x` is `LogDensityProblems.dimension(prob)` long.
 
 # Arguments
 - `prob`: the assembled [`FitLogDensity`](@ref).
-- `x`: an estimated flat parameter vector of length
-  [`flat_dimension`](@ref)`(prob.obj)`.
+- `x`: an estimated flat parameter vector, one entry per estimated value.
 
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
+using DistributionsInference: to_logdensity
 
 struct FitLeaf
     shape::Float64
@@ -478,7 +650,7 @@ end
 
 leaf = FitLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
-prob = distribution_to_logdensity(leaf, data)
+prob = to_logdensity(leaf, data)
 isfinite(DistributionsInference.logdensity(prob, [2.5]))
 
 # output
@@ -487,45 +659,48 @@ true
 ```
 
 # See also
-- [`distribution_to_logdensity`](@ref): assemble `prob`.
+- [`to_logdensity`](@ref): assemble `prob`.
 - [`reconstruct_rows`](@ref): the flat vector -> concrete object hook this
   calls.
 "
 function logdensity(prob::FitLogDensity, x::AbstractVector)
-    flat_priors = prob.flat_priors
-    length(x) == length(flat_priors) ||
-        _throw_logdensity_dimmismatch(x, flat_priors, prob.obj)
+    return _score(prob, x)
+end
+function _score(prob::FitLogDensity, x::AbstractVector)
+    length(x) == _dimension(prob) ||
+        _throw_logdensity_dimmismatch(x, _dimension(prob), prob.obj)
+    _out_of_range(prob.bounds, x) && return convert(float(eltype(x)), -Inf)
     lp = _logprior_sum(prob.grouped_priors, x)
-    _check_generic_fields(typeof(prob.obj), prob.concrete_fields, x)
-    obj = reconstruct_rows(prob.obj, x)
-    lp += extra_logprior(prob.obj, obj, x, prob.extra_state)
-    return lp + prob.loglik(obj, prob.scored_data)
-end
-
-# Validate that every estimated row has a sampling prior (for PPL extensions
-# such as `DynamicPPL` and `Wren` that draw each row from its own `~` prior).
-function _validate_sampled_rows(fn::Symbol, obj)
-    _require_estimated(fn, obj)
-    rows = estimated_rows(obj)
-    missing_prior = [row.name for row in rows if row.prior === nothing]
-    isempty(missing_prior) || throw(
-        ArgumentError(
-            "$fn does not support estimated parameter(s) $missing_prior with " *
-                "no fixed `~` prior (scored instead through " *
-                "`extra_logprior`, an object-dependent prior term whose " *
-                "sampling path does not exist here). Sample with " *
-                "`distribution_to_logdensity(obj, data)` + " *
-                "LogDensityProblemsAD instead."
-        )
+    # A point the priors rule out may not be a valid law, so it is not scored.
+    lp == -Inf && return lp
+    _, score = _score_law(
+        prob.obj, prob.scored_data, prob.loglik, prob.bounds, prob.extra_state,
+        prob.concrete_fields, x
     )
-    return rows
+    return lp + score
 end
 
-# A `nothing` prior (a fixed row, or an estimated one scored through
-# `extra_logprior`) contributes nothing here.
-function _row_logprior(prior, xi)
-    return prior === nothing ? zero(xi) : Distributions.logpdf(prior, xi)
+# The law at `x`, or `nothing` where there is none, and its score: the extra
+# prior and the likelihood, without the priors of the rows. The Turing and Wren
+# models score those themselves and call `_checked_score_law` for the rest.
+function _score_law(
+        template, scored_data, loglik, bounds, extra_state, concrete_fields, x
+    )
+    none = convert(float(eltype(x)), -Inf)
+    _out_of_range(bounds, x) && return nothing, none
+    _check_generic_fields(typeof(template), concrete_fields, x)
+    law = reconstruct_rows(template, x)
+    _is_law(law) || return nothing, none
+    extra = extra_logprior(template, law, x, extra_state)
+    extra == -Inf && return nothing, oftype(none, extra)
+    score = extra + loglik(law, scored_data)
+    return law, _score_at_end(score, bounds, x)
 end
+
+# A compiled ReverseDiff tape keeps the side of a branch it was recorded on, so
+# the ReverseDiff extension checks the score of each replay. `logdensity` has
+# the same check around `_score`.
+_checked_score_law(args...) = _score_law(args...)
 
 # The summed row priors, group by group. A `sum` over a generator of loaded
 # priors needs runtime activity under Enzyme, a plain loop does not; and a loop
@@ -539,9 +714,9 @@ function _logprior_sum(groups::Tuple, x::AbstractVector)
 end
 
 function _group_logprior(group::PriorGroup, x::AbstractVector)
-    lp = _row_logprior(group.priors[1], x[group.idx[1]])
+    lp = Distributions.logpdf(group.priors[1], _group_read(group, 1, x))
     for k in 2:length(group.priors)
-        lp += _row_logprior(group.priors[k], x[group.idx[k]])
+        lp += Distributions.logpdf(group.priors[k], _group_read(group, k, x))
     end
     return lp
 end
@@ -569,7 +744,7 @@ function LogDensityProblems.logdensity(
 end
 
 function LogDensityProblems.dimension(prob::FitLogDensity)
-    return flat_dimension(prob.obj)
+    return _dimension(prob)
 end
 
 # The unqualified `logdensity` on the right is this module's own evaluator,

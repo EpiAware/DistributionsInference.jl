@@ -6,43 +6,36 @@
 
 A DynamicPPL model over a fittable object's estimated parameters.
 
-`distribution_to_turing(obj, data)` returns a `DynamicPPL`/`Turing` model whose
+`to_turing(obj, data)` returns a `DynamicPPL`/`Turing` model whose
 free parameters are the estimated parameters of `obj`: one `~` site per
 [`estimated_rows`](@ref)`(obj)` row, the same flat parameters
-[`distribution_to_logdensity`](@ref) exposes.
+[`to_logdensity`](@ref) exposes.
 It returns the model only.
 Sample it with `Turing`'s own tools, for example
-`sample(distribution_to_turing(obj, data), NUTS(), 1000; chain_type =
+`sample(to_turing(obj, data), NUTS(), 1000; chain_type =
 FlexiChain{VarName})`.
 Pass `chain_type = FlexiChain{VarName}` with `DynamicPPL`'s `VarName` for
-[`inference_to_distribution`](@ref) to read the chain back.
-`FlexiChains.VNChain` is the chain `Wren.nuts` returns, which `Turing`
-cannot build, and `Turing`'s default chain type is not read back.
+[`from_inference`](@ref) to read the chain back.
 
-It is a light wrapper on the [`distribution_to_logdensity`](@ref) codec: each
+It wraps [`to_logdensity`](@ref): each
 estimated row is a named `~` site sampled from its own `prior`, and the data
 likelihood plus [`extra_logprior`](@ref) are added with
-`DynamicPPL.@addlogprob!` from the codec's [`reconstruct_rows`](@ref)`(obj, θ)`
+`DynamicPPL.@addlogprob!` from [`reconstruct_rows`](@ref)`(obj, θ)`
 scored by `loglik`.
 The model's total log-density equals
-[`logdensity`](@ref)`(distribution_to_logdensity(obj, data), x)` at the
-corresponding constrained `x` by construction.
+[`logdensity`](@ref)`(to_logdensity(obj, data), x)` at the
+corresponding constrained `x`.
 
-The `~` sites are named to match [`inference_to_distribution`](@ref) exactly:
+The `~` sites are named to match [`from_inference`](@ref) exactly:
 an estimated row's dotted `name` (e.g. `Symbol(\"onset.shape\")`) becomes the
 `VarName` `<prefix>.onset.shape`, so the chain `sample` returns reads back
-through [`inference_to_distribution`](@ref) and
-[`inference_to_parameters`](@ref) unchanged.
-That `VarName`-keyed dispatch lives in the
-`DistributionsInferenceDynamicPPLReadbackExt` extension;
-`distribution_to_turing` itself needs only `DynamicPPL`.
+through [`from_inference`](@ref) and
+[`to_parameters`](@ref) unchanged.
 
-An object that estimates nothing is an `ArgumentError`, as is an estimated row
-with no fixed `prior` (`prior === nothing`, scored instead through
-[`extra_logprior`](@ref), e.g. a hierarchical population term; see
-[`parameter_rows`](@ref)), which has no `~` site to sample it from.
-Sample such an object with [`distribution_to_logdensity`](@ref) +
-`LogDensityProblemsAD` instead.
+An estimated row with no prior of its own (`prior === nothing`, scored through
+[`extra_logprior`](@ref)) is a `~` site with a flat density on its `support`.
+Drawing such a site from the prior alone gives a start point, not a prior draw.
+An object that estimates nothing is an `ArgumentError`.
 An unknown keyword is an `ArgumentError` naming it and the valid set.
 
 A gradient-based sampler (e.g. `NUTS`) evaluates [`reconstruct_rows`](@ref) at a
@@ -61,11 +54,12 @@ This method is available only when `DynamicPPL` is loaded.
   (default `:d`), matching the readback prefix.
 - `loglik`: a reducer `(obj, data) -> Real` scoring `data` against the
   reconstructed object (default: sum of `logpdf(obj, record)`), the same
-  default [`distribution_to_logdensity`](@ref) uses.
+  default [`to_logdensity`](@ref) uses.
 
 # Examples
 ```julia
 using DistributionsInference, Distributions, DynamicPPL, Turing, Random
+using DistributionsInference: from_inference, to_turing
 using FlexiChains: FlexiChain
 
 struct TuringGammaLeaf{S <: Real}
@@ -94,37 +88,29 @@ leaf = TuringGammaLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
 
 Random.seed!(1)
-chain = sample(distribution_to_turing(leaf, data), NUTS(), 200;
+chain = sample(to_turing(leaf, data), NUTS(), 200;
     chain_type = FlexiChain{VarName}, progress = false)
-fitted = inference_to_distribution(leaf, chain, mean)
+fitted = from_inference(leaf, chain, mean)
 fitted.scale  # the fixed parameter, untouched
 ```
 
 # See also
-- [`distribution_to_logdensity`](@ref): the PPL-neutral log-density this wraps.
-- [`inference_to_distribution`](@ref): read a sampled chain back onto `obj`.
+- [`to_logdensity`](@ref): the PPL-neutral log-density this wraps.
+- [`from_inference`](@ref): read a sampled chain back onto `obj`.
 - [`parameter_rows`](@ref) / [`reconstruct_rows`](@ref): the fit protocol this
   reads.
 "
-function distribution_to_turing end
+function to_turing end
 
 # The guard for a session without `DynamicPPL`. The docstring stays on the
 # function binding above, so it is declared separately; the extension's method
 # takes exactly `(obj, data)`, so this trails a `Vararg` to stay strictly less
 # specific than it. With the extension loaded it is reached only by a call with
 # extra positional arguments, which this verb does not take.
-function distribution_to_turing(obj, data, rest...; kwargs...)
+function to_turing(obj, data, rest...; kwargs...)
     isempty(rest) && return _extension_required(
-        :distribution_to_turing, "DynamicPPL",
+        :to_turing, "DynamicPPL",
         "DistributionsInferenceDynamicPPLExt"
     )
-    return _model_only(:distribution_to_turing, "`sample(model, sampler, n)`")
+    return _model_only(:to_turing, "`sample(model, sampler, n)`")
 end
-
-# The `VarName` an estimated row's `~` site carries, given the model `prefix`
-# and the row's dotted `name` (e.g. prefix `:d`, name `Symbol("onset.shape")`
-# -> `d.onset.shape`). Its method lives in
-# `DistributionsInferenceDynamicPPLExt`, but it is declared in the core module
-# so the `VarName`-keyed readback in a sibling extension reaches it by
-# ordinary dispatch rather than keeping a second copy of the naming contract.
-function _row_varname end

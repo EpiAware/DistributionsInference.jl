@@ -5,18 +5,17 @@ The inference layer for the EpiAware composable-modelling stack.
 
 A distribution names its own parameters (`parameter_rows`) and rebuilds itself
 from a flat vector of them (`reconstruct_rows`). This package turns that
-protocol into a `LogDensityProblems` log-density (`distribution_to_logdensity`,
+protocol into a `LogDensityProblems` log-density (`to_logdensity`,
 with `unconstrained = true` for the unconstrained scale) and reads fitted draws
-back onto the distribution (`inference_to_distribution`, and
-`inference_to_parameters` for the draws themselves). Default priors come from
+back onto the distribution (`from_inference`, and
+`to_parameters` for the draws themselves). Default priors come from
 `default_prior` and `with_priors`.
 
 Extensions add the rest. `Bijectors` provides the unconstrained transform
-(`to_constrained`, `to_unconstrained`), the `logdensity_to_objective` and
-`objective_to_distribution` pair built on it, and
-`inference_to_parameter_distribution`, the joint posterior fitted as an
-`MvNormal` on the unconstrained scale. `DynamicPPL` (`distribution_to_turing`)
-and `Wren` (`distribution_to_wren`) return models for their samplers, with a
+(`to_constrained`, `to_unconstrained`) and
+`to_parameter_distribution`, the joint posterior fitted as an
+`MvNormal` on the unconstrained scale. `DynamicPPL` (`to_turing`)
+and `Wren` (`to_wren`) return models for their samplers, with a
 `VarName`-keyed readback. `ModifiedDistributions`, `CensoredDistributions`,
 `ConvolvedDistributions` and `LoweredDistributions` make those types fittable
 on their own, not only as a leaf inside a composed tree.
@@ -25,17 +24,27 @@ Sampling and optimising are left to each package's own tools.
 
 # Examples
 ```jldoctest
-julia> using DistributionsInference
+using DistributionsInference, Distributions
+
+[row.name for row in parameter_rows(Gamma(2.0, 1.0))]
+
+# output
+
+2-element Vector{Symbol}:
+ :alpha
+ :theta
 ```
 """
 module DistributionsInference
 
 using ComposedDistributions: ComposedDistributions
+using EpiAwareADTools: primal
 using Distributions: Distributions
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES
 using LogDensityProblems: LogDensityProblems
 using FlexiChains: FlexiChains
+using PrecompileTools: @compile_workload, @setup_workload
 using Random: Random
 
 include("docstrings.jl")
@@ -53,5 +62,7 @@ include("turing.jl")
 include("wren.jl")
 include("bijectors.jl")
 include("public.jl")
+
+include("precompile.jl")
 
 end # module DistributionsInference

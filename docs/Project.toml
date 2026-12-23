@@ -34,12 +34,12 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [sources]
 ADFixtures = {path = "../test/ADFixtures"}
-CensoredDistributions = {rev = "6b62c2fd585c71e2272cafd809c262e00a6dbc87", url = "https://github.com/EpiAware/CensoredDistributions.jl"}
-ComposedDistributions = {rev = "851d9f00e1551984470efc299ed9d25b91a15624", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
-ConvolvedDistributions = {rev = "be2d7fb2294b72edf64160a4f4bb437ce4d9426c", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
+CensoredDistributions = {rev = "ad5454d58e11ff2e531dfcc1e975d582f176e21d", url = "https://github.com/EpiAware/CensoredDistributions.jl"}
+ComposedDistributions = {rev = "034dd8376184dc2a1b38e1e8d444bd00555eaf37", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
+ConvolvedDistributions = {rev = "2dc0ffda96bee3c6bbe14e225dd667f72197d1d3", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 DistributionsInference = {path = ".."}
 EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
-EpiAwarePackageTools = {rev = "644176731ab030c05c0c993faf7420f797a39dbe", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
+EpiAwarePackageTools = {rev = "28f8a33874e8ffc97c210bf31cedfeb03bd179f5", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 LoweredDistributions = {rev = "34f2d5e51ab4729d35f8712e5c719b463b92b699", url = "https://github.com/EpiAware/LoweredDistributions.jl"}
 ModifiedDistributions = {rev = "74fb5a0ad333942bae904172897e0b6f9f84cb59", url = "https://github.com/EpiAware/ModifiedDistributions.jl"}
 ReparameterisedDistributions = {rev = "aa7331dfe8ab4fbc78860b085239d965a4cb2ae5", url = "https://github.com/EpiAware/ReparameterisedDistributions.jl"}
@@ -61,7 +61,7 @@ DocumenterVitepress = "0.3"
 DynamicPPL = "0.40, 0.41, 0.42"
 EpiAwareADTools = "0.2.5"
 EpiAwarePackageTools = "0.6"
-FlexiChains = "0.7"
+FlexiChains = "0.6.14, 0.7"
 ForwardDiff = "0.10, 1"
 LinearAlgebra = "1"
 Literate = "2"
@@ -74,4 +74,4 @@ Mooncake = "0.5"
 Optim = "2.2"
 Random = "1"
 Statistics = "1"
-Wren = "0.2"
+Wren = "0.2, 0.3"

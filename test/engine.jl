@@ -1,416 +1,331 @@
-# The PPL-neutral log-density engine: `distribution_to_logdensity`/`logdensity`
-# over a fit-protocol object, its direct `LogDensityProblems` implementation
-# (a hard dep, no glue extension), and the acceptance criterion for #2.
+# `to_logdensity` and `logdensity`: the log posterior of the estimated
+# parameters, and its `LogDensityProblems` interface.
 
-@testitem "engine: distribution_to_logdensity/logdensity evaluate the estimated posterior" setup = [ToyFixture] begin
-    leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
-
-    @test DistributionsInference.flat_dimension(leaf) == 1
+@testitem "logdensity is the priors plus the likelihood" setup = [Fits] begin
+    prob = to_logdensity(leaf, data)
     x = [2.5]
-    expected = logpdf(LogNormal(log(2.0), 0.2), 2.5) +
-        sum(y -> logpdf(Gamma(2.5, leaf.scale), y), data)
-    @test DistributionsInference.logdensity(prob, x) ≈ expected
+    expected = logpdf(shape_prior, 2.5) + loglik(2.5, 1.0)
+    @test logdensity(prob, x) ≈ expected
+    @test logdensity(prob, Float32[2.5]) ≈ expected rtol = 1.0e-5
+    for x in (Float64[], [1.0, 2.0])
+        @test_throws DimensionMismatch logdensity(prob, x)
+    end
 
-    # An object that estimates nothing is refused by the verb; the engine
-    # struct itself still evaluates it, as just the data likelihood.
-    fixed_leaf = ToyGammaLeaf(2.0, 1.0)
-    @test_throws(
-        ArgumentError,
-        DistributionsInference.distribution_to_logdensity(fixed_leaf, data),
-    )
-    fixed_prob = DistributionsInference.FitLogDensity(
+    @test LogDensityProblems.dimension(prob) == 1
+    @test LogDensityProblems.capabilities(typeof(prob)) ==
+        LogDensityProblems.LogDensityOrder{0}()
+    @test LogDensityProblems.logdensity(prob, x) == logdensity(prob, x)
+
+    # The verb refuses an object that estimates nothing, but the problem itself
+    # is then the likelihood.
+    fixed = DistributionsInference.FitLogDensity(
         fixed_leaf, data, DistributionsInference._default_loglik
     )
-    @test DistributionsInference.flat_dimension(fixed_leaf) == 0
-    @test DistributionsInference.logdensity(fixed_prob, Float64[]) ≈
-        sum(y -> logpdf(Gamma(2.0, 1.0), y), data)
-
-    @test_throws DimensionMismatch DistributionsInference.logdensity(
-        prob, Float64[]
-    )
-    @test_throws DimensionMismatch DistributionsInference.logdensity(
-        prob, [1.0, 2.0]
-    )
+    @test LogDensityProblems.dimension(fixed) == 0
+    @test LogDensityProblems.logdensity(fixed, Float64[]) ≈ loglik(2.0, 1.0)
 end
 
-@testitem "engine: a Float32 flat vector scores against Float64 priors" setup = [ToyFixture] begin
-    leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
-    reference = DistributionsInference.logdensity(prob, [2.5])
-    scored = DistributionsInference.logdensity(prob, Float32[2.5])
-    @test scored ≈ reference rtol = 1.0e-5
+@testitem "a likelihood of the user's own is given the data as they are" setup =
+    [Fits] begin
+    seen = Ref{Any}(nothing)
+    double(obj, y) = (seen[] = y; 2 * sum(logpdf.(Ref(obj), y)))
+    prob = to_logdensity(leaf, data; loglik = double)
+    @test logdensity(prob, [2.5]) ≈
+        logpdf(shape_prior, 2.5) + 2 * loglik(2.5, 1.0)
+    @test seen[] === data
 end
 
-@testitem "engine: a prior's hyperparameters can be differentiated" begin
-    using DistributionsInference, Distributions, ForwardDiff
+@testitem "the accessors return what the problem holds" setup = [Fits] begin
+    using DistributionsInference: flat_priors, observations, template
 
-    # The prior carries the tracer while the flat vector is plain floats, so
-    # the term is wider than `x`.
-    struct HyperLeaf{S <: Real}
-        shape::S
-        scale::Float64
-        mu::Any
-    end
-    function Distributions.logpdf(d::HyperLeaf, y::Real)
-        return logpdf(Gamma(d.shape, d.scale), y)
-    end
-    function DistributionsInference.parameter_rows(d::HyperLeaf)
-        return [
-            (
-                name = :shape, value = d.shape, prior = LogNormal(d.mu, 0.2),
-                support = (0.0, Inf),
-            ),
-            (
-                name = :scale, value = d.scale, prior = nothing,
-                support = (0.0, Inf),
-            ),
-        ]
-    end
-    function DistributionsInference.reconstruct_rows(
-            d::HyperLeaf, x::AbstractVector
+    prob = to_logdensity(leaf, data)
+    @test template(prob) === leaf
+    @test observations(prob) === data
+    @test flat_priors(prob) == [shape_prior]
+    @test prob.scored_data === data
+end
+
+@testitem "the parameters of a prior can be differentiated" setup = [Fits] begin
+    using ForwardDiff
+
+    # The number type of the prior is wider than that of the flat vector.
+    x = [2.0, 1.5]
+    rows(m) = [
+        row(:shape, 2.0, LogNormal(m, 0.2)),
+        row(:scale, 1.5, Gamma(2 + m, 0.5)),
+    ]
+    for rows in (m -> rows(m)[1:1], rows)
+        n = length(rows(0.5))
+        score(m) = logdensity(
+            to_logdensity(rows(m), data; loglik = no_data), x[1:n]
         )
-        return HyperLeaf(x[1], d.scale, d.mu)
+        reference(m) = sum(logpdf(r.prior, v) for (r, v) in zip(rows(m), x))
+        @test ForwardDiff.derivative(score, 0.5) ≈
+            ForwardDiff.derivative(reference, 0.5)
     end
 
-    data = [1.5, 2.0, 3.2]
-    score(m) = DistributionsInference.logdensity(
-        DistributionsInference.distribution_to_logdensity(
-            HyperLeaf(2.0, 1.0, m[1]), data
-        ), [2.0]
-    )
-    # d/dmu of the LogNormal log-density at 2.0
-    expected(m) = (log(2.0) - m) / 0.2^2
-    @test ForwardDiff.gradient(score, [0.5])[1] ≈ expected(0.5)
+    # The bound of a prior moves its density, one over the bound.
+    function bounded(bound)
+        priors = Dict(:alpha => Uniform(0.0, bound))
+        d = with_priors(Gamma(2.0, 1.0); priors)
+        return logdensity(to_logdensity(d, [1.0, 2.0]), [1.5, 1.0])
+    end
+    @test ForwardDiff.derivative(bounded, 3.5) ≈ -1 / 3.5
 end
 
-@testitem "engine: hyperparameters of mixed prior types can be differentiated" begin
-    using DistributionsInference, Distributions, ForwardDiff
-
-    # Two estimated rows with different prior families, both carrying the
-    # tracer in their hyperparameters while the flat vector is plain floats.
-    struct MixedHyperLeaf{S <: Real, C <: Real}
-        shape::S
-        scale::C
-        mu::Any
-    end
-    function DistributionsInference.parameter_rows(d::MixedHyperLeaf)
-        return [
-            (
-                name = :shape, value = d.shape, prior = LogNormal(d.mu, 0.2),
-                support = (0.0, Inf),
-            ),
-            (
-                name = :scale, value = d.scale,
-                prior = Gamma(2.0 + d.mu, 0.5), support = (0.0, Inf),
-            ),
-        ]
-    end
-    function DistributionsInference.reconstruct_rows(
-            d::MixedHyperLeaf, x::AbstractVector
-        )
-        return MixedHyperLeaf(x[1], x[2], d.mu)
-    end
-
-    no_data = (obj, data) -> 0.0
-    score(m) = DistributionsInference.logdensity(
-        DistributionsInference.distribution_to_logdensity(
-            MixedHyperLeaf(2.0, 1.5, m[1]), Float64[]; loglik = no_data
-        ), [2.0, 1.5]
-    )
-    reference(m) = logpdf(LogNormal(m[1], 0.2), 2.0) +
-        logpdf(Gamma(2.0 + m[1], 0.5), 1.5)
-    @test ForwardDiff.gradient(score, [0.5]) ≈
-        ForwardDiff.gradient(reference, [0.5])
-end
-
-@testitem "engine: priors of interleaved types are scored at their own positions" begin
-    using DistributionsInference, Distributions
+@testitem "priors of several types are scored at their own positions" setup =
+    [Fits] begin
+    using Bijectors: bijector, inverse, with_logabsdet_jacobian
 
     priors = [
         LogNormal(0.0, 1.0), Gamma(2.0, 1.0), LogNormal(0.5, 0.3),
         Normal(0.0, 2.0), Gamma(3.0, 0.5), Uniform(0.0, 4.0),
         LogNormal(-0.2, 0.8),
     ]
+    rows = [
+        row(Symbol(:p, i), 1.0, p, (-Inf, Inf)) for (i, p) in enumerate(priors)
+    ]
+    prob = to_logdensity(rows, data; loglik = no_data)
+    slots = [group.slots for group in prob.grouped_priors]
+    @test slots == [[1, 3, 7], [2, 5], [4], [6]]
     x = [1.2, 0.7, 2.1, -0.4, 1.5, 2.2, 0.9]
-    rows = [
-        (
-            name = Symbol(:p, i), value = x[i], prior = priors[i],
-            support = (-Inf, Inf),
-        )
-            for i in eachindex(priors)
-    ]
-    prob = DistributionsInference.distribution_to_logdensity(
-        rows, Float64[]; loglik = (obj, data) -> 0.0
-    )
+    @test @inferred(logdensity(prob, x)) ≈ sum(logpdf.(priors, x))
 
-    # Four groups, each holding its positions in the original order.
-    groups = prob.grouped_priors
-    @test [group.idx for group in groups] == [[1, 3, 7], [2, 5], [4], [6]]
-    @test DistributionsInference.logdensity(prob, x) ≈
-        sum(logpdf(priors[i], x[i]) for i in eachindex(x))
-    @test @inferred(DistributionsInference.logdensity(prob, x)) isa Float64
+    z = [0.3, -0.5, 1.1, 0.2, -0.9, 0.4, 0.7]
+    x, logjac = to_constrained(prob, z)
+    each = with_logabsdet_jacobian.(inverse.(bijector.(priors)), z)
+    @test x ≈ first.(each)
+    @test logjac ≈ sum(last, each)
 end
 
-@testitem "engine: a bare row vector is fully fittable end-to-end" begin
-    using DistributionsInference, Distributions
-
-    rows = [
-        (
-            name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-            support = (0.0, Inf),
-        ),
-        (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf)),
-    ]
-
-    # A loglik reading the reconstructed row vector directly, no wrapper
-    # object needed.
-    loglik(built, data) = sum(
-        y -> logpdf(Gamma(built[1].value, built[2].value), y), data
-    )
-
-    data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.distribution_to_logdensity(
-        rows, data; loglik = loglik
-    )
-    x = [2.5]
-    expected = logpdf(LogNormal(0.0, 0.2), 2.5) +
-        sum(y -> logpdf(Gamma(2.5, 1.0), y), data)
-    @test DistributionsInference.logdensity(prob, x) ≈ expected
-end
-
-@testitem "engine: a custom loglik reducer is honoured" setup = [
-    ToyFixture,
+@testitem "rows given as they are can be fitted and read back" setup = [
+    Fits,
 ] begin
-    leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    data = [1.5, 2.0, 3.2]
-    double_count = (obj, d) -> 2 * sum(y -> logpdf(obj, y), d)
-    prob = DistributionsInference.distribution_to_logdensity(
-        leaf, data; loglik = double_count
-    )
+    using ForwardDiff
 
-    x = [2.5]
-    expected = logpdf(LogNormal(log(2.0), 0.2), 2.5) +
-        2 * sum(y -> logpdf(Gamma(2.5, leaf.scale), y), data)
-    @test DistributionsInference.logdensity(prob, x) ≈ expected
+    # `:size` is also a field of `Vector`, which must not be taken for the
+    # parameter's own storage.
+    rows = [row(name, 1.0, LogNormal(0.0, 0.5)) for name in (:mean, :size)]
+    rebuilt = reconstruct_rows(rows, [1.5, 2.0])
+    @test isconcretetype(eltype(rebuilt))
+    @test values_of(rebuilt) == [1.5, 2.0]
+    @test reconstruct_rows(rows, [1, 2]) == reconstruct_rows(rows, [1.0, 2.0])
+
+    draws = [1.0 2.0 3.0; 4.0 5.0 6.0]
+    @test values_of(from_inference(rows, draws, mean)) == [2.0, 5.0]
+    each = from_inference(rows, draws; each = true)
+    @test values_of(each[2]) == [2.0, 5.0]
+
+    prob = to_logdensity(
+        rows, data; loglik = (built, y) -> loglik(values_of(built)..., y)
+    )
+    x = [1.5, 2.0]
+    @test logdensity(prob, x) ≈
+        sum(logpdf.(LogNormal(0.0, 0.5), x)) + loglik(1.5, 2.0)
+    gradient = ForwardDiff.gradient(x -> logdensity(prob, x), x)
+    @test gradient[2] ≈
+        central_difference(s -> logdensity(prob, [1.5, s]), 2.0) rtol = 1.0e-6
 end
 
-@testitem "engine: LogDensityProblems interface conformance" setup = [
-    ToyFixture,
+@testitem "the rows and the extra prior state are found once" setup = [
+    Fits,
 ] begin
-    using LogDensityProblems
-
-    leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    data = [1.5, 2.0, 3.2, 2.8, 1.9, 4.1, 2.5, 3.0]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
-
-    @test LogDensityProblems.dimension(prob) ==
-        DistributionsInference.flat_dimension(leaf) == 1
-    @test LogDensityProblems.capabilities(typeof(prob)) ==
-        LogDensityProblems.LogDensityOrder{0}()
-
-    x = [2.5]
-    @test LogDensityProblems.logdensity(prob, x) ==
-        DistributionsInference.logdensity(prob, x)
-
-    fixed_leaf = ToyGammaLeaf(2.0, 1.0)
-    fixed_prob = DistributionsInference.FitLogDensity(
-        fixed_leaf, data, DistributionsInference._default_loglik
-    )
-    @test LogDensityProblems.dimension(fixed_prob) == 0
-    @test LogDensityProblems.logdensity(fixed_prob, Float64[]) ≈
-        sum(y -> logpdf(Gamma(2.0, 1.0), y), data)
-end
-
-@testitem "engine: extra_prior_state is computed once at construction, not per logdensity call" begin
-    using DistributionsInference, Distributions
-
-    # The counter pins that `extra_prior_state` runs once at
-    # `distribution_to_logdensity` construction, not per `logdensity`
-    # evaluation (DI#28).
-    calls = Ref(0)
-
-    struct CountedLeaf
-        shape::Float64
-        scale::Float64
-    end
-
-    Distributions.logpdf(d::CountedLeaf, y::Real) = logpdf(
-        Gamma(d.shape, d.scale), y
-    )
-
-    function DistributionsInference.parameter_rows(d::CountedLeaf)
-        return [
-            (
-                name = :shape, value = d.shape,
-                prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
-            ),
-            (
-                name = :scale, value = d.scale, prior = nothing,
-                support = (0.0, Inf),
-            ),
-        ]
-    end
-
-    function DistributionsInference.reconstruct_rows(
-            d::CountedLeaf, x::AbstractVector
-        )
-        return CountedLeaf(x[1], d.scale)
-    end
-
-    DistributionsInference.extra_prior_state(::CountedLeaf) = (
-        calls[] += 1; nothing
-    )
-
-    leaf = CountedLeaf(2.0, 1.0)
-    data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
-    @test calls[] == 1
-
-    for x in ([2.0], [2.5], [3.0], [1.8])
-        DistributionsInference.logdensity(prob, x)
-    end
-    @test calls[] == 1
-end
-
-@testitem "engine: the concrete-field guard's candidate list is computed once at construction, not per logdensity call" begin
-    using DistributionsInference, Distributions
-
-    # The counter pins that the concrete-field guard's candidate list is built
-    # once at construction, not per `logdensity` evaluation (DI#48, which
-    # reintroduced the anti-pattern #41 had just fixed). `parameter_rows` runs
-    # only via `estimated_rows`'s generic default.
-    calls = Ref(0)
-
-    struct GuardCountedLeaf{S <: Real}
+    struct CountedLeaf{S <: Real} <: Fits.ShapeLeaf
         shape::S
         scale::Float64
+        prior::typeof(shape_prior)
     end
-
-    Distributions.logpdf(d::GuardCountedLeaf, y::Real) = logpdf(
-        Gamma(d.shape, d.scale), y
-    )
-
-    function DistributionsInference.parameter_rows(d::GuardCountedLeaf)
-        calls[] += 1
-        return [
-            (
-                name = :shape, value = d.shape,
-                prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
-            ),
-            (
-                name = :scale, value = d.scale, prior = nothing,
-                support = (0.0, Inf),
-            ),
-        ]
+    Fits.rebuild(d::CountedLeaf, shape) = CountedLeaf(shape, d.scale, d.prior)
+    row_calls, state_calls = Ref(0), Ref(0)
+    function DistributionsInference.parameter_rows(d::CountedLeaf)
+        row_calls[] += 1
+        return [row(:shape, d.shape, d.prior), row(:scale, d.scale)]
     end
+    # The fixture's own method checks the length, which asks for the rows.
+    DistributionsInference.reconstruct_rows(d::CountedLeaf, x::AbstractVector) =
+        Fits.rebuild(d, x[1])
+    DistributionsInference.extra_prior_state(::CountedLeaf) =
+        (state_calls[] += 1; nothing)
 
-    function DistributionsInference.reconstruct_rows(
-            d::GuardCountedLeaf, x::AbstractVector
-        )
-        return GuardCountedLeaf(x[1], d.scale)
+    prob = to_logdensity(CountedLeaf(2.0, 1.0, shape_prior), data)
+    for x in ([2.0], [2.5], [3.0])
+        logdensity(prob, x)
     end
-
-    leaf = GuardCountedLeaf(2.0, 1.0)
-    data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
-    @test calls[] == 1
-
-    for x in ([2.0], [2.5], [3.0], [1.8])
-        DistributionsInference.logdensity(prob, x)
-    end
-    @test calls[] == 1
+    @test row_calls[] == 1
+    @test state_calls[] == 1
 end
 
-@testitem "engine acceptance: toy protocol object fits end-to-end via an LDP sampler" setup = [ToyFixture] begin
-    using LogDensityProblems
+@testitem "a random walk over the log density finds the truth" setup = [
+    Fits,
+] begin
     using Random
 
-    # The scale is fixed at its true value, so only the shape is estimated.
-    rng = Random.Xoshiro(1)
-    true_shape = 3.0
-    scale = 1.5
-    data = rand(rng, Gamma(true_shape, scale), 500)
-
-    leaf = ToyGammaLeaf(2.0, scale, LogNormal(log(2.0), 0.5))
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
-    @test LogDensityProblems.dimension(prob) == 1
-
-    # Hand-rolled rather than a sampler package, so
-    # `LogDensityProblems.logdensity` is the only contact point.
-    function metropolis(prob, x0; n = 4000, step = 0.15, rng = rng)
-        x = copy(x0)
-        lp = LogDensityProblems.logdensity(prob, x)
-        draws = Vector{Vector{Float64}}(undef, n)
-        for i in 1:n
-            prop = x .+ step .* randn(rng, length(x))
-            if any(<=(0), prop)
-                draws[i] = copy(x)
-                continue
+    # Written out, so `LogDensityProblems` is the only contact with the package.
+    function walk(rng, prob, x, n)
+        score(x) = any(<=(0), x) ? -Inf : LogDensityProblems.logdensity(prob, x)
+        draws = [copy(x)]
+        for _ in 1:n
+            proposal = x .+ 0.1 .* randn(rng, length(x))
+            if log(rand(rng)) < score(proposal) - score(x)
+                x = proposal
             end
-            lp_prop = LogDensityProblems.logdensity(prob, prop)
-            if log(rand(rng)) < lp_prop - lp
-                x, lp = prop, lp_prop
-            end
-            draws[i] = copy(x)
+            push!(draws, copy(x))
         end
         return draws
     end
 
-    draws = metropolis(prob, [2.0])
-    burn = draws[1001:end]
-    post_mean = sum(first, burn) / length(burn)
-
-    # Closer to the true shape than the prior mean: a real fit, not merely a
-    # runnable loop.
-    prior_mean = mean(LogNormal(log(2.0), 0.5))
-    @test abs(post_mean - true_shape) < abs(prior_mean - true_shape)
-    @test abs(post_mean - true_shape) < 0.5
-
-    fitted = DistributionsInference.reconstruct_rows(leaf, [post_mean])
-    @test fitted.scale == scale
-    @test fitted.shape ≈ post_mean
+    rng = Xoshiro(1)
+    truth = Gamma(3.0, 1.5)
+    template = GammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.5))
+    prob = to_logdensity(template, rand(rng, truth, 500))
+    draws = walk(rng, prob, [2.0], 5000)[2001:end]
+    @test from_inference(template, draws, mean).α ≈ 3.0 atol = 0.5
+    mixture = from_inference(template, draws)
+    @test mixture isa MixtureModel
+    @test mean(mixture) ≈ mean(truth) atol = 1.0
 end
 
-@testitem "FitLogDensity accessors: template/observations/flat_priors match direct field access" setup = [
-    ToyFixture,
-] begin
-    using DistributionsInference, Distributions
+@testitem "repeated records are scored once and counted" setup = [Fits] begin
+    # A law that counts how often it is asked for a density.
+    calls = Ref(0)
+    struct CountingLeaf{S <: Real}
+        shape::S
+        calls::Base.RefValue{Int}
+    end
+    function Distributions.logpdf(d::CountingLeaf, x)
+        d.calls[] += 1
+        return logpdf(Gamma(d.shape, 1.0), x)
+    end
+    DistributionsInference.parameter_rows(d::CountingLeaf) =
+        [row(:shape, d.shape, shape_prior)]
+    DistributionsInference.reconstruct_rows(
+        d::CountingLeaf, x::AbstractVector
+    ) = CountingLeaf(x[1], d.calls)
+    each(d, data) = sum(y -> logpdf(d, y), data)
 
-    leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    data = [1.5, 2.0, 3.2]
-    prob = DistributionsInference.distribution_to_logdensity(leaf, data)
+    counting = CountingLeaf(2.0, calls)
+    repeated = [1.0, 3.0, 1.0, 2.0, 1.0, 3.0]
+    counted = to_logdensity(counting, repeated)
+    value = logdensity(counted, [2.5])
+    @test calls[] == 3
+    @test value ≈
+        logdensity(to_logdensity(counting, repeated; loglik = each), [2.5])
+    @test counted.data === repeated
 
-    @test DistributionsInference.template(prob) === leaf
-    @test DistributionsInference.template(prob) === prob.obj
-    @test DistributionsInference.observations(prob) === data
-    @test DistributionsInference.observations(prob) === prob.data
-    @test DistributionsInference.flat_priors(prob) == [leaf.shape_prior]
-    @test DistributionsInference.flat_priors(prob) === prob.flat_priors
+    # Too few repeats to be worth it.
+    distinct = [1.0, 3.0, 1.0, 2.0]
+    @test to_logdensity(counting, distinct).scored_data === distinct
+
+    # Integer records.
+    counts = [0, 2, 2, 0, 1, 0, 2]
+    law, x = NegativeBinomial(1.5, 0.4), [1.2, 0.6]
+    @test logdensity(to_logdensity(law, counts), x) ≈
+        logdensity(to_logdensity(law, counts; loglik = each), x)
 end
 
-@testitem "FitLogDensity: scored_data defaults to data, custom loglik sees the untouched data (#115)" setup = [
-    ToyFixture,
-] begin
-    leaf = ToyGammaLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    data = [1.5, 2.0, 3.2]
+@testitem "repeated records of a tree are counted" setup = [Fits, Trees] begin
+    each(d, data) = sum(y -> logpdf(d, y), data)
+    records = [[1.0, 2.0], [1.0, missing], [1.0, 2.0], [1.0, missing]]
+    named = [(onset_admit = r[1], admit_death = r[2]) for r in records]
+    # Two sets of delays, each seen on three dates.
+    days = (4, 19, 230)
+    dated = [
+        (onset = day, admit = day + gap, death = day + gap + 3, interval = 1)
+            for gap in (1, 2) for day in days
+    ]
+    waiting = [
+        (onset = day, admit = missing, death = missing, obs_time = day + 9)
+            for day in days
+    ]
+    for (tree, data, distinct) in (
+            (plain_tree, records, 2), (plain_tree, named, 2),
+            (chain_tree, dated, 2), (chain_tree, waiting, 1),
+        )
+        prob = to_logdensity(tree, data)
+        @test length(prob.scored_data.records) == distinct
+        @test prob.data === data
+        @test logdensity(prob, [2.2]) ≈
+            logdensity(to_logdensity(tree, data; loglik = each), [2.2])
+    end
 
-    # No batch-conversion hook registered for `ToyGammaLeaf`: the internal
-    # scoring batch is exactly `data`, not a copy.
-    default_prob = DistributionsInference.distribution_to_logdensity(leaf, data)
-    @test default_prob.scored_data === data
+    # Any other field keeps the records as they were given.
+    coded = [(; r..., id = i) for (i, r) in enumerate(dated)]
+    @test isequal(to_logdensity(chain_tree, coded).scored_data, coded)
+end
 
-    # A caller-supplied `loglik` always receives the untouched `data`, even
-    # though a `_prepare_scored_data` hook could in principle exist for this
-    # object/data shape: only the default reducer's batch may be swapped.
-    seen = Ref{Any}(nothing)
-    capture_loglik(obj, d) = (seen[] = d; sum(y -> logpdf(obj, y), d))
-    custom_prob = DistributionsInference.distribution_to_logdensity(
-        leaf, data; loglik = capture_loglik
+@testitem "a value outside its range scores -Inf" setup = [Fits] begin
+    using DynamicPPL, ForwardDiff, Wren
+
+    # A prior that is wider than the range of a shape.
+    wide = with_priors(
+        Gamma(2.0, 2.0); priors = Dict(:alpha => Normal(2.0, 2.0))
     )
-    @test custom_prob.scored_data === data
-    DistributionsInference.logdensity(custom_prob, [2.5])
-    @test seen[] === data
+    prob = to_logdensity(wide, data)
+    turing = DynamicPPL.LogDensityFunction(to_turing(wide, data))
+    wren = to_wren(wide, data)
+    for x in ([-1.5, 2.0], [-0.5, 2.0], [1.5, 2.0])
+        score = logdensity(prob, x)
+        @test isfinite(score) == (x[1] > 0)
+        @test x[1] > 0 || score == -Inf
+        @test LogDensityProblems.logdensity(turing, x) ≈ score
+        θ = (alpha = x[1], theta = x[2])
+        @test Wren.logjoint(
+            wren, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
+        ) ≈ score
+    end
+    @test iszero(ForwardDiff.gradient(x -> logdensity(prob, x), [-0.5, 2.0]))
+    # A value that is not a number is not hidden.
+    @test isnan(logdensity(prob, [NaN, 2.0]))
+
+    # At the end of a range the law may not exist, or it may.
+    for (count, expected) in ((0, 0.0), (1, -Inf))
+        counts = to_logdensity(Poisson(1.0), [count])
+        @test logdensity(counts, [0.0]) ==
+            logpdf(only(counts.flat_priors), 0.0) + expected
+    end
+    for d in (Gamma(2.0, 1.0), Weibull(2.0, 1.0), Normal(2.0, 1.0))
+        @test logdensity(to_logdensity(d, [0.2, 0.4]), [1.0, 0.0]) == -Inf
+    end
+    # No spread, with an observation at the mean.
+    @test logdensity(to_logdensity(Normal(0.0, 1.0), [0.3]), [0.3, 0.0]) == -Inf
+end
+
+@testitem "a Uniform with crossed bounds scores -Inf" setup = [Fits] begin
+    using ComposedDistributions, DynamicPPL, Wren
+
+    data = [1.0, 2.0]
+    uniform = Uniform(0.0, 3.0)
+    prob = to_logdensity(uniform, data)
+    @test isfinite(logdensity(prob, [0.0, 3.0]))
+    @test logdensity(prob, [2.0, 1.0]) == -Inf
+    turing = DynamicPPL.LogDensityFunction(to_turing(uniform, data))
+    @test LogDensityProblems.logdensity(turing, [2.0, 1.0]) == -Inf
+    θ = Wren.VarNamedTuple(Dict(Wren.@vn(θ) => (a = 2.0, b = 1.0)))
+    @test Wren.logjoint(to_wren(uniform, data), θ) == -Inf
+
+    leaf = uncertain(uniform; a = Normal(0.0, 2.0), b = Normal(5.0, 2.0))
+    tree = sequential(:x => leaf, :y => LogNormal(0.0, 1.0))
+    @test logdensity(to_logdensity(leaf, [0.3]), [3.0, 1.0]) == -Inf
+    @test logdensity(to_logdensity(tree, [[0.3, 1.0]]), [3.0, 1.0]) == -Inf
+end
+
+@testitem "two parameters with one name are refused" setup = [Fits] begin
+    rows = [row(:shape, 1.0, shape_prior), row(:shape, 2.0, shape_prior)]
+    named = "more than once: shape"
+    @test_throws named to_logdensity(rows, data; loglik = no_data)
+    @test_throws named to_chain(rows, [1.0 2.0; 3.0 4.0])
+    @test_throws ["ArgumentError", "to_parameters", "shape"] to_parameters(
+        rows, chain_of(:shape => [1.0, 2.0, 3.0])
+    )
+end
+
+@testitem "no data gives the prior" setup = [Fits] begin
+    using ForwardDiff
+
+    d, x = Gamma(2.0, 1.0), [1.5, 0.7]
+    prior(x) = sum(logpdf(r.prior, v) for (r, v) in zip(parameter_rows(d), x))
+    prob = to_logdensity(d, Float64[])
+    @test @inferred(logdensity(prob, x)) ≈ prior(x)
+    @test ForwardDiff.gradient(x -> logdensity(prob, x), x) ≈
+        ForwardDiff.gradient(prior, x)
 end

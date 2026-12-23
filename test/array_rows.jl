@@ -1,0 +1,196 @@
+# Rows whose value is an array.
+
+@testsnippet ArrayRows begin
+    using LinearAlgebra: I
+
+    # A random walk with a number and a vector.
+    struct WalkFit{S <: Real, V <: AbstractVector}
+        sigma::S
+        z::V
+    end
+    DistributionsInference.parameter_rows(d::WalkFit) = [
+        row(:sigma, d.sigma, LogNormal(-1.0, 0.5)),
+        row(:z, d.z, MvNormal(zeros(length(d.z)), I), (-Inf, Inf)),
+    ]
+    DistributionsInference.reconstruct_rows(::WalkFit, x::AbstractVector) =
+        WalkFit(x[1], x[2:end])
+    walk_loglik(d, y) = sum(logpdf.(Poisson.(exp.(cumsum(d.sigma .* d.z))), y))
+    walk, counts = WalkFit(0.3, zeros(3)), [1, 2, 4]
+    walk_prob = to_logdensity(walk, counts; loglik = walk_loglik)
+    walk_x = [0.4, 0.3, -0.2, 0.7]
+
+    # A matrix with its own prior per element, a fixed vector, and a number.
+    priors = [LogNormal(0.0, 0.3) Beta(2, 2); LogNormal(0.2, 0.1) Gamma(2, 1)]
+    rows = [
+        row(:A, [1.0 0.5; 1.0 2.0], product_distribution(priors)),
+        row(:b, [1.0, 2.0]), row(:c, 0.5, Beta(2, 3), (0.0, 1.0)),
+    ]
+    rows_prob = to_logdensity(rows, nothing; loglik = no_data)
+    rows_x = [1.1, 0.9, 0.3, 1.7, 0.6]
+end
+
+@testitem "array rows: the log density and the flat layout" setup = [
+    Fits, ArrayRows,
+] begin
+    @test _flat_length(walk) == LogDensityProblems.dimension(walk_prob) == 4
+    @test logdensity(walk_prob, walk_x) ≈ logpdf(LogNormal(-1.0, 0.5), 0.4) +
+        sum(logpdf.(Normal(), walk_x[2:4])) +
+        walk_loglik(WalkFit(0.4, walk_x[2:4]), counts)
+    @test_throws DimensionMismatch logdensity(walk_prob, walk_x[1:2])
+
+    A = [1.1 0.3; 0.9 1.7]
+    @test _flat_length(rows) == 5
+    @test logdensity(rows_prob, rows_x) ≈ sum(logpdf.(priors, A)) +
+        logpdf(Beta(2, 3), 0.6)
+    @test logdensity(rows_prob, [-1.0; rows_x[2:5]]) == -Inf
+    @test values_of(reconstruct_rows(rows, rows_x)) == [A, [1.0, 2.0], 0.6]
+    @test_throws DimensionMismatch reconstruct_rows(rows, rows_x[1:3])
+end
+
+@testitem "array rows: the unconstrained scale" setup = [
+    Fits, ArrayRows,
+] begin
+    using Bijectors, ForwardDiff
+    using LinearAlgebra: logabsdet
+
+    z = to_unconstrained(rows_prob, rows_x)
+    @test z ≈ [log(1.1), log(0.9), log(0.3 / 0.7), log(1.7), log(0.6 / 0.4)]
+    back, logjac = to_constrained(rows_prob, z)
+    @test back ≈ rows_x
+    J = ForwardDiff.jacobian(z -> first(to_constrained(rows_prob, z)), z)
+    @test logjac ≈ first(logabsdet(J))
+    # The start point is the value each row was built with.
+    @test first(to_constrained(rows_prob, to_unconstrained(rows_prob))) ≈
+        [1.0, 1.0, 0.5, 2.0, 0.5]
+    # So far out that one element rounds onto the edge of its support.
+    far = to_logdensity(rows, nothing; loglik = no_data, unconstrained = true)
+    @test logdensity(far, [0.0, 0.0, 800.0, 0.0, 0.0]) == -Inf
+
+    # The entries of a simplex are not free to vary one by one.
+    simplex = [row(:p, fill(1 / 3, 3), Dirichlet(3, 1.0), (0.0, 1.0))]
+    prob = to_logdensity(simplex, nothing; loglik = no_data)
+    @test_throws "Dirichlet" to_constrained(prob, zeros(3))
+    @test_throws "Dirichlet" to_unconstrained(prob)
+end
+
+@testitem "array rows: the prior must have the size of the value" setup = [
+    Fits,
+] begin
+    weights(prior) = [row(:w, ones(2), prior)]
+    for prior in (
+            LogNormal(), product_distribution(fill(LogNormal(), 3)),
+            product_distribution(fill(LogNormal(), 1, 2)),
+        )
+        @test_throws "the prior of :w has size" to_logdensity(
+            weights(prior), nothing
+        )
+    end
+    # A default prior is given to each element.
+    filled = only(with_priors(weights(nothing)))
+    positive = truncated(Normal(1.0, 1.0); lower = 0)
+    @test logpdf(filled.prior, [0.5, 2.0]) ≈ sum(logpdf.(positive, [0.5, 2.0]))
+end
+
+@testitem "array rows: a prior scored by extra_logprior" setup = [
+    Fits,
+] begin
+    using Bijectors
+
+    # The steps of the walk are scored as a whole, at the estimated scale.
+    struct CentredWalk{S <: Real, V <: AbstractVector}
+        sigma::S
+        x::V
+    end
+    DistributionsInference.parameter_rows(d::CentredWalk) =
+        [row(:sigma, d.sigma, LogNormal()), row(:x, d.x)]
+    DistributionsInference.estimated_rows(d::CentredWalk) = parameter_rows(d)
+    DistributionsInference.reconstruct_rows(::CentredWalk, x::AbstractVector) =
+        CentredWalk(x[1], x[2:end])
+    DistributionsInference.extra_logprior(::CentredWalk, d, x, state) =
+        sum(logpdf.(LogNormal(0.0, d.sigma), d.x))
+
+    prob = to_logdensity(
+        CentredWalk(1.0, ones(2)), nothing; loglik = no_data
+    )
+    @test logdensity(prob, [0.5, 1.2, 0.8]) ≈ logpdf(LogNormal(), 0.5) +
+        sum(logpdf.(LogNormal(0.0, 0.5), [1.2, 0.8]))
+    @test first(to_constrained(prob, zeros(3))) ≈ ones(3)
+end
+
+@testitem "array rows: draws read back as arrays" setup = [
+    Fits, ArrayRows,
+] begin
+    using Bijectors, Random
+
+    draws = rand(Xoshiro(1), 5, 40)
+    chain = to_chain(rows, draws; nchains = 2)
+    params = to_parameters(rows, chain)
+    @test keys(params) == (:A, :c)
+    @test params.A[3] == reshape(draws[1:4, 3], 2, 2)
+    @test params.c == draws[5, :]
+    fitted = from_inference(rows, chain, mean)
+    @test fitted[1].value ≈ reshape(mean(draws[1:4, :]; dims = 2), 2, 2)
+    @test fitted[2].value == [1.0, 2.0]
+    each = from_inference(rows, chain; each = true)
+    @test each[7][1].value == reshape(draws[1:4, 7], 2, 2)
+
+    gaussian = to_parameter_distribution(rows, chain)
+    @test mean(gaussian)[1] ≈ mean(log.(draws[1, :]))
+    @test mean(gaussian)[5] ≈ mean(log.(draws[5, :] ./ (1 .- draws[5, :])))
+end
+
+@testitem "array rows: a concretely typed array field is refused under AD" setup =
+    [Fits] begin
+    using ForwardDiff
+
+    struct ConcreteArrayFit
+        z::Vector{Float64}
+    end
+    DistributionsInference.parameter_rows(d::ConcreteArrayFit) =
+        [row(:z, d.z, MvNormal(zeros(2), [1.0, 1.0]), (-Inf, Inf))]
+    DistributionsInference.reconstruct_rows(
+        ::ConcreteArrayFit, x::AbstractVector
+    ) = ConcreteArrayFit(x)
+    prob = to_logdensity(
+        ConcreteArrayFit(zeros(2)), nothing; loglik = no_data
+    )
+    @test logdensity(prob, zeros(2)) ≈ -log(2pi)
+    @test_throws ArgumentError ForwardDiff.gradient(
+        x -> logdensity(prob, x), zeros(2)
+    )
+end
+
+@testitem "array rows: Turing and Wren models" setup = [
+    Fits, ArrayRows,
+] begin
+    using DynamicPPL, ForwardDiff, Random, Turing
+    using FlexiChains: FlexiChain
+    using Wren: Wren
+
+    expected, z = logdensity(walk_prob, walk_x), walk_x[2:4]
+    model = to_turing(walk, counts; loglik = walk_loglik)
+    given = DynamicPPL.condition(
+        model, @varname(d.sigma) => walk_x[1], @varname(d.z) => z
+    )
+    @test DynamicPPL.logjoint(given, DynamicPPL.VarInfo(given)) ≈ expected
+    turing_chain = sample(
+        Xoshiro(1), model, NUTS(), 20;
+        chain_type = FlexiChain{VarName}, progress = false
+    )
+
+    model = to_wren(walk, counts; loglik = walk_loglik)
+    θ = (sigma = walk_x[1], z = z)
+    point = Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
+    @test Wren.logjoint(model, point) ≈ expected
+    wren_chain = Wren.nuts(
+        Xoshiro(1), model, 20, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
+
+    for chain in (turing_chain, wren_chain)
+        params = to_parameters(walk, chain)
+        @test keys(params) == (:sigma, :z)
+        @test all(z -> length(z) == 3, params.z)
+        @test from_inference(walk, chain, mean).z ≈ mean(params.z)
+    end
+end

@@ -1,10 +1,8 @@
 # DistributionsInference × ModifiedDistributions: the fit protocol
 # (`parameter_rows`/`reconstruct_rows`) for a STANDALONE modifier distribution
-# (`affine(Gamma(...))`, `thin(...)`, `weight(...)`, `gate(...)`, ...), not as a
-# leaf inside a composed tree, which the composed-distribution code
-# already covers (it drives CD's codec, which peels a modifier leaf through
-# CD's own leaf-protocol hooks in
-# `ModifiedDistributionsComposedDistributionsExt`).
+# (`affine(Gamma(...))`, `thin(...)`, `weight(...)`, `gate(...)`, ...). A
+# modifier that is a leaf of a composed tree goes through the codec of
+# ComposedDistributions instead.
 #
 # A modifier delegates to the law it wraps. The wrapped (native) law's rows are
 # the modifier's rows, so the native parameters are estimated under their
@@ -22,13 +20,14 @@ module DistributionsInferenceModifiedDistributionsExt
 
 using DistributionsInference: DistributionsInference
 using ModifiedDistributions: ModifiedDistributions,
-    AbstractModifiedDistribution,
-    Affine, Modified, PiecewiseEffect, PiecewiseProbability, TimeThinned,
-    Tilted, Transformed, Weighted,
-    affine, get_breaks, get_dist, get_effect, get_factor, get_link,
-    get_multipliers, get_prob, get_rate, get_scale, get_shift, get_weight,
-    modify, piecewise_effect, thin, thin_factors, thin_layer_key, weight
-import DistributionsInference: parameter_rows, reconstruct_rows
+    AbstractModifiedDistribution, Affine, ConditionedOn, Modified,
+    PiecewiseEffect, PiecewiseProbability, TimeThinned, Tilted, Transformed,
+    Weighted, affine, get_breaks, get_dist, get_effect, get_factor, get_link,
+    get_multipliers, get_op, get_prob, get_rate, get_scale, get_shift,
+    get_weight, modify, piecewise_effect, series_transform, thin,
+    thin_factors, thin_layer_key, weight
+import DistributionsInference: _flat_length, _is_law, estimated_rows,
+    extra_logprior, extra_prior_state, parameter_rows, reconstruct_rows
 
 # The innermost non-modifier distribution, peeled with `get_dist`.
 function _native(d)
@@ -43,6 +42,14 @@ end
 # `Modified` layer is rebuilt with `effect` when one is given (the fitted effect
 # parameters), and with its own effect otherwise.
 _rewrap(d, inner, effect) = inner
+function _rewrap(d::AbstractModifiedDistribution, inner, effect)
+    throw(
+        ArgumentError(
+            "cannot rebuild a $(nameof(typeof(d))) layer around new " *
+                "parameters, so a law with one cannot be fitted"
+        )
+    )
+end
 _rewrap(d::Affine, inner, effect) = affine(
     _rewrap(get_dist(d), inner, effect);
     scale = get_scale(d), shift = get_shift(d)
@@ -51,9 +58,24 @@ function _rewrap(d::Weighted, inner, effect)
     return weight(_rewrap(get_dist(d), inner, effect), get_weight(d))
 end
 function _rewrap(d::Transformed, inner, effect)
+    rebuilt = _rewrap(get_dist(d), inner, effect)
     factor = get_factor(d)
-    factor === nothing && return inner
-    return thin(_rewrap(get_dist(d), inner, effect), factor)
+    return factor === nothing ? series_transform(rebuilt, get_op(d)) :
+        thin(rebuilt, factor)
+end
+# A numeric `prob` is the probability of the event under the original
+# parameters, so it does not hold for the rebuilt law.
+function _rewrap(d::ConditionedOn, inner, effect)
+    d.prob isa Real && throw(
+        ArgumentError(
+            "a `conditioned_on` law with a numeric `prob` cannot be fitted, " *
+                "because `prob` changes with the parameters; give it as a " *
+                "function of the base law"
+        )
+    )
+    return ConditionedOn(
+        _rewrap(get_dist(d), inner, effect), d.pred, d.prob, d.max_tries
+    )
 end
 function _rewrap(d::TimeThinned, inner, effect)
     return TimeThinned(_rewrap(get_dist(d), inner, effect), get_prob(d))
@@ -203,6 +225,33 @@ function parameter_rows(d::AbstractModifiedDistribution)
     )
 end
 
+# The wrapped law decides which of its own rows are estimated, since a pooled
+# parameter has no prior of its own. Its extra prior carries over with its slice
+# of the flat vector.
+function estimated_rows(d::AbstractModifiedDistribution)
+    effects = _effect_rows(_effect_layer(d))
+    return vcat(
+        collect(estimated_rows(_native(d))),
+        filter(row -> row.prior !== nothing, effects)
+    )
+end
+
+_is_law(d::AbstractModifiedDistribution) = _is_law(_native(d))
+
+function extra_prior_state(d::AbstractModifiedDistribution)
+    return extra_prior_state(_native(d))
+end
+
+function extra_logprior(
+        d::AbstractModifiedDistribution, reconstructed, x::AbstractVector,
+        state
+    )
+    n = length(x) - _effect_count(_effect_layer(d))
+    return extra_logprior(
+        _native(d), _native(reconstructed), view(x, 1:n), state
+    )
+end
+
 # The number of estimated effect parameters, counted without building rows so
 # that `reconstruct_rows` stays free of name and prior construction.
 _effect_count(layer::Nothing) = 0
@@ -212,6 +261,10 @@ _effect_count(::Real, layer) = 1
 _effect_count(effect::AbstractVector{<:Real}, layer) = length(effect)
 function _effect_count(::PiecewiseEffect, layer)
     return _is_structural(layer) ? 0 : length(get_multipliers(layer))
+end
+
+function _flat_length(d::AbstractModifiedDistribution)
+    return _flat_length(_native(d)) + _effect_count(_effect_layer(d))
 end
 
 # `reconstruct_rows`: the flat vector spans the native law's estimated rows,

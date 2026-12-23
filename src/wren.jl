@@ -6,13 +6,13 @@
 
 A `Wren` model over a fittable object's estimated parameters.
 
-`distribution_to_wren(obj, data; loglik)` returns a `WrenCore.Model` whose sole
+`to_wren(obj, data; loglik)` returns a `WrenCore.Model` whose sole
 stochastic parameter block `θ` draws one coordinate per
 [`estimated_rows`](@ref)`(obj)` row from a `NamedTuple` product prior,
 reconstructs `obj`, and adds [`extra_logprior`](@ref) plus `loglik` via
 `Wren.@addloglikelihood`.
 Its total `logjoint` matches
-[`logdensity`](@ref)`(distribution_to_logdensity(obj, data), x)` at the
+[`logdensity`](@ref)`(to_logdensity(obj, data), x)` at the
 corresponding constrained `x`.
 It returns the model only.
 Sample it with `Wren`'s own tools, for example
@@ -21,16 +21,15 @@ returns a `VNChain`.
 `Wren.nuts` defaults to a reverse-mode Enzyme `adtype`, so pass `adtype`
 explicitly unless that backend is loaded.
 
-[`inference_to_distribution`](@ref), [`inference_to_parameters`](@ref) and
-(with `Bijectors`) [`inference_to_parameter_distribution`](@ref) accept the
+[`from_inference`](@ref), [`to_parameters`](@ref) and
+(with `Bijectors`) [`to_parameter_distribution`](@ref) accept the
 `VNChain` directly by mapping `θ`'s named fields back onto `obj`'s dotted
 names.
 
-An object that estimates nothing is an `ArgumentError`, as is an estimated row
-with no fixed `prior` (`prior === nothing`, scored through
-[`extra_logprior`](@ref)), which cannot be sampled through per-row `~` priors.
-Sample such an object with [`distribution_to_logdensity`](@ref) +
-`LogDensityProblemsAD` instead.
+An estimated row with no prior of its own (`prior === nothing`, scored through
+[`extra_logprior`](@ref)) has a flat density on its `support`.
+Drawing it from the prior alone gives a start point, not a prior draw.
+An object that estimates nothing is an `ArgumentError`.
 An unknown keyword is an `ArgumentError` naming it and the valid set.
 
 Because `Wren.nuts` evaluates `reconstruct_rows` under automatic
@@ -38,7 +37,7 @@ differentiation, each estimated field of `obj`'s type must be generically typed
 (`<: Real`).
 
 The parameter block is always named `θ`, so unlike
-[`distribution_to_turing`](@ref) there is no `prefix` keyword.
+[`to_turing`](@ref) there is no `prefix` keyword.
 This method is available only when `Wren` is loaded.
 
 # Arguments
@@ -52,6 +51,7 @@ This method is available only when `Wren` is loaded.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions, Wren, ForwardDiff, Random
+using DistributionsInference: from_inference, to_wren
 
 struct WrenGammaLeaf{S <: Real}
     shape::S
@@ -78,10 +78,10 @@ end
 leaf = WrenGammaLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
 
-model = distribution_to_wren(leaf, data)
+model = to_wren(leaf, data)
 chain = Wren.nuts(Random.Xoshiro(1), model, 50, 1;
     adtype = Wren.AutoForwardDiff(), progress = false)
-fitted = inference_to_distribution(leaf, chain, mean)
+fitted = from_inference(leaf, chain, mean)
 fitted.scale
 
 # output
@@ -90,16 +90,16 @@ fitted.scale
 ```
 
 # See also
-- [`distribution_to_logdensity`](@ref): the PPL-neutral log-density this wraps.
-- [`distribution_to_turing`](@ref): the `DynamicPPL` alternative.
-- [`inference_to_distribution`](@ref) / [`inference_to_parameters`](@ref):
+- [`to_logdensity`](@ref): the PPL-neutral log-density this wraps.
+- [`to_turing`](@ref): the `DynamicPPL` alternative.
+- [`from_inference`](@ref) / [`to_parameters`](@ref):
   read a sampled chain back onto `obj`.
 "
-function distribution_to_wren end
+function to_wren end
 
-function distribution_to_wren(obj, data, rest...; kwargs...)
+function to_wren(obj, data, rest...; kwargs...)
     isempty(rest) && return _extension_required(
-        :distribution_to_wren, "Wren", "DistributionsInferenceWrenExt"
+        :to_wren, "Wren", "DistributionsInferenceWrenExt"
     )
-    return _model_only(:distribution_to_wren, "`Wren.nuts(rng, model, niters)`")
+    return _model_only(:to_wren, "`Wren.nuts(rng, model, niters)`")
 end
