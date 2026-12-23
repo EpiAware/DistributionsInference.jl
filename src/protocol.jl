@@ -120,7 +120,11 @@ end
 # and for each element of an estimated array.
 # `ComposedDistributions.flat_dimension` counts its own layout, which may differ
 # from this one.
+# A convolution counts its components for every score, where building rows would
+# be slow and stop Enzyme, so the types it often holds have their own methods.
 function _flat_length(obj)
+    inner = _inner(obj)
+    inner === nothing || return _flat_length(inner)
     return sum(_row_length, estimated_rows(obj); init = 0)
 end
 

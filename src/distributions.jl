@@ -92,6 +92,8 @@ function parameter_rows(d::_FitFamily)
     end
 end
 
+_flat_length(d::_FitFamily) = ComposedDistributions.flat_dimension(d)
+
 # A `Uniform` with its bounds out of order is not a law.
 function extra_logprior(::Distributions.Uniform, d, x, state)
     lp = zero(float(eltype(x)))

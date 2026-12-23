@@ -99,6 +99,9 @@ end
 function estimated_rows(d::ComposedDistributions.Uncertain)
     return [_bare(row) for row in estimated_rows(_wrapped(d))]
 end
+function _flat_length(d::ComposedDistributions.Uncertain)
+    return ComposedDistributions.flat_dimension(d)
+end
 function extra_prior_state(d::ComposedDistributions.Uncertain)
     return extra_prior_state(_wrapped(d))
 end

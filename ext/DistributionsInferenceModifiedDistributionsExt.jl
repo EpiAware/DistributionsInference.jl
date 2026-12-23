@@ -26,7 +26,7 @@ using ModifiedDistributions: ModifiedDistributions,
     get_multipliers, get_op, get_prob, get_rate, get_scale, get_shift,
     get_weight, modify, piecewise_effect, series_transform, thin,
     thin_factors, thin_layer_key, weight
-import DistributionsInference: estimated_rows, extra_logprior,
+import DistributionsInference: _flat_length, estimated_rows, extra_logprior,
     extra_prior_state, parameter_rows, reconstruct_rows
 
 # The innermost non-modifier distribution, peeled with `get_dist`.
@@ -259,6 +259,10 @@ _effect_count(::Real, layer) = 1
 _effect_count(effect::AbstractVector{<:Real}, layer) = length(effect)
 function _effect_count(::PiecewiseEffect, layer)
     return _is_structural(layer) ? 0 : length(get_multipliers(layer))
+end
+
+function _flat_length(d::AbstractModifiedDistribution)
+    return _flat_length(_native(d)) + _effect_count(_effect_layer(d))
 end
 
 # `reconstruct_rows`: the flat vector spans the native law's estimated rows,
