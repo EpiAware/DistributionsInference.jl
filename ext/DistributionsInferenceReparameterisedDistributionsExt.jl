@@ -1,0 +1,44 @@
+# DistributionsInference x ReparameterisedDistributions: the fit protocol
+# (`parameter_rows`/`reconstruct_rows`) for a distribution built by
+# `reparameterise`.
+#
+# The parameters are the alternative ones the wrapper reports (`mean` and
+# `dispersion` for a negative binomial, `mean` and `sd` for a gamma), so a
+# prior and a readback are on those and not on the native parameters they
+# imply. Each row's support comes from `parameter_support`, so no family is
+# listed here, and `reconstruct_rows` rebuilds the wrapper through
+# `reparameterise` with the same parameter names.
+module DistributionsInferenceReparameterisedDistributionsExt
+
+using ReparameterisedDistributions: ReparameterisedDistributions,
+    Reparameterised, parameter_support, reparameterise
+using DistributionsInference: DistributionsInference
+import DistributionsInference: parameter_rows, reconstruct_rows
+
+function parameter_rows(d::Reparameterised{D, names, N}) where {D, names, N}
+    supports = parameter_support(D, Val(names))
+    return ntuple(Val(N)) do i
+        row = (
+            name = names[i], value = d.vals[i], prior = nothing,
+            support = supports[i],
+        )
+        merge(row, (; prior = DistributionsInference.default_prior(row)))
+    end
+end
+
+function reconstruct_rows(
+        d::Reparameterised{D, names, N}, x::AbstractVector
+    ) where {D, names, N}
+    length(x) == N || throw(
+        DimensionMismatch(
+            "$(typeof(d)) has $N estimated parameters, got a flat vector " *
+                "of length $(length(x))"
+        )
+    )
+    # Unchecked, so a sampler or optimiser proposal outside the parameters'
+    # domain scores as a non-finite log-density instead of throwing.
+    vals = NamedTuple{names}(ntuple(i -> x[i], Val(N)))
+    return reparameterise(D; check_args = false, vals...)
+end
+
+end # module DistributionsInferenceReparameterisedDistributionsExt
