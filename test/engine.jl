@@ -237,20 +237,27 @@ end
         (onset = day, admit = missing, death = missing, obs_time = day + 9)
             for day in days
     ]
-    for (tree, data, distinct) in (
-            (plain_tree, records, 2), (plain_tree, named, 2),
-            (chain_tree, dated, 2), (chain_tree, waiting, 1),
+    # Records of several types, by what is missing.
+    mixed = [dated; waiting]
+    counts(data) = data.counts
+    counts(data::DistributionsInference._GroupedRecords) =
+        reduce(vcat, [group.counts for group in data.groups.groups])
+    for (tree, data, expected) in (
+            (plain_tree, records, [2, 2]), (plain_tree, named, [2, 2]),
+            (chain_tree, dated, [3, 3]), (chain_tree, waiting, [3]),
+            (chain_tree, mixed, [3, 3, 3]),
+            (chain_tree, Any[mixed...], [3, 3, 3]),
         )
         prob = to_logdensity(tree, data)
-        @test length(prob.scored_data.records) == distinct
+        @test counts(prob.scored_data) == expected
         @test prob.data === data
         @test logdensity(prob, [2.2]) ≈
             logdensity(to_logdensity(tree, data; loglik = each), [2.2])
     end
 
-    # Any other field keeps the records as they were given.
+    # Any other field keeps the records apart.
     coded = [(; r..., id = i) for (i, r) in enumerate(dated)]
-    @test isequal(to_logdensity(chain_tree, coded).scored_data, coded)
+    @test counts(to_logdensity(chain_tree, coded).scored_data) == ones(6)
 end
 
 @testitem "a value outside its range scores -Inf" setup = [Fits] begin

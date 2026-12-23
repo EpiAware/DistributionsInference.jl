@@ -143,14 +143,21 @@ function extra_logprior(
     return ComposedDistributions.pool_centred_logprior(state, nt)
 end
 
-# Records keyed by event are measured from their first event, so that the same
-# delays on different dates repeat and are scored once. The score depends only
-# on the time between events. A record this could change comes back as it was.
+# Records keyed by event are sorted by which dates are missing, so that each
+# group has one concrete type, and repeats are counted. The same delays on
+# different dates are one record.
+struct _GroupedRecords{G}
+    groups::G
+end
+_default_loglik(obj, data::_GroupedRecords) =
+    Distributions.logpdf(obj, data.groups)
+
 function _prepare_default_loglik_data(
         d::Union{_ComposedTree, ComposedDistributions.TruncatedTree},
         data::AbstractVector{<:NamedTuple}
     )
-    return map(r -> ComposedDistributions.since_first_event(d, r), data)
+    isempty(data) && return data
+    return _GroupedRecords(ComposedDistributions.group_records(d, data))
 end
 
 # A batch of step-keyed `NamedTuple` records is matched to `d`'s value-name

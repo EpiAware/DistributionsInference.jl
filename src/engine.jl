@@ -33,9 +33,15 @@ end
 # sees the untouched `data` it was handed at construction.
 _prepare_scored_data(obj, data, loglik) = data
 function _prepare_scored_data(obj, data, ::typeof(_default_loglik))
-    return _count_repeats(_prepare_default_loglik_data(obj, data))
+    return _count_repeats(_prepare_default_loglik_data(obj, _narrow(data)))
 end
 _prepare_default_loglik_data(obj, data) = data
+
+# Records collected into a `Vector{Any}` have a narrower type in common.
+_narrow(data) = data
+function _narrow(data::AbstractVector)
+    return isconcretetype(eltype(data)) ? data : map(identity, data)
+end
 
 # The distinct records of a batch and how often each occurs. Delays recorded in
 # days repeat a few values many times, and a record scores the same each time.
@@ -104,8 +110,8 @@ directly, so it is sampleable by any LogDensityProblems consumer.
 - `scored_data`: the batch `loglik` is actually called against, prepared once
   from `data` at construction. It is `data` for a `loglik` of your own. For the
   default one, a batch in which most records are repeats is held as the
-  distinct records and their counts, and `NamedTuple` records of a composed
-  distribution are converted to vectors.
+  distinct records and their counts. `NamedTuple` records of a composed
+  distribution are converted to vectors, or grouped by which dates are missing.
 - `flat_priors`: the estimated rows' priors, one per row in
   [`parameter_rows`](@ref) order,
   collected once at construction. An estimated row scored through
