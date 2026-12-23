@@ -74,19 +74,33 @@ function _store(θ::Vector{T}, slot, param) where {T}
     return _write_slot!(widened, slot, param)
 end
 
-@model function _fit_turing_model(prob::FitLogDensity, vns)
-    fp = flat_priors(prob)
+# Draw the rows after the first into `θ`. Each has a prior and a name of its own
+# type, so the steps are written out: a loop over vectors of them infers `Any`,
+# and the log density of the whole model with it.
+@generated function _draw_rows(
+        context, priors::Tuple, vns::Tuple, slots::Tuple, θ, vi
+    )
+    steps = map(2:fieldcount(priors)) do i
+        quote
+            param, vi = _assume_or_observe!!(context, priors[$i], vns[$i], vi)
+            θ = _store(θ, slots[$i], param)
+        end
+    end
+    return quote
+        $(steps...)
+        return θ, vi
+    end
+end
+
+@model function _fit_turing_model(prob::FitLogDensity, priors, vns, slots)
     first_param, __varinfo__ = _assume_or_observe!!(
-        __model__.context, fp[1], vns[1], __varinfo__
+        __model__.context, first(priors), first(vns), __varinfo__
     )
     θ = Vector{eltype(first_param)}(undef, _dimension(prob))
-    _write_slot!(θ, prob.slots[1], first_param)
-    for i in 2:length(fp)
-        param, __varinfo__ = _assume_or_observe!!(
-            __model__.context, fp[i], vns[i], __varinfo__
-        )
-        θ = _store(θ, prob.slots[i], param)
-    end
+    θ = _write_slot!(θ, first(slots), first_param)
+    θ, __varinfo__ = _draw_rows(
+        __model__.context, priors, vns, slots, θ, __varinfo__
+    )
     law, score = _checked_score_law(
         prob.obj, prob.scored_data, prob.loglik, prob.bounds, prob.extra_state,
         prob.concrete_fields, θ
@@ -103,8 +117,10 @@ function to_turing(
     _check_keywords(:to_turing, kwargs, (:prefix, :loglik))
     _require_estimated(:to_turing, obj)
     prob = to_logdensity(obj, data; loglik = loglik)
-    vns = [_row_varname(prefix, row.name) for row in estimated_rows(obj)]
-    return _fit_turing_model(prob, vns)
+    vns = map(row -> _row_varname(prefix, row.name), estimated_rows(obj))
+    return _fit_turing_model(
+        prob, Tuple(flat_priors(prob)), Tuple(vns), Tuple(prob.slots)
+    )
 end
 
 # --- Reading a chain back ----------------------------------------------------

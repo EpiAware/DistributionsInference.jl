@@ -28,7 +28,7 @@ using DistributionsInference
 using EpiAwareADTools: EpiAwareADTools
 using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal,
     MvNormal, NegativeBinomial, Normal,
-    Poisson, Weibull,
+    Poisson, Weibull, mean,
     cdf, logpdf, product_distribution, truncated
 # Loading `Bijectors` and `DynamicPPL` here is what puts
 # `DistributionsInferenceBijectorsExt` and `DistributionsInferenceDynamicPPLExt`
@@ -822,7 +822,31 @@ function _dynamicppl_scenarios(; with_reference::Bool)
             with_reference = with_reference
         )
     )
+    # A larger model that uses the law the fit returns.
+    counts_ldf = DynamicPPL.LogDensityFunction(
+        _counts_model(
+            DistributionsInference.to_turing(Gamma(2.0, 1.5), _GAMMA_DATA),
+            [1.0, 2.0, 4.0], [4, 9, 16]
+        )
+    )
+    push!(
+        out,
+        _scenario(
+            _turing_target, [2.2, 1.3], (Constant(counts_ldf),),
+            "to_turing law used in a larger model";
+            with_reference = with_reference
+        )
+    )
     return out
+end
+
+DynamicPPL.@model function _counts_model(fit, days, counts)
+    law ~ DynamicPPL.to_submodel(fit, false)
+    law === nothing && return nothing
+    for (day, count) in zip(days, counts)
+        DynamicPPL.@addlogprob! logpdf(Poisson(day * mean(law)), count)
+    end
+    return law
 end
 
 # Convolutions with no closed form are integrated numerically, so a backend's
