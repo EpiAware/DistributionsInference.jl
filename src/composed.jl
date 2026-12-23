@@ -145,19 +145,17 @@ end
 
 # Records keyed by event are sorted by which dates are missing, so that each
 # group has one concrete type, and repeats are counted. The same delays on
-# different dates are one record.
-struct _GroupedRecords{G}
-    groups::G
+# different dates are one record. Records can also be grouped already.
+function _default_loglik(obj, data::ComposedDistributions.RecordGroups)
+    return Distributions.logpdf(obj, data)
 end
-_default_loglik(obj, data::_GroupedRecords) =
-    Distributions.logpdf(obj, data.groups)
 
 function _prepare_default_loglik_data(
         d::Union{_ComposedTree, ComposedDistributions.TruncatedTree},
         data::AbstractVector{<:NamedTuple}
     )
     isempty(data) && return data
-    return _GroupedRecords(ComposedDistributions.group_records(d, data))
+    return ComposedDistributions.group_records(d, data)
 end
 
 # A batch of step-keyed `NamedTuple` records is matched to `d`'s value-name

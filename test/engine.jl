@@ -224,6 +224,8 @@ end
 end
 
 @testitem "repeated records of a tree are counted" setup = [Fits, Trees] begin
+    using ComposedDistributions: RecordGroups
+
     each(d, data) = sum(y -> logpdf(d, y), data)
     records = [[1.0, 2.0], [1.0, missing], [1.0, 2.0], [1.0, missing]]
     named = [(onset_admit = r[1], admit_death = r[2]) for r in records]
@@ -240,8 +242,8 @@ end
     # Records of several types, by what is missing.
     mixed = [dated; waiting]
     counts(data) = data.counts
-    counts(data::DistributionsInference._GroupedRecords) =
-        reduce(vcat, [group.counts for group in data.groups.groups])
+    counts(data::RecordGroups) =
+        reduce(vcat, [group.counts for group in data.groups])
     for (tree, data, expected) in (
             (plain_tree, records, [2, 2]), (plain_tree, named, [2, 2]),
             (chain_tree, dated, [3, 3]), (chain_tree, waiting, [3]),
@@ -258,6 +260,48 @@ end
     # Any other field keeps the records apart.
     coded = [(; r..., id = i) for (i, r) in enumerate(dated)]
     @test counts(to_logdensity(chain_tree, coded).scored_data) == ones(6)
+end
+
+@testitem "records can be grouped before a fit" setup = [Fits, Trees] begin
+    using ComposedDistributions: group_records
+    using DynamicPPL, ForwardDiff, Wren
+
+    dated = [
+        (onset = 4.0, admit = 5.0, death = 8.5),
+        (onset = 9.0, admit = missing, death = 12.0),
+        (onset = 2.0, admit = 4.5, death = 7.0),
+    ]
+    # How many people each record stands for.
+    counted = [(; r..., count = n) for (r, n) in zip(dated, (3, 2, 1))]
+    repeated = reduce(vcat, [fill(r, r.count) for r in counted])
+    repeated = [Base.structdiff(r, (; count = 0)) for r in repeated]
+    for (plain, same) in ((dated, dated), (counted, repeated))
+        grouped = group_records(chain_tree, plain)
+        expected(x) = logdensity(
+            to_logdensity(
+                chain_tree, same; loglik = (d, ys) -> sum(y -> logpdf(d, y), ys)
+            ), x
+        )
+        x = [2.2]
+        for data in (plain, grouped)
+            score(x) = logdensity(to_logdensity(chain_tree, data), x)
+            @test score(x) ≈ expected(x)
+            @test ForwardDiff.gradient(score, x) ≈
+                ForwardDiff.gradient(expected, x)
+            turing = DynamicPPL.LogDensityFunction(to_turing(chain_tree, data))
+            @test LogDensityProblems.logdensity(turing, x) ≈ expected(x)
+            wren = to_wren(chain_tree, data)
+            names = Tuple(names_of(estimated_rows(chain_tree)))
+            function wren_score(x)
+                θ = NamedTuple{names}(Tuple(x))
+                values = Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
+                return Wren.logjoint(wren, values)
+            end
+            @test wren_score(x) ≈ expected(x)
+            @test ForwardDiff.gradient(wren_score, x) ≈
+                ForwardDiff.gradient(expected, x)
+        end
+    end
 end
 
 @testitem "a value outside its range scores -Inf" setup = [Fits] begin
