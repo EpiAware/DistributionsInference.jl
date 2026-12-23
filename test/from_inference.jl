@@ -591,3 +591,22 @@ end
     plugin = DistributionsInference.from_inference(leaf, draws, mean)
     @test abs(plugin.α - true_shape) < 0.5
 end
+
+@testitem "from_inference takes the problem with a chain" begin
+    using DistributionsInference, Distributions, Bijectors
+    using DistributionsInference: from_inference, to_chain, to_logdensity,
+        to_parameter_distribution, to_parameters
+
+    d = Gamma(2.0, 1.0)
+    chain = to_chain(d, [2.0 3.0 2.5 1.5; 1.0 0.5 0.9 1.2])
+    for unconstrained in (false, true)
+        prob = to_logdensity(d, [1.0]; unconstrained)
+        @test from_inference(prob, chain; each = true) ==
+            from_inference(d, chain; each = true)
+        @test from_inference(prob, chain, mean) ==
+            from_inference(d, chain, mean)
+        @test to_parameter_distribution(prob, chain) ==
+            to_parameter_distribution(d, chain)
+        @test to_parameters(prob, chain) == to_parameters(d, chain)
+    end
+end

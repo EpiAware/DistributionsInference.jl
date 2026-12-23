@@ -25,8 +25,8 @@ module DistributionsInferenceConvolvedDistributionsExt
 using ConvolvedDistributions: ConvolvedDistributions, Convolved, Difference,
     convolved, difference
 using DistributionsInference: DistributionsInference, _share_tag
-import DistributionsInference: _flat_length, estimated_rows, extra_logprior,
-    extra_prior_state, parameter_rows, reconstruct_rows
+import DistributionsInference: _flat_length, _is_law, estimated_rows,
+    extra_logprior, extra_prior_state, parameter_rows, reconstruct_rows
 
 const _Convolution = Union{Convolved, Difference}
 
@@ -173,6 +173,8 @@ function reconstruct_rows(d::_Convolution, x::AbstractVector)
     rebuilt, _ = _rebuild(d, x, plan, 1)
     return rebuilt
 end
+
+_is_law(d::_Convolution) = all(_is_law, _leaves(d))
 
 # The extra prior of each component, scored on its own slice of the flat vector.
 # A repeated share tag is one parameter set, so it is scored once.

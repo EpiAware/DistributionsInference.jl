@@ -8,10 +8,7 @@ module DistributionsInferenceDynamicPPLExt
 # `to_parameters` read the `VarName`-keyed chain that returns.
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    to_logdensity, estimated_rows, _require_estimated,
-    reconstruct_rows, extra_logprior,
-    _check_generic_fields, _into_range, _out_of_range, _score_at_end,
-    template,
+    to_logdensity, estimated_rows, _require_estimated, _checked_score_law,
     flat_priors, _check_keywords, _dimension, _write_slot!
 import DistributionsInference: from_inference, to_parameters, to_turing
 using Distributions: Gamma, mean
@@ -90,21 +87,12 @@ end
         )
         θ = _store(θ, prob.slots[i], param)
     end
-    obj_template = template(prob)
-    if _out_of_range(prob.bounds, θ)
-        DynamicPPL.@addlogprob! -Inf
-        return nothing
-    end
-    _check_generic_fields(typeof(obj_template), prob.concrete_fields, θ)
-    inside = _into_range(prob.bounds, θ)
-    obj = reconstruct_rows(obj_template, inside)
-    extra = extra_logprior(obj_template, obj, inside, prob.extra_state)
-    DynamicPPL.@addlogprob! extra
-    # A point the prior rules out may not be a valid law, so it is not scored.
-    extra == -Inf && return obj
-    score = prob.loglik(obj, prob.scored_data)
-    DynamicPPL.@addlogprob! _score_at_end(score, prob.bounds, θ)
-    return obj
+    law, score = _checked_score_law(
+        prob.obj, prob.scored_data, prob.loglik, prob.bounds, prob.extra_state,
+        prob.concrete_fields, θ
+    )
+    DynamicPPL.@addlogprob! score
+    return law
 end
 
 function to_turing(

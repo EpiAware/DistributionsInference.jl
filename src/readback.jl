@@ -73,6 +73,13 @@ function _parameter_draws(prob::UnconstrainedLogDensity, draws)
 end
 
 const _Problem = Union{FitLogDensity, UnconstrainedLogDensity}
+
+# A chain read back with a problem in place of its object. It holds the
+# parameters themselves, also for an unconstrained problem.
+_inner(prob::_Problem) = template(prob)
+function reconstruct_rows(prob::_Problem, x::AbstractVector)
+    return reconstruct_rows(template(prob), x)
+end
 const _RawDraws = Union{AbstractMatrix, AbstractVector{<:AbstractVector}}
 
 function _malformed_draws(draws)
