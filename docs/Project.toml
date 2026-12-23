@@ -35,7 +35,7 @@ Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 ADFixtures = {path = "../test/ADFixtures"}
 CensoredDistributions = {rev = "ad5454d58e11ff2e531dfcc1e975d582f176e21d", url = "https://github.com/EpiAware/CensoredDistributions.jl"}
 ComposedDistributions = {rev = "034dd8376184dc2a1b38e1e8d444bd00555eaf37", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
-ConvolvedDistributions = {rev = "2dc0ffda96bee3c6bbe14e225dd667f72197d1d3", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
+ConvolvedDistributions = {rev = "085e9c8f3171a35e0092091a263037dd470a5d65", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 DistributionsInference = {path = ".."}
 EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 EpiAwarePackageTools = {rev = "28f8a33874e8ffc97c210bf31cedfeb03bd179f5", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
