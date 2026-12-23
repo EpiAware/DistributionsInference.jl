@@ -140,3 +140,17 @@ end
     fitted_a = get_dist(event(fitted, :a))
     @test abs(mean(fitted_a) - mean(Gamma(2.5, 1.2))) < 0.5
 end
+
+@testitem "a vector of censored delays has a gradient" setup = [
+    CensoredFixture,
+] begin
+    using ForwardDiff
+
+    law(x) = double_interval_censored(
+        Gamma(x[1], x[2]), Uniform(0, 1); interval = 1.0
+    )
+    days = [1.0, 2.0, 5.0]
+    x = [2.0, 1.0]
+    @test ForwardDiff.gradient(z -> sum(logpdf(law(z), days)), x) ≈
+        ForwardDiff.gradient(z -> sum(y -> logpdf(law(z), y), days), x)
+end
