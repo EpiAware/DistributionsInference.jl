@@ -38,10 +38,29 @@
         # tests check each route alone, so this ties their gradients together.
         ldf = DynamicPPL.LogDensityFunction(model)
         score(x) = LogDensityProblems.logdensity(ldf, x)
-        @test score(x) ≈ logdensity(prob, x)
+        @test @inferred(score(x)) ≈ logdensity(prob, x)
         @test ForwardDiff.gradient(score, x) ≈
             ForwardDiff.gradient(x -> logdensity(prob, x), x)
     end
+end
+
+@testitem "a larger model can use the law of a Turing model" setup = [
+    Fits,
+] begin
+    using DynamicPPL
+
+    @model function shifted(inner)
+        law ~ to_submodel(inner, false)
+        law === nothing && return nothing
+        DynamicPPL.@addlogprob! -abs2(mean(law) - 3)
+        return law
+    end
+    fit = to_turing(Gamma(2.0, 1.0), data)
+    ldf = DynamicPPL.LogDensityFunction(shifted(fit))
+    score(x) = LogDensityProblems.logdensity(ldf, x)
+    fitted = logdensity(to_logdensity(Gamma(2.0, 1.0), data), [2.3, 1.1])
+    @test score([2.3, 1.1]) ≈ fitted - abs2(2.3 * 1.1 - 3)
+    @test score([-2.3, 1.1]) == -Inf
 end
 
 @testitem "a parameter of a Turing model can be fixed" setup = [Fits] begin

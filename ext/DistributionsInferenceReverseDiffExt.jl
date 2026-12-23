@@ -21,9 +21,17 @@ mutable struct _Check{F, S}
 end
 
 function _checked(score, x::_TrackedVector, start)
-    check = _Check(score, start, NaN)
+    return last(_checked_pair(y -> (nothing, score(y)), x, start))
+end
+
+# The same for a `scored` that returns a pair whose second part is the score.
+# The first part is built from the point the tape is given, so it takes part in
+# the gradient.
+function _checked_pair(scored::F, x::_TrackedVector, start) where {F}
+    check = _Check(last ∘ scored, start, NaN)
     entered = track(_enter, x, check)
-    return track(_leave, score(entered), entered, check)
+    first_part, score = scored(entered)
+    return first_part, track(_leave, score, entered, check)
 end
 
 # Where the score is `-Inf` the operations of the law may not exist, so the tape
@@ -89,19 +97,18 @@ function DistributionsInference.logdensity(
     return _checked(y -> _score(prob, y), z, () -> _start_point(prob))
 end
 
+# Where the parameters give no law, this is the law at the start values, so that
+# a tape recorded there holds what a larger model does with the law.
 function DistributionsInference._checked_score_law(
         template, scored_data, loglik, bounds, extra_state, concrete_fields,
         x::_TrackedVector
     )
-    score = _checked(x, () -> _start_values(template)) do y
-        last(
-            _score_law(
-                template, scored_data, loglik, bounds, extra_state,
-                concrete_fields, y
-            )
+    return _checked_pair(x, () -> _start_values(template)) do y
+        _score_law(
+            template, scored_data, loglik, bounds, extra_state,
+            concrete_fields, y
         )
     end
-    return nothing, score
 end
 
 end # module DistributionsInferenceReverseDiffExt

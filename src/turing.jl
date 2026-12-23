@@ -32,6 +32,13 @@ an estimated row's dotted `name` (e.g. `Symbol(\"onset.shape\")`) becomes the
 through [`from_inference`](@ref) and
 [`to_parameters`](@ref) unchanged.
 
+The model returns the law built from its parameters, so a larger model can take
+it in as a submodel and use the law.
+Where the parameters give no law, it returns `nothing` and the log-density is
+`-Inf`.
+Under ReverseDiff it returns the law at the values in `obj` there instead,
+so that a compiled tape can be used again at other parameters.
+
 An estimated row with no prior of its own (`prior === nothing`, scored through
 [`extra_logprior`](@ref)) is a `~` site with a flat density on its `support`.
 Drawing such a site from the prior alone gives a start point, not a prior draw.
