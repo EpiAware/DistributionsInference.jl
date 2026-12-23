@@ -34,7 +34,7 @@ EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "http
 EpiAwarePackageTools = {rev = "28f8a33874e8ffc97c210bf31cedfeb03bd179f5", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 LoweredDistributions = {rev = "34f2d5e51ab4729d35f8712e5c719b463b92b699", url = "https://github.com/EpiAware/LoweredDistributions.jl"}
 ModifiedDistributions = {rev = "74fb5a0ad333942bae904172897e0b6f9f84cb59", url = "https://github.com/EpiAware/ModifiedDistributions.jl"}
-ReparameterisedDistributions = {rev = "aa7331dfe8ab4fbc78860b085239d965a4cb2ae5", url = "https://github.com/EpiAware/ReparameterisedDistributions.jl"}
+ReparameterisedDistributions = {rev = "589e08a14e2262fa5a73965b7359fa71e7c24ba4", url = "https://github.com/EpiAware/ReparameterisedDistributions.jl"}
 
 [compat]
 Bijectors = "0.13, 0.14, 0.15, 0.16"

@@ -30,7 +30,7 @@ ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributi
 CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "ad5454d58e11ff2e531dfcc1e975d582f176e21d"}
 LoweredDistributions = {url = "https://github.com/EpiAware/LoweredDistributions.jl", rev = "34f2d5e51ab4729d35f8712e5c719b463b92b699"}
 ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "74fb5a0ad333942bae904172897e0b6f9f84cb59"}
-ReparameterisedDistributions = {url = "https://github.com/EpiAware/ReparameterisedDistributions.jl", rev = "aa7331dfe8ab4fbc78860b085239d965a4cb2ae5"}
+ReparameterisedDistributions = {url = "https://github.com/EpiAware/ReparameterisedDistributions.jl", rev = "589e08a14e2262fa5a73965b7359fa71e7c24ba4"}
 ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "034dd8376184dc2a1b38e1e8d444bd00555eaf37"}
 DistributionsInference = {path = "../.."}
 
