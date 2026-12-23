@@ -1,17 +1,14 @@
 # A law inside a modifier, a censoring window or a convolution keeps the rows
 # and the extra prior it has on its own.
 
-@testsnippet NestedFixture begin
-    using DistributionsInference, Distributions
+@testsnippet Nested begin
     using CensoredDistributions, ConvolvedDistributions, ModifiedDistributions
-    using ComposedDistributions: pool, shared, uncertain
-    using DistributionsInference: estimated_rows, logdensity, reconstruct_rows,
-        to_logdensity
-    row_names(d) = [row.name for row in estimated_rows(d)]
+    using ComposedDistributions: pool, sequential, shared, uncertain
+    row_names(d) = names_of(estimated_rows(d))
 end
 
 @testitem "a pooled parameter is kept inside another law" setup = [
-    NestedFixture,
+    Fits, Nested,
 ] begin
     population = uncertain(LogNormal(0.0, 1.0); mu = Normal(0.0, 1.0))
     x = [0.3, 1.5]
@@ -39,7 +36,7 @@ end
 end
 
 @testitem "a pooled parameter is kept inside a convolution" setup = [
-    NestedFixture,
+    Fits, Nested,
 ] begin
     population = uncertain(LogNormal(0.0, 1.0); mu = Normal(0.0, 1.0))
     alpha = pool(:g, population; noncentred = false)
@@ -67,7 +64,7 @@ end
 end
 
 @testitem "crossed Uniform bounds give -Inf inside another law" setup = [
-    NestedFixture,
+    Fits, Nested,
 ] begin
     uniform = Uniform(0.0, 5.0)
     for d in (
@@ -82,9 +79,9 @@ end
 end
 
 @testitem "an uncertain chain is fitted on its total time" setup = [
-    NestedFixture,
+    Fits, Nested,
 ] begin
-    using ComposedDistributions: sequential
+    using ForwardDiff
 
     chain(shape) = sequential(:a => shape, :b => LogNormal(0.5, 0.4))
     prior = LogNormal(0.0, 1.0)
@@ -92,11 +89,19 @@ end
     for wrap in (
             d -> truncated(d; upper = 10.0), d -> interval_censored(d, 1.0),
             d -> primary_censored(d, Uniform(0, 1)),
+            d -> double_interval_censored(
+                d, Uniform(0, 1); interval = 1.0, upper = 10.0
+            ),
         )
         d = wrap(chain(uncertain(Gamma(2.0, 1.0); alpha = prior)))
         @test row_names(d) == [Symbol("a.alpha")]
-        @test logdensity(to_logdensity(d, data), [2.5]) ≈
+        prob = to_logdensity(d, data)
+        @test logdensity(prob, [2.5]) ≈
             logpdf(prior, 2.5) +
             sum(logpdf.(wrap(chain(Gamma(2.5, 1.0))), data))
+        slope = ForwardDiff.gradient(x -> logdensity(prob, x), [2.5])
+        step = 1.0e-5
+        rise = logdensity(prob, [2.5 + step]) - logdensity(prob, [2.5 - step])
+        @test only(slope) ≈ rise / (2 * step) rtol = 1.0e-5
     end
 end
