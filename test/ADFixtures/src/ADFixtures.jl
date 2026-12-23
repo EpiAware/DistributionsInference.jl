@@ -582,7 +582,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # Observations stop at a known horizon, the usual line list delay.
     truncated_double_censored_prob = DistributionsInference.to_logdensity(
         double_interval_censored(
-            Gamma(2.0, 1.0), Uniform(0.0, 1.0); interval = 1.0, upper = 10.0
+            Gamma(2.0, 1.0), Distributions.Uniform(0, 1);
+            interval = 1.0, upper = 10.0
         ),
         _CENSORED_DATA
     )
