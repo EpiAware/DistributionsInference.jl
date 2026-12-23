@@ -37,7 +37,7 @@ DistributionsInferenceReverseDiffExt = "ReverseDiff"
 DistributionsInferenceWrenExt = "Wren"
 
 [sources]
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "c40c0d077a805913f3797e1fe8c19909db1281a4"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "edd4665cf4474fc70c452018319feaef32d6bcfb"}
 EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 
 [compat]

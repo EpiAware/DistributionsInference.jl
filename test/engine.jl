@@ -514,6 +514,41 @@ end
     end
 end
 
+@testitem "dated records of a composed distribution are counted" begin
+    using ComposedDistributions, Distributions
+    using DistributionsInference: to_logdensity, logdensity
+
+    each(d, data) = sum(y -> logpdf(d, y), data)
+    chain = sequential(
+        (
+            onset_admit = uncertain(
+                Gamma(2.0, 1.0); alpha = LogNormal(log(2.0), 0.2)
+            ),
+            admit_death = LogNormal(0.5, 0.4),
+        )
+    )
+    # Two sets of delays, each seen on three dates.
+    dated = [
+        (onset = day, admit = day + gap, death = day + gap + 3, interval = 1)
+            for gap in (1, 2) for day in (4, 19, 230)
+    ]
+    waiting = [
+        (onset = day, admit = missing, death = missing, obs_time = day + 9)
+            for day in (4, 19, 230)
+    ]
+    for (data, distinct) in ((dated, 2), (waiting, 1))
+        prob = to_logdensity(chain, data)
+        @test length(prob.scored_data.records) == distinct
+        @test prob.data === data
+        @test logdensity(prob, [2.2]) ≈
+            logdensity(to_logdensity(chain, data; loglik = each), [2.2])
+    end
+
+    # Any other field keeps records as they were given.
+    coded = [(; r..., id = i) for (i, r) in enumerate(dated)]
+    @test isequal(to_logdensity(chain, coded).scored_data, coded)
+end
+
 @testitem "a value outside its range scores -Inf" begin
     using DistributionsInference, Distributions
     using DistributionsInference: logdensity, to_logdensity
