@@ -123,6 +123,30 @@ end
     @test replays_match(to_logdensity(tree, [[0.3, 1.0], [2.0, 1.0]]), bounds)
 end
 
+# The gradient has to follow the tape too: a score can be right on a replay with
+# the partial derivatives of the recording.
+@testitem "ReverseDiff (compiled) replays the score of each law" tags = [
+    :ad, :reversediff_compiled,
+] setup = [ADHelpers] begin
+    for scenario in ADFixtures.scenarios()
+        startswith(scenario.name, r"(censored|modified|convolved|truncated)") ||
+            continue
+        score(x) = scenario.f(x, map(c -> c.data, scenario.contexts)...)
+        points = [scenario.x .* scale for scale in (1.0, 0.7, 1.6)]
+        @testset "$(scenario.name)" begin
+            for recorded in points
+                tape = ReverseDiff.compile(
+                    ReverseDiff.GradientTape(score, recorded)
+                )
+                for x in points
+                    @test ReverseDiff.gradient!(similar(x), tape, x) ≈
+                        ForwardDiff.gradient(score, x) rtol = 1.0e-6
+                end
+            end
+        end
+    end
+end
+
 # The law a Turing model returns follows the tape, and where there is none the
 # score is `-Inf` and no part of the gradient is `NaN`.
 @testitem "ReverseDiff (compiled) replays a model that uses the law" tags = [
