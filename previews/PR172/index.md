@@ -1,21 +1,19 @@
 # DistributionsInference
 
-The inference layer for the EpiAware composable-modelling stack. A distribution names its own parameters and becomes fittable through a plain log-density that any sampler can read.
+Fit distributions to data, with priors on the parameters that you want to estimate.
 
 ## Why DistributionsInference?
-- Fitting a distribution to data usually means rewriting it inside one probabilistic programming language's macros, so the same model has to be written again for each sampler.
+- Fit a standard distribution, or a model built from several delays, in the same way.
 
-- Optimisers, random-walk samplers and Hamiltonian samplers all consume a plain log-density, so one description of a distribution's parameters should serve every one of them.
+- Choose which parameters to estimate by giving them priors, and keep the rest fixed.
 
-- A fit needs the parameters, their priors and their bounds in one place, so that a prior is a property of the parameter and not of the sampler.
+- Get back the same kind of distribution that you started with, so a fitted `Gamma` is a `Gamma` that the next model can use.
 
-- A fitted distribution should be the same kind of object as the one that went in, so a fitted `Gamma` is a `Gamma` and the next model can use it directly.
-
-- Models built from composed or modified distributions should be fittable as they stand, without reimplementing their parameters for inference.
+- Use the optimiser or sampler that you prefer.
 
 ## Getting started
 
-See [documentation](https://distributionsinference.epiaware.org/dev/) for a full walkthrough.
+See the [documentation](https://distributionsinference.epiaware.org/dev/) for worked examples.
 
 Start with a plain `Distributions.jl` `Gamma`. The standard families (`Normal`, `LogNormal`, `Gamma`, `Weibull`, `Exponential`, `Beta`, `NegativeBinomial`, `Poisson` and `Uniform`) are fittable as they stand. Each parameter is named after the family's own field, so a `Gamma` has `:alpha` and `:theta`.
 
@@ -29,111 +27,58 @@ parameter_rows(Gamma(2.0, 1.0))
 ((name = :alpha, value = 2.0, prior = truncated(Normal(2.0, 2.0), 0.0, nothing), support = (0.0, Inf)), (name = :theta, value = 1.0, prior = truncated(Normal(1.0, 1.0), 0.0, nothing), support = (0.0, Inf)))
 ```
 
-A type outside this list opts in by writing `parameter_rows` and `reconstruct` once; the [custom distribution tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) shows how. Nothing else about the distribution changes.
+`parameter_rows` sets the estimation boundary. A row carrying a prior is estimated; a row with `prior = nothing` stays at its value. The built-in rows carry a weakly informative default prior, which `with_priors` overrides per parameter.
 
-`parameter_rows` sets the estimation boundary. A row carrying a prior is estimated; a row with `prior = nothing` stays at its value. The built-in rows carry a weakly informative default prior, which `with_priors` overrides per parameter. `distribution_to_logdensity` packages a template distribution and the data into a log-density over the estimated rows.
-
-```julia
-template = Gamma(2.0, 1.0)
-data = rand(Xoshiro(1), Gamma(2.0, 1.0), 200)
-prob = distribution_to_logdensity(template, data)
-DistributionsInference.flat_dimension(template)
-```
-
-```ansi
-2
-```
-
-Because `prob` is a `LogDensityProblems` problem, any sampler that consumes that interface can drive it. Each package then samples or optimises with its own tools, and this package supplies the model or the log-density. `distribution_to_turing` returns a `DynamicPPL` model, and `Turing`'s own `sample` draws from it.
-
-Sample it with `sample(dist_to_turing(template, data), NUTS(), 1000; chain_type = FlexiChain{VarName})`, using `DynamicPPL`'s `VarName`, which is the chain `Turing` can build. `Turing`'s default chain type is not read back. The [Turing tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) runs a full fit. `Wren.nuts` returns its own `VNChain`, and `inference_to_distribution` reads either.
-
-`distribution_to_wren` returns a `Wren` model for `Wren.nuts`. `Wren.nuts` defaults to a reverse-mode Enzyme backend, so pass `adtype` unless that is loaded.
-
-```julia
-using Wren, ForwardDiff
-
-chain = Wren.nuts(
-    Xoshiro(1), dist_to_wren(template, data), 1000, 1;
-    adtype = Wren.AutoForwardDiff(), progress = false)
-```
-
-```ansi
-[90m╭─[39m[0m[1mFlexiChain (1000 iterations, 1 chain)[22m[90m ───────────────────────────────────────[39m[90m╮[39m
-[90m│[39m [38;5;209m↓ iter  = 1:1000[39m                                                             [90m│[39m
-[90m│[39m [38;5;32m→ chain = 1:1[39m                                                                [90m│[39m
-[90m│[39m                                                                              [90m│[39m
-[90m│[39m [0m[1mParameters (1)[22m[90m ── VarNames.VarName[39m                                           [90m│[39m
-[90m│[39m  [32m@NamedTuple{alpha::Float64, theta::Floa…[39m  θ                                 [90m│[39m
-[90m│[39m                                                                              [90m│[39m
-[90m│[39m [0m[1mExtras (10)[22m                                                                  [90m│[39m
-[90m│[39m  [32mFloat64                     [39m  step_size, acceptance_rate, log_density       [90m│[39m
-[90m│[39m                                logprior, loglikelihood, logjoint             [90m│[39m
-[90m│[39m  [32mInt64                       [39m  tree_depth                                    [90m│[39m
-[90m│[39m  [32mBool                        [39m  is_divergent, is_max_depth                    [90m│[39m
-[90m│[39m  [32mDistributions.Gamma{Float64}[39m  return_value                                  [90m│[39m
-[90m╰──────────────────────────────────────────────────────────────────────────────╯[39m
-```
-
-For a point estimate, `unconstrained = true` gives the log-density on the unconstrained scale, with the transform's Jacobian included, so an optimiser needs no support guard. `to_unconstrained` gives a start point from the template's own values, and `objective_to_distribution` rebuilds the fitted distribution.
+`to_logdensity` packages a template distribution and the data into a log-density over the estimated rows. With `unconstrained = true` it is on the unconstrained scale, so an optimiser needs no support guard. `from_inference` rebuilds the fitted distribution from the optimiser's answer.
 
 ```julia
 using Bijectors, Optim, LogDensityProblems
+using DistributionsInference: from_inference, to_logdensity
 
-uprob = distribution_to_logdensity(template, data; unconstrained = true)
+template = Gamma(2.0, 1.0)
+data = rand(Xoshiro(1), Gamma(3.0, 1.5), 200)
+
+prob = to_logdensity(template, data; unconstrained = true)
 result = Optim.optimize(
-    z -> -LogDensityProblems.logdensity(uprob, z),
-    DistributionsInference.to_unconstrained(uprob), LBFGS())
-objective_to_distribution(uprob, Optim.minimizer(result))
+    z -> -LogDensityProblems.logdensity(prob, z),
+    DistributionsInference.to_unconstrained(prob), LBFGS())
+fitted = from_inference(prob, Optim.minimizer(result))
 ```
 
 ```ansi
 Gamma distribution
 Parameters:
-  α = 1.8090879997228542
-  θ = 1.10960611737628
+  α = 2.605057570537344
+  θ = 1.7429517706042716
 ```
 
-`inference_to_distribution` reads a chain back onto the distribution. Naming a reduction (here `mean`) returns the plug-in point estimate, a `Gamma`. Leaving it off returns the Monte Carlo posterior predictive, an equal-weight mixture over every draw, and `each = true` returns every reconstructed draw as a vector.
+The fitted `Gamma` follows the simulated data (`docs/readme_figure.jl` draws the figure).
 
-```julia
-inference_to_distribution(template, chain, mean)
-```
+![A Gamma fitted to 200 simulated observations, against the data and the true density](assets/readme-fit.svg)
 
-```ansi
-Gamma distribution
-Parameters:
-  α = 1.8143987551306495
-  θ = 1.1201372174192097
-```
+A type outside the standard families opts in by writing `parameter_rows` and `reconstruct_rows` once; the [custom distribution tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) shows how. Nothing else about the distribution changes. A parameter is fitted only when it carries a prior, so the thinning probability `p` of a `thin` layer, for example, stays fixed at its value unless you give it one. An object that estimates nothing is refused by every verb, with a message naming `parameter_rows`.
 
-A parameter is fitted only when it carries a prior. The thinning probability `p` of a `thin` layer, for example, stays fixed at its value unless you give it one. An object that estimates nothing is refused by every verb, with a message naming `parameter_rows`.
-
-The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with a distribution type of your own and sampling through `Wren` or `DynamicPPL`/`Turing`.
+The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with a distribution type of your own and sampling the posterior.
 
 ## Related packages
-- [Distributions.jl](https://github.com/JuliaStats/Distributions.jl) defines the distributions this fits; a type that has a `logpdf` and can name its scalar parameters is a candidate.
+- [ComposedDistributions.jl](https://composeddistributions.epiaware.org/dev/): when you want to join the delays between events, such as symptom onset, admission and death, into one model.
 
-- [ComposedDistributions.jl](https://composeddistributions.epiaware.org/dev/) builds a distribution by composing others into chains, branches and outcomes; a package extension here reads a composed tree's generated codec directly, so its estimated leaves, pooled and shared parameters included, are fittable as they stand.
+- [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/stable/): when you want the total of several delays, or the difference between two, without the steps in between.
 
-- [ModifiedDistributions.jl](https://modifieddistributions.epiaware.org/dev/) wraps a distribution to change one behaviour, such as rescaling, likelihood weighting or a hazard shift. A package extension here makes standalone modifiers fittable alongside composed leaves.
+- [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/stable/): when event times are only known to the day or to a range.
 
-- [ReparameterisedDistributions.jl](https://reparameteriseddistributions.epiaware.org/dev/) switches a family between parameter conventions, so a distribution can be fitted in the coordinates its priors were elicited in rather than the family's native ones.
+- [ModifiedDistributions.jl](https://modifieddistributions.epiaware.org/dev/): when you want to rescale, shift or weight a delay, or change its hazard.
 
-- [CensoredDistributions.jl](https://censoreddistributions.epiaware.org/dev/) applies primary event censoring, interval censoring and right truncation to a delay, and returns a `Distributions.jl` distribution.
+- [ReparameterisedDistributions.jl](https://reparameteriseddistributions.epiaware.org/stable/): when you want to describe a distribution by its mean and standard deviation, or by other parameters than its own.
 
-- [ConvolvedDistributions.jl](https://convolveddistributions.epiaware.org/dev/) builds the distribution of a sum, difference or product of independent delays, again as a `Distributions.jl` distribution.
-
-- [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/dev/) lowers a delay to a phase-type or Markov chain representation. A package extension here makes the rates of an `ErlangChain`, `Coxian`, `CTMC` or `PhaseType` fittable.
-
-The standard `Distributions.jl` families are covered by the package itself, and ComposedDistributions and ModifiedDistributions by extensions. For the rest, the two protocol methods are yours to write.
+- [LoweredDistributions.jl](https://lowereddistributions.epiaware.org/stable/): when you want to turn a delay into compartments for an ODE model.
 
 ## Where to learn more
-- Want to get started running code? See the [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/).
+- To start running code, see the [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/).
 
-- Want to understand the API? See the [API reference](https://distributionsinference.epiaware.org/dev/lib/public).
+- To understand the API, see the [API reference](https://distributionsinference.epiaware.org/dev/lib/public).
 
-- Want to see the code? Check out our [GitHub repository](https://github.com/EpiAware/DistributionsInference.jl).
+- To see the code, check out our [GitHub repository](https://github.com/EpiAware/DistributionsInference.jl).
 
 ## Part of the EpiAware ecosystem
 
@@ -145,7 +90,7 @@ We welcome contributions and new contributors! Please open an issue or pull requ
 
 ## How to cite
 
-If you use DistributionsInference in your work, please cite it. Citation metadata lives in [`CITATION.cff`](https://github.com/EpiAware/DistributionsInference.jl/blob/main/CITATION.cff), which GitHub renders as a "Cite this repository" button on the repository page.
+If you use DistributionsInference in your work, please cite it. Citation metadata lives in `CITATION.cff` in the repository root, which GitHub renders as a "Cite this repository" button on the [repository page](https://github.com/EpiAware/DistributionsInference.jl).
 
 ## Code of conduct
 

@@ -1,149 +1,109 @@
 # Sampling with Wren
 
-The log-density is PPL-neutral, so `Wren` is a layer on top of it. Loading `Wren` activates [`distribution_to_wren`](/lib/public#DistributionsInference.distribution_to_wren) (alias [`dist_to_wren`](/lib/public#DistributionsInference.dist_to_wren)), which wraps the same problem as a `WrenCore.Model` whose stochastic block `θ` draws from a named product prior over the estimated rows, reconstructs the distribution, and adds [`extra_logprior`](/lib/public#DistributionsInference.extra_logprior) plus the data likelihood.
-
-This tutorial fits the delay distribution from [Fitting a custom distribution](/tutorials/custom-distribution#custom-distribution) with NUTS, reads the chain back with the same readback verbs, and swaps in a custom likelihood.
+This tutorial fits a delay to data by sampling, and gets a distribution back. [`to_wren`](/lib/public#DistributionsInference.to_wren) builds the model from the distribution, so there is no model to write.
 
 ```julia
 using DistributionsInference, Distributions, Random
+using DistributionsInference: from_inference, to_wren
 using Wren, ForwardDiff
-using FlexiChains: FlexiChains
+using AlgebraOfGraphics, CairoMakie
 
-struct WrenToyDelay{T <: Real}
-    shape::T
-    scale::T
-end
-
-function Distributions.logpdf(d::WrenToyDelay, y::Real)
-    return logpdf(Weibull(d.shape, d.scale), y)
-end
-
-function DistributionsInference.parameter_rows(d::WrenToyDelay)
-    return [
-        (
-            name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
-        ),
-        (
-            name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf),
-        ),
-    ]
-end
-
-function DistributionsInference.reconstruct(d::WrenToyDelay, x::AbstractVector)
-    return WrenToyDelay(x[1], oftype(x[1], d.scale))
-end
-
-delay = WrenToyDelay(2.0, 2.5)
-data = [1.5, 2.0, 3.2, 1.8, 2.6]
+CairoMakie.activate!(type = "png", px_per_unit = 2)
 ```
 
-```ansi
-5-element Vector{Float64}:
- 1.5
- 2.0
- 3.2
- 1.8
- 2.6
-```
+## Choose what to estimate
 
-## The model and NUTS sampler
-
-`distribution_to_wren(delay, data)` returns the `WrenCore.Model` and nothing else: sampling is `Wren`'s own call. `Wren.nuts(rng, model, niters, nchains; adtype, progress)` runs the sampler. Because NUTS differentiates through `reconstruct`, `WrenToyDelay` keeps its estimated field generically typed (`T <: Real`). `Wren.nuts` defaults to a reverse-mode Enzyme backend, so this passes `AutoForwardDiff()` explicitly, with `ForwardDiff` loaded.
+A parameter with a prior is estimated.
 
 ```julia
-model = dist_to_wren(delay, data)
+template = with_priors(
+    Weibull(1.5, 5.0);
+    priors = Dict(
+        :alpha => LogNormal(0.5, 0.5), :theta => LogNormal(1.5, 0.5)
+    )
+);
+```
+
+## Sample
+
+The data are 100 delays with a shape of 2 and a scale of 4.
+
+```julia
+delays = rand(Xoshiro(1), Weibull(2.0, 4.0), 100)
+
+model = to_wren(template, delays)
 chain = Wren.nuts(
-    Random.Xoshiro(1), model, 500, 1;
+    Xoshiro(1), model, 500, 1;
     adtype = Wren.AutoForwardDiff(), progress = false
+);
+```
+
+## Get distributions back
+
+[`from_inference`](/lib/public#DistributionsInference.from_inference) turns the chain into a distribution. With `each = true` it gives one for each draw, so the uncertainty can be plotted.
+
+```julia
+fits = from_inference(template, chain; each = true)
+
+ts = collect(0.0:0.1:12.0)
+at = [pdf.(fit, t) for t in ts, fit in fits]
+band = (
+    t = ts, lower = [quantile(row, 0.05) for row in eachrow(at)],
+    upper = [quantile(row, 0.95) for row in eachrow(at)],
+)
+truth = (t = ts, density = pdf.(Weibull(2.0, 4.0), ts))
+draw(
+    data((; delays)) * mapping(:delays) *
+        histogram(; bins = 0:1:12, normalization = :pdf) *
+        visual(color = (:grey, 0.4)) +
+        data(band) * mapping(:t, :lower, :upper) *
+        visual(Band, color = (:steelblue, 0.5)) +
+        data(truth) * mapping(:t, :density) *
+        visual(Lines, linestyle = :dash);
+    axis = (xlabel = "Delay (days)", ylabel = "Density")
 )
 ```
 
-```ansi
-[90m╭─[39m[0m[1mFlexiChain (500 iterations, 1 chain)[22m[90m ────────────────────────────────────────[39m[90m╮[39m
-[90m│[39m [38;5;209m↓ iter  = 1:500[39m                                                              [90m│[39m
-[90m│[39m [38;5;32m→ chain = 1:1[39m                                                                [90m│[39m
-[90m│[39m                                                                              [90m│[39m
-[90m│[39m [0m[1mParameters (1)[22m[90m ── VarNames.VarName[39m                                           [90m│[39m
-[90m│[39m  [32m@NamedTuple{shape::Float64}[39m  θ                                              [90m│[39m
-[90m│[39m                                                                              [90m│[39m
-[90m│[39m [0m[1mExtras (10)[22m                                                                  [90m│[39m
-[90m│[39m  [32mFloat64                                 [39m  step_size, acceptance_rate        [90m│[39m
-[90m│[39m                                            log_density, logprior             [90m│[39m
-[90m│[39m                                            loglikelihood, logjoint           [90m│[39m
-[90m│[39m  [32mInt64                                   [39m  tree_depth                        [90m│[39m
-[90m│[39m  [32mBool                                    [39m  is_divergent, is_max_depth        [90m│[39m
-[90m│[39m  [32mMain.WrenToyDe…[39m  return_value                      [90m│[39m
-[90m╰──────────────────────────────────────────────────────────────────────────────╯[39m
-```
+![](zdiwkks.png){width=600px height=450px}
 
-`chain` is `Wren.nuts`'s native `VNChain`, preserving HMC diagnostics and log-density components in `FlexiChains.extras(chain)`.
+The band holds 90% of the fitted densities, and the dashed line is the distribution the data came from.
+
+A single summary of the draws gives a single distribution.
 
 ```julia
-FlexiChains.extras(chain)
+from_inference(template, chain, mean)
 ```
 
 ```ansi
-10-element Vector{FlexiChains.Extra}:
- Extra(:step_size)
- Extra(:tree_depth)
- Extra(:is_divergent)
- Extra(:is_max_depth)
- Extra(:acceptance_rate)
- Extra(:log_density)
- Extra(:return_value)
- Extra(:logprior)
- Extra(:loglikelihood)
- Extra(:logjoint)
+Weibull distribution
+Parameters:
+  α = 1.96822440200392
+  θ = 4.2746815317900895
 ```
 
-## Reading the chain back
+## Use your own likelihood
 
-[`inference_to_distribution`](/lib/public#DistributionsInference.inference_to_distribution) and [`inference_to_parameters`](/lib/public#DistributionsInference.inference_to_parameters) accept the returned `Wren` chain directly by mapping `θ`'s named fields back onto `delay`'s dotted names.
+`loglik` takes a function of the distribution and the data. Here each delay comes with the number of people who had it.
 
 ```julia
-inference_to_distribution(delay, chain, mean).shape
-```
-
-```ansi
-2.30237360100608
-```
-
-Keeping every draw with `each = true` gives a posterior-predictive summary.
-
-```julia
-fits = inference_to_distribution(delay, chain; each = true)
-quantile([mean(Weibull(d.shape, d.scale)) for d in fits], [0.025, 0.5, 0.975])
-```
-
-```ansi
-3-element Vector{Float64}:
- 2.2140206484503753
- 2.2169963999764852
- 2.2411892634637733
-```
-
-## A different likelihood
-
-`distribution_to_wren` accepts the same `loglik` reducer as [`distribution_to_logdensity`](/lib/public#DistributionsInference.distribution_to_logdensity).
-
-```julia
-weighted_loglik(obj, records) = sum(w * logpdf(obj, y) for (y, w) in records)
 counts = [(1.5, 12.0), (2.0, 30.0), (3.2, 8.0), (1.8, 21.0), (2.6, 15.0)]
-weighted_model = distribution_to_wren(delay, counts; loglik = weighted_loglik)
-weighted_chain = Wren.nuts(
-    Random.Xoshiro(1), weighted_model, 500, 1;
+counted(d, records) = sum(n * logpdf(d, y) for (y, n) in records)
+
+counted_chain = Wren.nuts(
+    Xoshiro(1), to_wren(template, counts; loglik = counted), 500, 1;
     adtype = Wren.AutoForwardDiff(), progress = false
 )
-inference_to_distribution(delay, weighted_chain, mean).shape
+from_inference(template, counted_chain, mean)
 ```
 
 ```ansi
-3.928794870222974
+Weibull distribution
+Parameters:
+  α = 4.233433795220484
+  θ = 2.2967569697647887
 ```
 
 ## Next
-- [Fitting a composed distribution](/tutorials/composed-distributions#composed-distributions) runs `distribution_to_wren` over a `ComposedDistributions` tree.
+- [Fitting a composed distribution](/tutorials/composed-distributions#composed-distributions) fits a pathway of several delays.
 
-- [Public API](/lib/public#public-api) lists the rest of the protocol.
+- [Fitting a custom distribution](/tutorials/custom-distribution#custom-distribution) shows how to fit a type of your own.

@@ -55,32 +55,20 @@ function markdown_table(df)
     return MarkdownOutput(String(take!(io)))
 end
 
-# The strict backends only: the "(runtime activity)" entries exist for one
-# scenario that this page does not time.
-backend_entries = filter(
-    e -> !occursin("runtime activity", e.name), ADFixtures.backends()
-)
-# A representative subset, one scenario per codec family. Preparing every
-# backend's rule for the whole gradient suite takes longer than the docs
-# build allows, and the suite itself is what the per-backend CI covers.
-benchmark_scenarios = [
-    "engine logdensity (Gamma shape and scale estimated)",
-    "built-in rows engine logdensity (Weibull)",
-    "unconstrained wrapper logdensity (Gamma shape and scale)",
-    "engine logdensity (ComposedDistributions tree)",
-    "censored leaf engine logdensity (interval-censored Gamma)",
-    "modified leaf engine logdensity (affine Gamma)",
-    "convolved engine logdensity (Normal + Normal)",
-    "engine logdensity (NegBin in mean and dispersion)",
-]
-scenario_list = filter(
-    s -> s.name in benchmark_scenarios, ADFixtures.scenarios()
-);
+backend_entries = ADFixtures.backends()
+scenario_list = ADFixtures.scenarios();
+# A package can keep the page cheap by benchmarking a subset: an optional
+# `ADFixtures.benchmark_scenario_names()` returns the scenario names to keep,
+# and the managed page itself stays unedited.
+if isdefined(ADFixtures, :benchmark_scenario_names)
+    keep_names = Set(String.(ADFixtures.benchmark_scenario_names()))
+    scenario_list = filter(s -> s.name in keep_names, scenario_list)
+end;
 ```
 
 ## Benchmark
 
-`DifferentiationInterfaceTest.benchmark_differentiation` measures every (backend, scenario) pair the registry supports. Where the package's benchmark suite already measures those pairs, this page renders that run's published results. Otherwise it measures them itself while the docs build runs. The page times a representative subset of the scenarios, one per codec family, so that the docs build stays short. The full gradient suite runs per backend in `test/ad`. Combinations declared broken or skipped in the registry are excluded from their backend's rows. They show up as reduced scenario coverage in the `Scenarios` column below, rather than as timings of gradients that are wrong or crash. The figures are the prepared per-call cost. Each is the fastest of the recorded samples, whether this build measured it or read it from the benchmark run. DifferentiationInterface prepares each backend once, recording a tape for ReverseDiff and compiling a rule for Enzyme and Mooncake. We time the reused operator, so that one-off preparation is excluded. This matches repeated use such as an MCMC run, where preparation is amortised over many gradient calls. Each backend's time and allocations are then divided by the baseline backend's value on the same scenario. The baseline (ForwardDiff wherever the registry has it) sits at 1.0 by construction. Values below 1.0 are faster (or lighter), and values above 1.0 are slower (or heavier). Timings use short per-measurement budgets so the page stays cheap to build. Treat small differences as indicative rather than exact.
+`DifferentiationInterfaceTest.benchmark_differentiation` measures every (backend, scenario) pair the registry supports. Where the package's benchmark suite already measures those pairs, this page renders that run's published results. Otherwise it measures them itself while the docs build runs. Combinations declared broken or skipped in the registry are excluded from their backend's rows. They show up as reduced scenario coverage in the `Scenarios` column below, rather than as timings of gradients that are wrong or crash. The figures are the prepared per-call cost. Each is the fastest of the recorded samples, whether this build measured it or read it from the benchmark run. DifferentiationInterface prepares each backend once, recording a tape for ReverseDiff and compiling a rule for Enzyme and Mooncake. We time the reused operator, so that one-off preparation is excluded. Where this build measures them, garbage collection is paused inside each timed sample, so timings exclude it. Bytes allocated are still reported. This matches repeated use such as an MCMC run, where preparation is amortised over many gradient calls. Each backend's time and allocations are then divided by the baseline backend's value on the same scenario. The baseline (ForwardDiff wherever the registry has it) sits at 1.0 by construction. Values below 1.0 are faster (or lighter), and values above 1.0 are slower (or heavier). Timings use short per-measurement budgets so the page stays cheap to build. Treat small differences as indicative rather than exact.
 Show benchmark code
 
 ```julia
@@ -100,39 +88,181 @@ else
     )
 end
 
-# Measure every (backend, scenario) pair here, one backend at a time.
-function measure_backends()
-    parts = map(backend_entries) do entry
-        # What the registry declares broken or skipped on this backend.
-        excluded = EpiAwarePackageTools.ad_excluded_scenarios(
-            ADFixtures, entry.name
-        )
-        scens = filter(s -> !(s.name in excluded), scenario_list)
+# Measure every (backend, scenario) pair here, one backend at a time, each in
+# a fresh Julia process. A compiler abort inside one backend (Enzyme's LLVM
+# passes can abort the process) then ends that process only, and the memory
+# its compilation held is returned before the next backend starts. The worker
+# loads the same registry, so it measures what this page would have measured
+# in process.
+const BACKEND_WORKER = raw"""
+using ADFixtures
+import DifferentiationInterfaceTest as DIT
+using Chairmarks
+using DataFramesMeta
+import EpiAwarePackageTools
+name, names_file, out_file = ARGS
+keep = Set(readlines(names_file))
+entry = only(e for e in ADFixtures.backends() if e.name == name)
+excluded = EpiAwarePackageTools.ad_excluded_scenarios(ADFixtures, name)
+scens = filter(
+    s -> s.name in keep && !(s.name in excluded), ADFixtures.scenarios()
+)
+# Each scenario is written as it goes, with the one about to run named first,
+# so a worker that crashes leaves behind which scenario it was on.
+#
+# Collection is paused inside each timed sample: Enzyme forward can segfault
+# when the garbage collector starts mid-call. Bytes are still counted.
+Chairmarks.DEFAULTS.gc = false
+open(out_file, "w") do io
+    mark(scenario) = (println(io, "running\t", scenario); flush(io))
+    # Warm-up: one gradient per scenario before anything is timed. The first
+    # call compiles the objective, which should not count as benchmark time. It
+    # also keeps Julia 1.13 from inferring the objective inside the benchmark
+    # closure, which can run away in the compiler (`append_edges!`) on a large
+    # objective. `DIT.DI` is DifferentiationInterface, which the docs
+    # environment reaches through DifferentiationInterfaceTest.
+    for s in scens
+        s isa DIT.Scenario{:gradient} || continue
+        mark(s.name)
+        DIT.DI.gradient(s.f, entry.backend, s.x, s.contexts...)
+    end
+    for s in scens
+        mark(s.name)
         part = DataFrame(
             DIT.benchmark_differentiation(
-                [entry.backend], scens;
-                logging = false,
-                benchmark_test = false,
+                [entry.backend], [s];
+                logging = false, benchmark_test = false,
                 benchmark_seconds = 0.5
             )
         )
-        # Label rows with the registry's backend name, which distinguishes
-        # configurations (e.g. Enzyme forward vs reverse) sharing a package.
-        part[!, :backend_label] .= entry.name
-        part
-    end
-    return @chain vcat(parts...) begin
-        @rsubset :operator == ^(:gradient)
-        @rtransform begin
-            :backend = :backend_label
-            :scenario = :scenario.name
-            :time_us = :time * 1.0e6
-            :bytes_kb = :bytes / 1024
+        for row in eachrow(part)
+            row.operator == :gradient || continue
+            println(
+                io,
+                join(("row", row.scenario.name, row.time, row.bytes), '\t')
+            )
         end
-        @rsubset isfinite(:time_us) && isfinite(:bytes_kb)
-        @select :backend :scenario :time_us :bytes_kb
+        flush(io)
     end
 end
+"""
+
+# crash-report:start
+# A worker that dies on a signal (Enzyme forward can segfault when the garbage
+# collector starts mid-call) is a crash. The build goes on without that
+# backend: the page says it crashed and CI gets a warning annotation. It is not
+# retried. A worker that exits with a Julia error is a bug, and fails the build.
+live_failures = Pair{String, String}[]
+crashes = NamedTuple{
+    (:backend, :reason, :scenario), Tuple{String, String, String},
+}[]
+
+# The signal that ended a worker, or `nothing` when it did not crash. An exit
+# code of 128 or more is the shell's way of reporting a signal.
+function crash_reason(proc)
+    proc.termsignal != 0 && return "signal $(proc.termsignal)"
+    proc.exitcode >= 128 && return "signal $(proc.exitcode - 128)"
+    return nothing
+end
+
+# The rows a worker wrote, and the scenario it was on when it stopped.
+function read_worker(out_file)
+    rows = Tuple{String, Float64, Float64}[]
+    current = "the first scenario"
+    isfile(out_file) || return rows, current
+    for line in eachline(out_file)
+        fields = split(line, '\t')
+        if fields[1] == "running" && length(fields) == 2
+            current = String(fields[2])
+        elseif fields[1] == "row" && length(fields) == 4
+            push!(
+                rows,
+                (
+                    String(fields[2]), parse(Float64, fields[3]),
+                    parse(Float64, fields[4]),
+                )
+            )
+        end
+    end
+    return rows, current
+end
+
+# Record a crash and raise a GitHub warning annotation for it. The page runs in
+# a process whose output is captured into the page, so the annotation goes to
+# the file the runner prints once the page is done, when it names one.
+function report_crash(backend, reason, scenario)
+    push!(crashes, (; backend, reason, scenario))
+    annotation = "::warning title=AD backend crashed::$backend crashed " *
+        "($reason) while measuring $scenario"
+    file = get(ENV, "EPIAWARE_ANNOTATIONS", "")
+    if isempty(file)
+        println(annotation)
+    else
+        open(io -> println(io, annotation), file, "a")
+    end
+    return nothing
+end
+
+# One backend's rows as `(scenario, time in seconds, bytes)`, or `nothing`
+# when its process crashed or failed.
+function measure_backend(entry, names_file)
+    out_file = tempname()
+    log_file = tempname()
+    cmd = `$(Base.julia_cmd()) --project=$(Base.active_project()) -e $BACKEND_WORKER $(entry.name) $names_file $out_file`
+    proc = run(pipeline(ignorestatus(cmd); stdout = log_file, stderr = log_file))
+    rows, scenario = read_worker(out_file)
+    success(proc) && return rows
+    reason = crash_reason(proc)
+    tail = join(last(readlines(log_file), 20), "\n")
+    if reason === nothing
+        reason = "exit code $(proc.exitcode)"
+        @warn "AD backend $(entry.name) failed while measuring ($reason)" tail
+        push!(live_failures, entry.name => reason)
+    else
+        @warn "AD backend $(entry.name) crashed ($reason) on $scenario" tail
+        report_crash(entry.name, reason, scenario)
+    end
+    return nothing
+end
+
+function measure_backends()
+    names_file = tempname()
+    write(names_file, join((s.name for s in scenario_list), '\n'))
+    rows = NamedTuple{
+        (:backend, :scenario, :time_us, :bytes_kb), Tuple{String, String, Float64, Float64},
+    }[]
+    for entry in backend_entries
+        measured = measure_backend(entry, names_file)
+        measured === nothing && continue
+        for (scenario, time, bytes) in measured
+            # Label rows with the registry's backend name, which distinguishes
+            # configurations (e.g. Enzyme forward vs reverse) sharing a package.
+            time_us = time * 1.0e6
+            bytes_kb = bytes / 1024
+            (isfinite(time_us) && isfinite(bytes_kb)) || continue
+            push!(rows, (entry.name, scenario, time_us, bytes_kb))
+        end
+    end
+    isempty(live_failures) || error(
+        "AD backends stopped while being measured: ",
+        join((string(n, " (", r, ")") for (n, r) in live_failures), ", "),
+        ". The reason and the last output of each are in the log above."
+    )
+    return DataFrame(rows)
+end
+
+# The crashed backends in words, for the top of the results. Empty with none.
+function crash_note()
+    isempty(crashes) && return ""
+    lines = [
+        "- `$(c.backend)` crashed ($(c.reason)) while measuring " *
+            "`$(c.scenario)`."
+            for c in crashes
+    ]
+    return "**A backend crashed while being measured, so its numbers are " *
+        "missing.**\n\n" * join(lines, "\n")
+end
+# crash-report:end
 
 # Both paths land on the same four columns, so everything below is the same
 # whichever one ran. The published rows are already keyed by scenario and
@@ -208,36 +338,11 @@ end
 
 # What this build is missing, as prose: empty when it has every backend the
 # registry declares, or when it measured them here rather than reading them.
-status_note = published === nothing ? "" :
+status_note = published === nothing ? crash_note() :
     EpiAwarePackageTools.ad_benchmark_note(published)
 # Trailing `;` because this is the last statement of the chunk: without it
 # Literate emits the string itself into the page as a stray output block.
 no_data_text = "No measurements are available for this build.";
-```
-
-```
-Test Summary:               | Total   Time
-Testing benchmarks          |     0  22.5s
-  ADTypes.AutoForwardDiff() |     0  22.5s
-Test Summary:               | Total   Time
-Testing benchmarks          |     0  17.7s
-  ADTypes.AutoReverseDiff() |     0  17.7s
-Test Summary:                           | Total   Time
-Testing benchmarks                      |     0  12.5s
-  ADTypes.AutoReverseDiff(compile=true) |     0  12.5s
-Test Summary:                                                                                      | Total     Time
-Testing benchmarks                                                                                 |     0  2m00.1s
-  ADTypes.AutoEnzyme(mode=EnzymeCore.ForwardMode{false, EnzymeCore.FFIABI, false, false, false}()) |     0  2m00.1s
-Test Summary:                                                                                             | Total   Time
-Testing benchmarks                                                                                        |     0  48.5s
-  ADTypes.AutoEnzyme(mode=EnzymeCore.ReverseMode{false, false, false, EnzymeCore.FFIABI, false, false}()) |     0  48.5s
-Test Summary:            | Total  Time
-Testing benchmarks       |     0  2.9s
-  ADTypes.AutoMooncake() |     0  2.9s
-Test Summary:                   | Total  Time
-Testing benchmarks              |     0  3.2s
-  ADTypes.AutoMooncakeForward() |     0  3.2s
-
 ```
 
 ```julia
@@ -249,17 +354,32 @@ MarkdownOutput(status_note)
 Geometric mean of the relative cost across the scenarios each backend can handle. `Scenarios` reports coverage, since a partial backend averages only over the scenarios it differentiates.
 
 ```julia
-have_data ? markdown_table(summarise(rel, n_total)) :
+# A crashed backend keeps a row, so the table shows it rather than leaving it
+# out.
+function with_crashes(summary)
+    isempty(crashes) && return summary
+    table = DataFrame([n => string.(summary[!, n]) for n in names(summary)])
+    for c in crashes
+        push!(table, (c.backend, "crashed ($(c.reason))", "", "0/$(n_total)"))
+    end
+    return table
+end
+
+have_data ? markdown_table(with_crashes(summarise(rel, n_total))) :
     MarkdownOutput(no_data_text)
 ```
 
-| Backend                | Relative time | Relative allocations | Scenarios |
-|:---------------------- | -------------:| --------------------:| ---------:|
-| ForwardDiff            |           1.0 |                  1.0 |       8/8 |
-| Enzyme forward         |           1.1 |                 1.41 |       8/8 |
-| Enzyme reverse         |          1.63 |                 1.55 |       8/8 |
-| ReverseDiff (tape)     |         25.98 |                81.03 |       8/8 |
-| ReverseDiff (compiled) |         26.08 |                81.03 |       8/8 |
+| Backend                           | Relative time | Relative allocations | Scenarios |
+|:--------------------------------- | -------------:| --------------------:| ---------:|
+| ForwardDiff                       |           1.0 |                  1.0 |       9/9 |
+| Enzyme forward                    |          1.04 |                 1.25 |       9/9 |
+| Enzyme forward (runtime activity) |          1.05 |                 1.25 |       9/9 |
+| Enzyme reverse                    |          1.53 |                 1.32 |       9/9 |
+| Enzyme reverse (runtime activity) |          1.58 |                 1.36 |       9/9 |
+| Mooncake reverse                  |          2.17 |                 4.39 |       9/9 |
+| Mooncake forward                  |          3.84 |                 6.12 |       9/9 |
+| ReverseDiff (tape)                |         53.43 |               257.65 |       9/9 |
+| ReverseDiff (compiled)            |         56.04 |               257.65 |       9/9 |
 
 ### Spread across scenarios
 
