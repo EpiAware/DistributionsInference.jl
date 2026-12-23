@@ -85,6 +85,15 @@ end
 # through the tree it wraps, and the truncation is put back on the rebuilt tree.
 _inner(d::ComposedDistributions.TruncatedTree) = d.tree
 
+# A chain truncated or censored on its total time keeps its tree until its
+# uncertain parameters have values.
+_inner(d::ComposedDistributions._LoweredTime) = d.tree
+function reconstruct_rows(
+        d::ComposedDistributions._LoweredTime, x::AbstractVector
+    )
+    return ComposedDistributions.update(d, x)
+end
+
 _is_law(d::_ComposedTree) = all(_is_law, ComposedDistributions.node_children(d))
 
 # A bare `uncertain` leaf (not inside a tree) is fitted as a one-leaf tree, with

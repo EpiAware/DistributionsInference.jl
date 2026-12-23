@@ -80,3 +80,23 @@ end
     d = convolved(uniform, Exponential(1.0))
     @test logdensity(to_logdensity(d, [4.0]), [3.0, 1.0, 2.0]) == -Inf
 end
+
+@testitem "an uncertain chain is fitted on its total time" setup = [
+    NestedFixture,
+] begin
+    using ComposedDistributions: sequential
+
+    chain(shape) = sequential(:a => shape, :b => LogNormal(0.5, 0.4))
+    prior = LogNormal(0.0, 1.0)
+    data = [2.0, 3.0]
+    for wrap in (
+            d -> truncated(d; upper = 10.0), d -> interval_censored(d, 1.0),
+            d -> primary_censored(d, Uniform(0, 1)),
+        )
+        d = wrap(chain(uncertain(Gamma(2.0, 1.0); alpha = prior)))
+        @test row_names(d) == [Symbol("a.alpha")]
+        @test logdensity(to_logdensity(d, data), [2.5]) ≈
+            logpdf(prior, 2.5) +
+            sum(logpdf.(wrap(chain(Gamma(2.5, 1.0))), data))
+    end
+end
