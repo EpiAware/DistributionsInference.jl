@@ -18,7 +18,12 @@ const _SteppedTree = Union{
 function _share_tag(::ComposedDistributions.Shared{tag}) where {tag}
     return tag
 end
-parameter_rows(d::ComposedDistributions.Shared) = parameter_rows(d.dist)
+_inner(d::ComposedDistributions.Shared) = d.dist
+function reconstruct_rows(
+        d::ComposedDistributions.Shared{tag}, x::AbstractVector
+    ) where {tag}
+    return ComposedDistributions.Shared{tag}(reconstruct_rows(d.dist, x))
+end
 
 # A centred pooled row's prior is a `CentredPoolPrior` marker, not a fixed
 # distribution: it is scored against the reconstructed hyperparameters, so it
@@ -78,21 +83,7 @@ end
 
 # A tree truncated on one event (`truncated(tree; on = event)`) is fitted
 # through the tree it wraps, and the truncation is put back on the rebuilt tree.
-function parameter_rows(d::ComposedDistributions.TruncatedTree)
-    return parameter_rows(d.tree)
-end
-function estimated_rows(d::ComposedDistributions.TruncatedTree)
-    return estimated_rows(d.tree)
-end
-function extra_prior_state(d::ComposedDistributions.TruncatedTree)
-    return extra_prior_state(d.tree)
-end
-function extra_logprior(
-        d::ComposedDistributions.TruncatedTree, reconstructed,
-        x::AbstractVector, state
-    )
-    return extra_logprior(d.tree, reconstructed.tree, x, state)
-end
+_inner(d::ComposedDistributions.TruncatedTree) = d.tree
 
 # A bare `uncertain` leaf (not inside a tree) is fitted as a one-leaf tree, with
 # the tree's `x.` edge prefix dropped from the row names and the fitted leaf
@@ -107,6 +98,9 @@ function parameter_rows(d::ComposedDistributions.Uncertain)
 end
 function estimated_rows(d::ComposedDistributions.Uncertain)
     return [_bare(row) for row in estimated_rows(_wrapped(d))]
+end
+function _flat_length(d::ComposedDistributions.Uncertain)
+    return ComposedDistributions.flat_dimension(d)
 end
 function extra_prior_state(d::ComposedDistributions.Uncertain)
     return extra_prior_state(_wrapped(d))

@@ -64,6 +64,8 @@ true
   object.
 "
 function parameter_rows(obj)
+    inner = _inner(obj)
+    inner === nothing || return parameter_rows(inner)
     throw(
         ArgumentError(
             "no `parameter_rows` method for $(typeof(obj)); implement the " *
@@ -73,6 +75,12 @@ function parameter_rows(obj)
 end
 
 parameter_rows(rows::AbstractVector{<:NamedTuple}) = rows
+
+# The law a wrapper holds when every parameter of the wrapper belongs to that
+# law, such as a truncation or a censoring window, and `nothing` for any other
+# object. The rows and the extra prior of a wrapper are those of this law, so a
+# new wrapper adds a method here and one of `reconstruct_rows`.
+_inner(::Any) = nothing
 
 @doc "
 
@@ -103,6 +111,8 @@ length(DistributionsInference.estimated_rows(rows))
 - [`parameter_rows`](@ref): the full row inventory this filters.
 "
 function estimated_rows(obj)
+    inner = _inner(obj)
+    inner === nothing || return estimated_rows(inner)
     return filter(row -> row.prior !== nothing, collect(parameter_rows(obj)))
 end
 
@@ -110,7 +120,11 @@ end
 # and for each element of an estimated array.
 # `ComposedDistributions.flat_dimension` counts its own layout, which may differ
 # from this one.
+# A convolution counts its components for every score, where building rows would
+# be slow and stop Enzyme, so the types it often holds have their own methods.
 function _flat_length(obj)
+    inner = _inner(obj)
+    inner === nothing || return _flat_length(inner)
     return sum(_row_length, estimated_rows(obj); init = 0)
 end
 
@@ -363,7 +377,10 @@ true
 - [`extra_logprior`](@ref): consumes this state.
 - [`to_logdensity`](@ref): computes it once, at construction.
 "
-extra_prior_state(obj) = nothing
+function extra_prior_state(obj)
+    inner = _inner(obj)
+    return inner === nothing ? nothing : extra_prior_state(inner)
+end
 
 @doc "
 
@@ -430,7 +447,11 @@ round(DistributionsInference.extra_logprior(
 - [`parameter_rows`](@ref): the row schema this keeps to four fields.
 - [`extra_prior_state`](@ref): precomputed once, threaded in as `state`.
 "
-extra_logprior(obj, reconstructed, x, state) = 0.0
+function extra_logprior(obj, reconstructed, x, state)
+    inner = _inner(obj)
+    inner === nothing && return 0.0
+    return extra_logprior(inner, _inner(reconstructed), x, state)
+end
 
 # The tag a component carries when it is shared across positions of a larger
 # distribution (a `ComposedDistributions.Shared` leaf), or `nothing` for an

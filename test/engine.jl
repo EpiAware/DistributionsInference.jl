@@ -486,11 +486,9 @@ end
     @test value ≈ logdensity(to_logdensity(leaf, data; loglik = each), [2.5])
     @test counted.data === data
 
-    # Too few repeats to be worth it, and no records at all.
+    # Too few repeats to be worth it.
     distinct = [1.0, 3.0, 1.0, 2.0]
     @test to_logdensity(leaf, distinct).scored_data === distinct
-    none = Float64[]
-    @test to_logdensity(leaf, none).scored_data === none
 
     # Integer records, and records that are vectors.
     counts = [0, 2, 2, 0, 1, 0, 2]
@@ -590,4 +588,21 @@ end
         rows, [1.0]; loglik = (obj, data) -> 0.0
     )
     @test_throws "more than once: shape" to_chain(rows, [1.0 2.0; 3.0 4.0])
+end
+
+@testitem "no data gives the prior" begin
+    using DistributionsInference, Distributions
+    using DistributionsInference: logdensity, to_logdensity
+    using ForwardDiff
+
+    d = Gamma(2.0, 1.0)
+    x = [1.5, 0.7]
+    prior(x) = sum(
+        logpdf(row.prior, v) for (row, v) in zip(parameter_rows(d), x)
+    )
+    prob = to_logdensity(d, Float64[])
+    @test logdensity(prob, x) ≈ prior(x)
+    @test ForwardDiff.gradient(y -> logdensity(prob, y), x) ≈
+        ForwardDiff.gradient(prior, x)
+    @inferred logdensity(prob, x)
 end

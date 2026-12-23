@@ -579,6 +579,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [2.2, 1.3], (Constant(double_prob),),
         "censored leaf engine logdensity (double-interval-censored Gamma)"
     )
+    # Observations stop at a known horizon, the usual line list delay.
+    truncated_double_censored_prob = DistributionsInference.to_logdensity(
+        double_interval_censored(
+            Gamma(2.0, 1.0), Distributions.Uniform(0, 1);
+            interval = 1.0, upper = 10.0
+        ),
+        _CENSORED_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(truncated_double_censored_prob),),
+        "censored leaf engine logdensity (truncated double-interval Gamma)"
+    )
 
     # A hundred delays in whole days take eleven values between them, so each is
     # scored once and weighted by its count.
