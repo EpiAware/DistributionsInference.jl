@@ -5,6 +5,14 @@
 function _default_loglik(obj, data)
     return sum(record -> Distributions.logpdf(obj, record), data)
 end
+function _default_loglik(obj, data::AbstractVector{<:Real})
+    _one_pass(obj) && return sum(Distributions.logpdf(obj, data))
+    return sum(record -> Distributions.logpdf(obj, record), data)
+end
+
+# Whether `logpdf(obj, records)` shares work between the records, so that a
+# whole vector costs less than one call for each.
+_one_pass(obj) = false
 
 # The batch a `FitLogDensity` actually scores `loglik` against, prepared once
 # at construction rather than re-derived on every `logdensity` call.
@@ -47,9 +55,20 @@ end
 # rejected by strict Enzyme.
 function _default_loglik(obj, data::_RepeatedRecords)
     (; records, counts) = data
+    if eltype(records) <: Real && _one_pass(obj)
+        return _weighted_sum(counts, Distributions.logpdf(obj, records))
+    end
     total = counts[1] * Distributions.logpdf(obj, records[1])
     for i in 2:length(records)
         total += counts[i] * Distributions.logpdf(obj, records[i])
+    end
+    return total
+end
+
+function _weighted_sum(counts, values)
+    total = counts[1] * values[1]
+    for i in 2:length(counts)
+        total += counts[i] * values[i]
     end
     return total
 end
