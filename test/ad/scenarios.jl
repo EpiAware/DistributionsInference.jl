@@ -70,6 +70,69 @@ end
     test_gradients("Mooncake reverse")
 end
 
+# Wren copies the records before each gradient, and Enzyme fails on the copy of
+# a vector that mixes types.
+@testitem "Wren samples a tree with several kinds of record on Enzyme" tags = [
+    :ad, :enzyme, :enzyme_reverse,
+] setup = [ADHelpers] begin
+    using ComposedDistributions: resolve, sequential, uncertain, update
+    using DistributionsInference: to_parameters, to_wren
+    using DistributionsInference.Distributions: Dirichlet, Gamma, LogNormal,
+        Normal, mean
+    using DistributionsInference.Random: Xoshiro
+    using Wren: Wren
+
+    rng = Xoshiro(1)
+    outcomes = resolve(
+        :death => (LogNormal(0.5, 0.4), 0.3),
+        :discharge => (Gamma(2.0, 1.0), 0.7)
+    )
+    tree = sequential(
+        :onset_admit => uncertain(
+            LogNormal(1.0, 0.5); mu = Normal(1.0, 0.3)
+        ),
+        :outcome => update(outcomes, (branch_probs = Dirichlet([1.0, 1.0]),))
+    )
+    # Exact dates, days and an admission date that is missing.
+    records = map(1:150) do i
+        onset = floor(100 * rand(rng))
+        admit = onset + rand(rng, LogNormal(1.4, 0.5))
+        died = rand(rng) < 0.6
+        stay = died ? LogNormal(0.5, 0.4) : Gamma(2.0, 1.0)
+        ended = admit + rand(rng, stay)
+        death, discharge = died ? (ended, missing) : (missing, ended)
+        i % 3 == 0 && return (; onset, admit = missing, death, discharge)
+        i % 3 == 1 && return (; onset, admit, death, discharge)
+        days = map(floor, (; onset, admit, death, discharge))
+        return (; days..., interval = 1.0)
+    end
+    chain = Wren.nuts(
+        Xoshiro(2), to_wren(tree, records), 100, 1; progress = false
+    )
+    draws = to_parameters(tree, chain)
+    @test mean(draws[1]) ≈ 1.4 atol = 0.2
+    @test mean(draws[2]) ≈ 0.6 atol = 0.2
+end
+
+# DynamicPPL needs runtime activity in forward mode, and so does a law that
+# holds arrays, such as a piecewise hazard.
+@testitem "Enzyme reverse takes a Turing model without runtime activity" tags = [
+    :ad, :enzyme, :enzyme_reverse,
+] setup = [ADHelpers] begin
+    backend = AutoEnzyme(;
+        mode = Enzyme.Reverse, function_annotation = Enzyme.Const
+    )
+    for scenario in ADFixtures.scenarios(; category = :dynamicppl)
+        occursin("to_turing model", scenario.name) || continue
+        reference, taken = map((AutoForwardDiff(), backend)) do ad
+            DifferentiationInterface.gradient(
+                scenario.f, ad, scenario.x, scenario.contexts...
+            )
+        end
+        @test taken ≈ reference
+    end
+end
+
 # A compiled tape is recorded at one point and used at others. A parameter's
 # range is checked again at each, whichever side the tape was recorded on.
 @testitem "ReverseDiff (compiled) checks ranges on replay" tags = [

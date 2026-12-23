@@ -44,7 +44,7 @@ using ModifiedDistributions: piecewise_effect, thin
 using ConvolvedDistributions: ConvolvedDistributions, compound, convolved,
     difference
 using ComposedDistributions: ComposedDistributions, compose, pool,
-    sequential, shared, uncertain
+    resolve, sequential, shared, uncertain
 using DynamicPPL: DynamicPPL
 using LoweredDistributions: LoweredDistributions, PhaseType, PhaseTypeDist
 using LogDensityProblems: LogDensityProblems
@@ -822,6 +822,36 @@ function _dynamicppl_scenarios(; with_reference::Bool)
             with_reference = with_reference
         )
     )
+    onset_admit = uncertain(LogNormal(1.0, 0.5); mu = Normal(1.0, 0.3))
+    for (label, tree, record) in (
+            (
+                "one step", sequential(:onset_admit => onset_admit),
+                (onset = 0.0, admit = 2.0),
+            ),
+            (
+                "a split",
+                sequential(
+                    :onset_admit => onset_admit,
+                    :outcome => resolve(
+                        :death => (LogNormal(0.5, 0.4), 0.3),
+                        :discharge => (Gamma(2.0, 1.0), 0.7)
+                    )
+                ),
+                (onset = 0.0, admit = 2.0, death = 4.0, discharge = missing),
+            ),
+        )
+        tree_ldf = DynamicPPL.LogDensityFunction(
+            DistributionsInference.to_turing(tree, [record])
+        )
+        push!(
+            out,
+            _scenario(
+                _turing_target, [1.1], (Constant(tree_ldf),),
+                "to_turing model logdensity (event tree with $label)";
+                with_reference = with_reference
+            )
+        )
+    end
     # A larger model that uses the law the fit returns.
     counts_ldf = DynamicPPL.LogDensityFunction(
         _counts_model(
