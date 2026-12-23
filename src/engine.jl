@@ -102,9 +102,9 @@ directly, so it is sampleable by any LogDensityProblems consumer.
   its row. A value outside its range scores `-Inf`.
 - `extra_state`: [`extra_prior_state`](@ref)`(obj)`, collected once at
   construction and threaded into every [`extra_logprior`](@ref) call.
-- `concrete_fields`: `_concrete_field_candidates(obj)`, the concrete-field-
-  under-AD guard's structural state, collected once at construction and empty
-  for a properly generic object.
+- `concrete_fields`: the estimated rows whose field in `obj` has a concrete
+  type, which cannot hold the number type of a gradient. They are named in the
+  error when one is taken. Empty when every field is generic.
 
 # See also
 - [`to_logdensity`](@ref): the assembler.
@@ -441,12 +441,6 @@ Sampling or optimising on the unconstrained scale (the transform and its
 log-Jacobian) is a `Bijectors` extension concern, reached with
 `unconstrained = true`.
 
-A conditionally available exact likelihood is a `loglik` the caller writes and
-passes in, not a helper this package adds. Choose between the exact and
-approximate branch with an explicit predicate or by dispatch.
-Catching an exception from the exact path would hide a bug in it.
-Where the exact form does not apply, throw an error that names the reason.
-
 # Arguments
 - `obj`: the template fittable object, carrying its [`parameter_rows`](@ref).
 - `data`: the observed records. Build a new problem for new data, because a
@@ -498,51 +492,23 @@ LogDensityProblems.dimension(prob)
 1
 ```
 
-A conditionally exact likelihood, chosen by predicate and passed straight in
-as `loglik`:
+A likelihood of your own goes in as `loglik`.
+This one counts every record twice:
 
 ```jldoctest
-using DistributionsInference, Distributions, LogDensityProblems
-using DistributionsInference: to_logdensity
+using DistributionsInference, Distributions
+using DistributionsInference: logdensity, to_logdensity
 
-struct ToyLeaf2
-    shape::Float64
-    scale::Float64
-end
-
-Distributions.logpdf(d::ToyLeaf2, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
-
-function DistributionsInference.parameter_rows(d::ToyLeaf2)
-    return [(name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
-        (name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf))]
-end
-
-function DistributionsInference.reconstruct_rows(d::ToyLeaf2, x::AbstractVector)
-    return ToyLeaf2(x[1], d.scale)
-end
-
-has_exact_form(::ToyLeaf2) = false   # a structural property of the object
-
-function chosen_loglik(obj, data)
-    if has_exact_form(obj)
-        return sum(y -> logpdf(obj, y), data)  # closed form
-    else
-        throw(ArgumentError(
-            \"no exact likelihood for ToyLeaf2: <named structural reason>\"))
-    end
-end
-
-# Decide by an explicit predicate, with an error when it does not apply.
-leaf2 = ToyLeaf2(2.0, 1.0)
-data2 = [1.5, 2.0, 3.2]
-prob2 = to_logdensity(leaf2, data2; loglik = chosen_loglik)
-LogDensityProblems.dimension(prob2)
+data = [1.5, 2.0, 3.2]
+twice = (d, records) -> 2 * sum(logpdf.(d, records))
+once = to_logdensity(Exponential(2.0), data)
+double = to_logdensity(Exponential(2.0), data; loglik = twice)
+extra = logdensity(double, [2.5]) - logdensity(once, [2.5])
+extra ≈ sum(logpdf.(Exponential(2.5), data))
 
 # output
 
-1
+true
 ```
 
 # See also
