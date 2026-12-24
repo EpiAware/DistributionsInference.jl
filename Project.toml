@@ -42,9 +42,9 @@ DistributionsInferenceReverseDiffExt = "ReverseDiff"
 DistributionsInferenceWrenExt = "Wren"
 
 [sources]
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "9c4d41fd522dda683abb22e313455740fa33b763"}
-ConvolvedDistributions = {rev = "085e9c8f3171a35e0092091a263037dd470a5d65", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
-EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "d6ce5b14d7034ce84a7e349f1fba843f0164646d"}
+ConvolvedDistributions = {rev = "56e339d179f41c2cb857a65e918912f46e59793b", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
+EpiAwareADTools = {rev = "e68050f9cbf5a19c4ac47419dc7858153b267ead", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 
 [compat]
 Bijectors = "0.13, 0.14, 0.15, 0.16"
@@ -59,7 +59,7 @@ FlexiChains = "0.6.14, 0.7"
 LogDensityProblems = "2"
 LoweredDistributions = "0.2"
 ModifiedDistributions = "0.2"
-ReparameterisedDistributions = "0.3"
+ReparameterisedDistributions = "0.4"
 PrecompileTools = "1"
 Random = "1"
 ReverseDiff = "1.15"

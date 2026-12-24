@@ -573,6 +573,23 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [2.2, 1.3], (Constant(truncated_double_censored_prob),),
         "censored leaf engine logdensity (truncated double-interval Gamma)"
     )
+    # The same for a chain of two delays, one of them uncertain.
+    censored_chain_prob = DistributionsInference.to_logdensity(
+        double_interval_censored(
+            sequential(
+                :first => uncertain(
+                    Gamma(2.0, 1.0); alpha = LogNormal(0.0, 1.0)
+                ),
+                :second => LogNormal(0.5, 0.4)
+            ),
+            Distributions.Uniform(0, 1); interval = 1.0, upper = 10.0
+        ),
+        _CENSORED_DATA
+    )
+    scen(
+        _engine_target, [2.2], (Constant(censored_chain_prob),),
+        "censored chain engine logdensity (truncated double-interval)"
+    )
     # Equal scales, where a fit of two `Gamma`s often starts.
     equal_scale_prob = DistributionsInference.to_logdensity(
         convolved(Gamma(2.0, 1.0), Gamma(3.0, 1.0)), _GAMMA_DATA
@@ -798,6 +815,27 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     return out
 end
 
+# Event trees with one estimated mean, each with a record. Fitted through both
+# Turing and Wren.
+function event_trees()
+    onset_admit = uncertain(LogNormal(1.0, 0.5); mu = Normal(1.0, 0.3))
+    outcome = resolve(
+        :death => (LogNormal(0.5, 0.4), 0.3),
+        :discharge => (Gamma(2.0, 1.0), 0.7)
+    )
+    return (
+        (
+            "one step", sequential(:onset_admit => onset_admit),
+            (onset = 0.0, admit = 2.0),
+        ),
+        (
+            "a split",
+            sequential(:onset_admit => onset_admit, :outcome => outcome),
+            (onset = 0.0, admit = 2.0, death = 4.0, discharge = missing),
+        ),
+    )
+end
+
 # The `DynamicPPL` extension's turing model. It is its own category because
 # DynamicPPL itself needs runtime activity under Enzyme: the store happens in
 # `DynamicPPL._evaluate!!` (the model is stored into the evaluation state) and a
@@ -822,24 +860,7 @@ function _dynamicppl_scenarios(; with_reference::Bool)
             with_reference = with_reference
         )
     )
-    onset_admit = uncertain(LogNormal(1.0, 0.5); mu = Normal(1.0, 0.3))
-    for (label, tree, record) in (
-            (
-                "one step", sequential(:onset_admit => onset_admit),
-                (onset = 0.0, admit = 2.0),
-            ),
-            (
-                "a split",
-                sequential(
-                    :onset_admit => onset_admit,
-                    :outcome => resolve(
-                        :death => (LogNormal(0.5, 0.4), 0.3),
-                        :discharge => (Gamma(2.0, 1.0), 0.7)
-                    )
-                ),
-                (onset = 0.0, admit = 2.0, death = 4.0, discharge = missing),
-            ),
-        )
+    for (label, tree, record) in event_trees()
         tree_ldf = DynamicPPL.LogDensityFunction(
             DistributionsInference.to_turing(tree, [record])
         )

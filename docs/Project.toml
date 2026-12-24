@@ -25,24 +25,25 @@ LogDensityProblems = "6fdf6af0-433a-55f7-b3ed-c6c6e0b8df7c"
 LoweredDistributions = "8539b7eb-0b85-40d0-a8a6-65093c3d0137"
 Markdown = "d6f4376e-aef5-505a-96c1-9c027394607a"
 ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
-ReparameterisedDistributions = "7cd6e41d-e337-45a7-b8fc-acb99a44bf42"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 Optim = "429524aa-4258-5aef-a3af-852621145aeb"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+ReparameterisedDistributions = "7cd6e41d-e337-45a7-b8fc-acb99a44bf42"
+ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
 Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [sources]
 ADFixtures = {path = "../test/ADFixtures"}
-CensoredDistributions = {rev = "ad5454d58e11ff2e531dfcc1e975d582f176e21d", url = "https://github.com/EpiAware/CensoredDistributions.jl"}
-ComposedDistributions = {rev = "9c4d41fd522dda683abb22e313455740fa33b763", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
-ConvolvedDistributions = {rev = "085e9c8f3171a35e0092091a263037dd470a5d65", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
+CensoredDistributions = {rev = "3f26b2a4ebdfa0a11f936bc50e1875e0c5210a3c", url = "https://github.com/EpiAware/CensoredDistributions.jl"}
+ComposedDistributions = {rev = "d6ce5b14d7034ce84a7e349f1fba843f0164646d", url = "https://github.com/EpiAware/ComposedDistributions.jl"}
+ConvolvedDistributions = {rev = "56e339d179f41c2cb857a65e918912f46e59793b", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 DistributionsInference = {path = ".."}
-EpiAwareADTools = {rev = "674d90f08f16b30087e61aa593857871e905aa86", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
-EpiAwarePackageTools = {rev = "28f8a33874e8ffc97c210bf31cedfeb03bd179f5", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
-LoweredDistributions = {rev = "34f2d5e51ab4729d35f8712e5c719b463b92b699", url = "https://github.com/EpiAware/LoweredDistributions.jl"}
-ModifiedDistributions = {rev = "74fb5a0ad333942bae904172897e0b6f9f84cb59", url = "https://github.com/EpiAware/ModifiedDistributions.jl"}
-ReparameterisedDistributions = {rev = "589e08a14e2262fa5a73965b7359fa71e7c24ba4", url = "https://github.com/EpiAware/ReparameterisedDistributions.jl"}
+EpiAwareADTools = {rev = "e68050f9cbf5a19c4ac47419dc7858153b267ead", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+EpiAwarePackageTools = {rev = "43dd5ea7923df7d62a46c454f5115eef3b0e62bd", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
+LoweredDistributions = {rev = "666942ef8e4ef2016b57e4d3d216424005c7e098", url = "https://github.com/EpiAware/LoweredDistributions.jl"}
+ModifiedDistributions = {rev = "67183ca9a45562a77a1e294b3cbb8aedd4f20508", url = "https://github.com/EpiAware/ModifiedDistributions.jl"}
+ReparameterisedDistributions = {rev = "c01b04baff54e0bec1c61af548b4d5300e39d733", url = "https://github.com/EpiAware/ReparameterisedDistributions.jl"}
 
 [compat]
 AlgebraOfGraphics = "0.13"
@@ -69,9 +70,10 @@ LogDensityProblems = "2"
 LoweredDistributions = "0.2"
 Markdown = "1"
 ModifiedDistributions = "0.2"
-ReparameterisedDistributions = "0.3"
 Mooncake = "0.5"
 Optim = "2.2"
 Random = "1"
+ReparameterisedDistributions = "0.4"
+ReverseDiff = "1.15"
 Statistics = "1"
 Wren = "0.2, 0.3"

@@ -114,22 +114,22 @@ end
     @test mean(draws[2]) ≈ 0.6 atol = 0.2
 end
 
-# DynamicPPL needs runtime activity in forward mode, and so does a law that
-# holds arrays, such as a piecewise hazard.
-@testitem "Enzyme reverse takes a Turing model without runtime activity" tags = [
+# The event trees the DynamicPPL scenarios fit under runtime activity. A Wren
+# model takes them without it.
+@testitem "Enzyme reverse takes a Wren model of an event tree" tags = [
     :ad, :enzyme, :enzyme_reverse,
 ] setup = [ADHelpers] begin
-    backend = AutoEnzyme(;
-        mode = Enzyme.Reverse, function_annotation = Enzyme.Const
-    )
-    for scenario in ADFixtures.scenarios(; category = :dynamicppl)
-        occursin("to_turing model", scenario.name) || continue
-        reference, taken = map((AutoForwardDiff(), backend)) do ad
-            DifferentiationInterface.gradient(
-                scenario.f, ad, scenario.x, scenario.contexts...
-            )
+    using DistributionsInference: to_wren
+    using Wren: Wren
+
+    for (label, tree, record) in ADFixtures.event_trees()
+        model = to_wren(tree, [record])
+        backends = (AutoForwardDiff(), AutoEnzyme(; mode = Enzyme.Reverse))
+        (reference, taken) = map(backends) do backend
+            Wren.lp_and_grad(Wren.VecModel(model, backend), [1.1])
         end
-        @test taken ≈ reference
+        @test first(taken) ≈ first(reference)
+        @test last(taken) ≈ last(reference)
     end
 end
 
@@ -184,6 +184,30 @@ end
     )
     tree = compose((x = uniform, y = Gamma(2.0, 1.0)))
     @test replays_match(to_logdensity(tree, [[0.3, 1.0], [2.0, 1.0]]), bounds)
+end
+
+# The gradient has to follow the tape too: a score can be right on a replay with
+# the partial derivatives of the recording.
+@testitem "ReverseDiff (compiled) replays the score of each law" tags = [
+    :ad, :reversediff_compiled,
+] setup = [ADHelpers] begin
+    for scenario in ADFixtures.scenarios()
+        startswith(scenario.name, r"(censored|modified|convolved|truncated)") ||
+            continue
+        score(x) = scenario.f(x, map(c -> c.data, scenario.contexts)...)
+        points = [scenario.x .* scale for scale in (1.0, 0.7, 1.6)]
+        @testset "$(scenario.name)" begin
+            for recorded in points
+                tape = ReverseDiff.compile(
+                    ReverseDiff.GradientTape(score, recorded)
+                )
+                for x in points
+                    @test ReverseDiff.gradient!(similar(x), tape, x) ≈
+                        ForwardDiff.gradient(score, x) rtol = 1.0e-6
+                end
+            end
+        end
+    end
 end
 
 # The law a Turing model returns follows the tape, and where there is none the

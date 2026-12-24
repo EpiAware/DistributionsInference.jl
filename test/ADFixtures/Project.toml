@@ -25,13 +25,13 @@ DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
 EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 
 [sources]
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "674d90f08f16b30087e61aa593857871e905aa86"}
-ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "085e9c8f3171a35e0092091a263037dd470a5d65"}
-CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "ad5454d58e11ff2e531dfcc1e975d582f176e21d"}
-LoweredDistributions = {url = "https://github.com/EpiAware/LoweredDistributions.jl", rev = "34f2d5e51ab4729d35f8712e5c719b463b92b699"}
-ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "74fb5a0ad333942bae904172897e0b6f9f84cb59"}
-ReparameterisedDistributions = {url = "https://github.com/EpiAware/ReparameterisedDistributions.jl", rev = "589e08a14e2262fa5a73965b7359fa71e7c24ba4"}
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "9c4d41fd522dda683abb22e313455740fa33b763"}
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "e68050f9cbf5a19c4ac47419dc7858153b267ead"}
+ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "56e339d179f41c2cb857a65e918912f46e59793b"}
+CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "3f26b2a4ebdfa0a11f936bc50e1875e0c5210a3c"}
+LoweredDistributions = {url = "https://github.com/EpiAware/LoweredDistributions.jl", rev = "666942ef8e4ef2016b57e4d3d216424005c7e098"}
+ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "67183ca9a45562a77a1e294b3cbb8aedd4f20508"}
+ReparameterisedDistributions = {url = "https://github.com/EpiAware/ReparameterisedDistributions.jl", rev = "c01b04baff54e0bec1c61af548b4d5300e39d733"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "d6ce5b14d7034ce84a7e349f1fba843f0164646d"}
 DistributionsInference = {path = "../.."}
 
 [compat]
@@ -41,7 +41,7 @@ CensoredDistributions = "0.3"
 ComposedDistributions = "0.2"
 LoweredDistributions = "0.2"
 ModifiedDistributions = "0.2"
-ReparameterisedDistributions = "0.3"
+ReparameterisedDistributions = "0.4"
 ConvolvedDistributions = "0.5"
 EpiAwareADTools = "0.2.5"
 DynamicPPL = "0.40, 0.41, 0.42"
