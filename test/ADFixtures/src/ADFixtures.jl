@@ -815,6 +815,27 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     return out
 end
 
+# Event trees with one estimated mean, each with a record. Fitted through both
+# Turing and Wren.
+function event_trees()
+    onset_admit = uncertain(LogNormal(1.0, 0.5); mu = Normal(1.0, 0.3))
+    outcome = resolve(
+        :death => (LogNormal(0.5, 0.4), 0.3),
+        :discharge => (Gamma(2.0, 1.0), 0.7)
+    )
+    return (
+        (
+            "one step", sequential(:onset_admit => onset_admit),
+            (onset = 0.0, admit = 2.0),
+        ),
+        (
+            "a split",
+            sequential(:onset_admit => onset_admit, :outcome => outcome),
+            (onset = 0.0, admit = 2.0, death = 4.0, discharge = missing),
+        ),
+    )
+end
+
 # The `DynamicPPL` extension's turing model. It is its own category because
 # DynamicPPL itself needs runtime activity under Enzyme: the store happens in
 # `DynamicPPL._evaluate!!` (the model is stored into the evaluation state) and a
@@ -839,24 +860,7 @@ function _dynamicppl_scenarios(; with_reference::Bool)
             with_reference = with_reference
         )
     )
-    onset_admit = uncertain(LogNormal(1.0, 0.5); mu = Normal(1.0, 0.3))
-    for (label, tree, record) in (
-            (
-                "one step", sequential(:onset_admit => onset_admit),
-                (onset = 0.0, admit = 2.0),
-            ),
-            (
-                "a split",
-                sequential(
-                    :onset_admit => onset_admit,
-                    :outcome => resolve(
-                        :death => (LogNormal(0.5, 0.4), 0.3),
-                        :discharge => (Gamma(2.0, 1.0), 0.7)
-                    )
-                ),
-                (onset = 0.0, admit = 2.0, death = 4.0, discharge = missing),
-            ),
-        )
+    for (label, tree, record) in event_trees()
         tree_ldf = DynamicPPL.LogDensityFunction(
             DistributionsInference.to_turing(tree, [record])
         )

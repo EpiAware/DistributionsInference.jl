@@ -114,22 +114,22 @@ end
     @test mean(draws[2]) ≈ 0.6 atol = 0.2
 end
 
-# DynamicPPL needs runtime activity in forward mode, and so does a law that
-# holds arrays, such as a piecewise hazard.
-@testitem "Enzyme reverse takes a Turing model without runtime activity" tags = [
+# The event trees the DynamicPPL scenarios fit under runtime activity. A Wren
+# model takes them without it.
+@testitem "Enzyme reverse takes a Wren model of an event tree" tags = [
     :ad, :enzyme, :enzyme_reverse,
 ] setup = [ADHelpers] begin
-    backend = AutoEnzyme(;
-        mode = Enzyme.Reverse, function_annotation = Enzyme.Const
-    )
-    for scenario in ADFixtures.scenarios(; category = :dynamicppl)
-        occursin("to_turing model", scenario.name) || continue
-        reference, taken = map((AutoForwardDiff(), backend)) do ad
-            DifferentiationInterface.gradient(
-                scenario.f, ad, scenario.x, scenario.contexts...
-            )
+    using DistributionsInference: to_wren
+    using Wren: Wren
+
+    for (label, tree, record) in ADFixtures.event_trees()
+        model = to_wren(tree, [record])
+        backends = (AutoForwardDiff(), AutoEnzyme(; mode = Enzyme.Reverse))
+        (reference, taken) = map(backends) do backend
+            Wren.lp_and_grad(Wren.VecModel(model, backend), [1.1])
         end
-        @test taken ≈ reference
+        @test first(taken) ≈ first(reference)
+        @test last(taken) ≈ last(reference)
     end
 end
 
