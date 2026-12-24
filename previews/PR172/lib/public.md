@@ -1300,6 +1300,10 @@ A gradient-based sampler (e.g. `NUTS`) evaluates [`reconstruct_rows`](@ref) at a
 `ForwardDiff.Dual`-valued flat vector, so each estimated field of `obj`'s type
 must be generically typed.
 A field concretely typed `Float64` errors under `NUTS`.
+With Enzyme, turn runtime activity on:
+`AutoEnzyme(; mode = Enzyme.set_runtime_activity(Enzyme.Reverse))`.
+Without it a model can score in one session and raise an
+`EnzymeRuntimeActivityError` in another.
 
 This method is available only when `DynamicPPL` is loaded.
 
