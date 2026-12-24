@@ -665,6 +665,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [2.2, 1.3], (Constant(wrapped_prob),),
         "engine logdensity (with_priors wrapper, Gamma)"
     )
+    held_prob = DistributionsInference.to_logdensity(
+        with_priors(Gamma(2.0, 1.5); priors = Dict(:alpha => nothing)),
+        _GAMMA_DATA
+    )
+    scen(
+        _engine_target, [1.3], (Constant(held_prob),),
+        "engine logdensity (with_priors wrapper holding a parameter)"
+    )
     # A negative binomial in its mean and dispersion, rows `:dispersion` and
     # `:mean`.
     negbin_prob = DistributionsInference.to_logdensity(

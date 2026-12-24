@@ -40,7 +40,7 @@ Only the first step is written per type, and a distribution from a package that 
 Sampling and optimising are the package's own calls on what the second step returns: `Wren.nuts`, Turing's `sample`, or `Optim.optimize` on the problem from `to_logdensity(...; unconstrained = true)`.
 An object that estimates nothing is refused, since there is no parameter to fit.
 Read [`parameter_rows`](@ref) to see which rows are fixed, and give one a prior in your own method, or with `uncertain` in a composed tree.
-[`with_priors`](@ref) changes the prior of a parameter that is already estimated.
+[`with_priors`](@ref) changes the prior of a parameter that is already estimated, and a prior of `nothing` holds it at its value.
 
 ## Tutorials
 

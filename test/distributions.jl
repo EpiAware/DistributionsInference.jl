@@ -86,3 +86,57 @@ end
         law; default = DistributionsInference.default_prior
     )
 end
+
+@testitem "with_priors holds a parameter with a prior of nothing" setup = [
+    Fits,
+] begin
+    using Bijectors, DynamicPPL, ForwardDiff, Random, Wren
+
+    law = Gamma(2.0, 1.0)
+    template = with_priors(law; priors = Dict(:alpha => nothing))
+    @test names_of(estimated_rows(template)) == [:theta]
+    @test first(parameter_rows(template)).prior === nothing
+    @test reconstruct_rows(template, [1.5]) === Gamma(2.0, 1.5)
+    @test_throws DimensionMismatch reconstruct_rows(template, [3.0, 1.5])
+
+    # Every route scores the one parameter that is left.
+    prior = parameter_rows(law)[2].prior
+    expected = logpdf(prior, 1.5) + sum(logpdf.(Gamma(2.0, 1.5), data))
+    prob = to_logdensity(template, data)
+    @test LogDensityProblems.dimension(prob) == 1
+    @test logdensity(prob, [1.5]) ≈ expected
+    @test length(
+        to_unconstrained(to_logdensity(template, data; unconstrained = true))
+    ) == 1
+    turing = DynamicPPL.LogDensityFunction(to_turing(template, data))
+    @test LogDensityProblems.dimension(turing) == 1
+    @test LogDensityProblems.logdensity(turing, [1.5]) ≈ expected
+    θ = (theta = 1.5,)
+    @test Wren.logjoint(
+        to_wren(template, data), Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
+    ) ≈ expected
+
+    chain = Wren.nuts(
+        Xoshiro(1), to_wren(template, data), 20, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
+    @test keys(to_parameters(template, chain)) == (:theta,)
+    @test from_inference(template, chain, mean).α == 2.0
+
+    # Nothing is left to estimate.
+    neither = Dict(:alpha => nothing, :theta => nothing)
+    @test_throws ArgumentError to_logdensity(
+        with_priors(law; priors = neither), data
+    )
+    # A row that is already fixed stays so.
+    leaf = GammaLeaf(2.0, 1.0, LogNormal(0.0, 1.0))
+    @test names_of(
+        estimated_rows(with_priors(leaf; priors = Dict(:scale => nothing)))
+    ) == [:shape]
+    # A row vector follows the same rule.
+    rows = with_priors(
+        collect(parameter_rows(law)); priors = Dict(:alpha => nothing)
+    )
+    @test names_of(estimated_rows(rows)) == [:theta]
+    @test values_of(reconstruct_rows(rows, [1.5])) == [2.0, 1.5]
+end
