@@ -63,6 +63,16 @@ end
                 ],
                 [1.0, 2.0, 0.5, 1.0, 3.0],
             ),
+            # A multiplier of zero is a start value like any other.
+            (
+                (d, m...) -> modify(d, steps(m...)), (weibull, weibull_new),
+                [0.0, 2.0, 0.0], [1.1, 0.0, 0.4],
+                [
+                    :multiplier_1, :multiplier_2, :multiplier_3,
+                    :breaks_1, :breaks_2,
+                ],
+                [0.0, 2.0, 0.0, 1.0, 3.0],
+            ),
             (
                 (d, e...) -> modify(d, collect(e)),
                 (Poisson(3.0), Poisson(3.5)),
@@ -87,6 +97,51 @@ end
         @test logpdf.(rebuilt, times) == logpdf.(expected, times)
         @test cdf.(rebuilt, times) == cdf.(expected, times)
         @test_throws DimensionMismatch reconstruct_rows(d, x[2:end])
+    end
+end
+
+@testitem "a stepped hazard has the names a tree gives it" setup = [
+    Fits, Modifiers, Trees,
+] begin
+    delay = Gamma(2.0, 1.0)
+    stepped(m) = modify(
+        delay, piecewise_effect(; breaks = [1.0, 3.0], multipliers = m)
+    )
+    laws = (
+        gate(delay, 1.0, 3.0), stepped([1.0, 2.0, 0.5]),
+        stepped([0.0, 2.0, 0.5]), stepped([1.0, 0.0, 0.5]),
+        stepped([1.0, 2.0, 0.0]),
+    )
+    for d in laws
+        table = composed_to_table(compose((leaf = d,)))
+        is_param = table.role .== :param
+        in_tree = Dict(zip(table.param[is_param], table.value[is_param]))
+        rows = parameter_rows(d)
+        @test in_tree == Dict(zip(names_of(rows), values_of(rows)))
+    end
+end
+
+@testitem "a multiplier that starts at zero is fitted" setup = [
+    Fits, Modifiers,
+] begin
+    using Bijectors, ForwardDiff
+
+    stepped(m) = modify(
+        Exponential(1.0),
+        piecewise_effect(; breaks = [1.0, 2.0], multipliers = m)
+    )
+    days, truth = [0.5, 1.0, 1.5, 2.0, 2.5, 4.0], [0.5, 0.8, 0.3]
+    observed = logccdf.(stepped(truth), days)
+    # The log survival is linear in the multipliers, so one Newton step finds
+    # them. The weight leaves the default priors with no say.
+    fit(d, data) = -1.0e8 * sum(abs2, logccdf.(d, days) .- data)
+    for start in ([0.0, 0.8, 0.3], [0.5, 0.0, 0.3], [0.5, 0.8, 0.0], zeros(3))
+        prob = to_logdensity(stepped(start), observed; loglik = fit)
+        score(m) = logdensity(prob, [1.0; m])
+        step = ForwardDiff.hessian(score, start) \
+            ForwardDiff.gradient(score, start)
+        @test start - step ≈ truth atol = 1.0e-6
+        @test_throws "multiplier_" to_unconstrained(prob)
     end
 end
 

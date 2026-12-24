@@ -31,6 +31,12 @@
 
     @test_throws DimensionMismatch to_constrained(prob, z[1:2])
     @test_throws DimensionMismatch to_unconstrained(prob, x[1:2])
+
+    # A value at the end of its range is not a start an optimiser can leave.
+    @test_throws ["ArgumentError", "`sigma`"] to_unconstrained(
+        prob, [-1.5, 0.0, 0.4]
+    )
+    @test_throws "`sigma`, `p`" to_unconstrained(prob, [-1.5, 0.0, 1.0])
 end
 
 @testitem "a problem that estimates nothing transforms the empty vector" setup =

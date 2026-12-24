@@ -152,9 +152,8 @@ every value is one the object was built with.
 `prob` is a [`FitLogDensity`](@ref) or the [`UnconstrainedLogDensity`](@ref)
 from `to_logdensity(obj, data; unconstrained = true)`.
 
-A template value on the boundary of its prior's support (a zero rate, a zero or
-one probability) has no unconstrained image, and Bijectors raises its own error
-for it.
+A template value at an end of its range (a zero rate, a zero or one probability)
+has no unconstrained image, and gives an error that names the parameter.
 
 This has no method until `Bijectors` is loaded.
 
