@@ -120,7 +120,7 @@ from_inference(
 ShiftedDelay distribution
 Parameters:
   shape   = 1.7843553465702808
-  scale   = 3.4017823919508987
+  scale   = 3.401782391950899
   minimum = 1.0
 ```
 
