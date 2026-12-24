@@ -11,7 +11,6 @@ Repository: https://github.com/EpiAware/DistributionsInference.jl. Load only the
 Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc DistributionsInference.<symbol>`.
 
 - `FitLogDensity`: A PPL-neutral log-density over a fit-protocol object's estimated parameters.
-- `NegBin`: A negative binomial with mean `R` and dispersion `k`.
 - `UnconstrainedLogDensity`: A `FitLogDensity` on the unconstrained scale.
 - `WithPriors`: The fittable object `with_priors``(obj; priors)` returns.
 - `default_prior`: Pick a default prior for one `parameter_rows` row, brms-style.
@@ -58,6 +57,7 @@ Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc 
 - [DynamicPPL](extensions/dynamic-ppl.md): `DistributionsInferenceDynamicPPLExt` is loaded automatically when DynamicPPL is available alongside DistributionsInference.
 - [LoweredDistributions](extensions/lowered-distributions.md): `DistributionsInferenceLoweredDistributionsExt` is loaded automatically when LoweredDistributions is available alongside DistributionsInference.
 - [ModifiedDistributions](extensions/modified-distributions.md): `DistributionsInferenceModifiedDistributionsExt` is loaded automatically when ModifiedDistributions is available alongside DistributionsInference.
+- [ReparameterisedDistributions](extensions/reparameterised-distributions.md): `DistributionsInferenceReparameterisedDistributionsExt` is loaded automatically when ReparameterisedDistributions is available alongside DistributionsInference.
 - [ReverseDiff](extensions/reverse-diff.md): `DistributionsInferenceReverseDiffExt` is loaded automatically when ReverseDiff is available alongside DistributionsInference.
 - [Wren](extensions/wren.md): `DistributionsInferenceWrenExt` is loaded automatically when Wren is available alongside DistributionsInference.
 
