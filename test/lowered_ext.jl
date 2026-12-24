@@ -56,6 +56,19 @@ end
     @test !iszero(sum(rounded.S[1, :]))
     @test names_of(parameter_rows(rounded)) ==
         [:rate_1_2, :rate_1_3, :rate_2_3, :exit_3]
+    # A rate or weight of zero takes out its own name and moves no other.
+    for (i, j) in ((1, 2), (1, 3), (2, 3))
+        S = copy(three_phase.S)
+        S[i, i] += S[i, j]
+        S[i, j] = 0
+        without = LD.PhaseType(three_phase.α, S)
+        @test names_of(parameter_rows(without)) ==
+            filter(!=(Symbol(:rate_, i, :_, j)), names_of(rows))
+    end
+    late = LD.PhaseType([0.0, 0.4, 0.6], three_phase.S)
+    @test names_of(parameter_rows(late))[1:2] == [:alpha_2, :alpha_3]
+    states = ctmc(:well => (:ill => 0.0), :ill => (:well => 0.3, :dead => 0.1))
+    @test names_of(parameter_rows(states)) == [:rate_ill_well, :rate_ill_dead]
 
     for pt in (two_phase, three_phase)
         rebuilt = reconstruct_rows(pt, values_of(parameter_rows(pt)))

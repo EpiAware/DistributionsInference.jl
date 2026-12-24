@@ -4,7 +4,7 @@
 module DistributionsInferenceBijectorsExt
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    UnconstrainedLogDensity, template, flat_priors, _dimension,
+    UnconstrainedLogDensity, estimated_rows, template, flat_priors, _dimension,
     _flatten, _group_read, _read_slot, _write_slot!,
     _check_keywords, _parameter_draws, _Problem, _RawDraws
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
@@ -88,12 +88,31 @@ function DistributionsInference.to_unconstrained(
     priors = flat_priors(prob)
     length(x) == _dimension(prob) ||
         _throw_length_mismatch("constrained", length(x), prob)
-    return _flatten(
+    z = _flatten(
         map(priors, prob.slots) do prior, slot
             z = bijector(prior)(_read_slot(x, slot, size(prior)))
             size(z) == size(prior) || _throw_no_flat_transform(prior)
             z
         end
+    )
+    all(isfinite, z) || _throw_no_image(prob, x, z)
+    return z
+end
+
+# Nothing moves away from an infinite start, so a fit would report the value as
+# if it had been fitted.
+@noinline function _throw_no_image(prob, x, z)
+    rows = estimated_rows(template(prob))
+    stuck = [
+        "`$(row.name)`" for (row, slot) in zip(rows, prob.slots)
+            if !all(isfinite, view(z, slot))
+    ]
+    throw(
+        ArgumentError(
+            "$(join(stuck, ", ")) cannot be put on the unconstrained scale: " *
+                "the value is at an end of its range, or outside it. Start " *
+                "from a value inside the range; got $x"
+        )
     )
 end
 

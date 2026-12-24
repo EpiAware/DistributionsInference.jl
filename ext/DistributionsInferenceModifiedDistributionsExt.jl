@@ -18,6 +18,7 @@
 # constructors.
 module DistributionsInferenceModifiedDistributionsExt
 
+using Distributions: logpdf, partype
 using DistributionsInference: DistributionsInference
 using ModifiedDistributions: ModifiedDistributions,
     AbstractModifiedDistribution, Affine, ConditionedOn, Modified,
@@ -25,9 +26,21 @@ using ModifiedDistributions: ModifiedDistributions,
     Weighted, affine, get_breaks, get_dist, get_effect, get_factor, get_link,
     get_multipliers, get_op, get_prob, get_rate, get_scale, get_shift,
     get_weight, modify, piecewise_effect, series_transform, thin,
-    thin_factors, thin_layer_key, weight
-import DistributionsInference: _flat_length, _is_law, estimated_rows,
-    extra_logprior, extra_prior_state, parameter_rows, reconstruct_rows
+    thin_factors, thin_layer_key, weight, _has_batched_method, _has_held
+import DistributionsInference: _flat_length, _is_law, _one_pass,
+    estimated_rows, extra_logprior, extra_prior_state, parameter_rows,
+    reconstruct_rows
+
+# Whether the records are scored in one call: where any layer shares work
+# between them, such as an integrated hazard, and on a ReverseDiff tape, which
+# then holds one step. Closed forms are quicker one at a time elsewhere.
+function _one_pass(d::Union{Affine, Modified, Transformed, Weighted})
+    return _shares_work(d) || !isbitstype(partype(d))
+end
+_shares_work(d) = _has_batched_method(logpdf, d)
+function _shares_work(d::Union{Affine, Transformed, Weighted})
+    return _has_batched_method(logpdf, d) || _shares_work(get_dist(d))
+end
 
 # The innermost non-modifier distribution, peeled with `get_dist`.
 function _native(d)
@@ -114,10 +127,9 @@ _fixed(name, value, support) = (
 # and a per-bin vector effect is `effect_1`, `effect_2`, ... (any real number,
 # the log hazard multiplier under the log link). A piecewise effect has one row
 # `multiplier_m` per segment and fixed `breaks_k` rows, since an ordering
-# constraint is not a per-row support; a piecewise effect with a zero multiplier
-# (a `gate`) is structure, so its multipliers are not parameters either. A
-# callable effect carries no parameters. Only the estimated rows are read back
-# by `reconstruct_rows`.
+# constraint is not a per-row support. The multipliers of a `gate` are fixed, so
+# it has no rows for them. A callable effect carries no parameters. Only the
+# estimated rows are read back by `reconstruct_rows`.
 _effect_rows(layer::Nothing) = NamedTuple[]
 _effect_rows(layer) = _effect_rows(get_effect(layer), layer)
 _effect_rows(::Any, layer) = NamedTuple[]
@@ -133,7 +145,7 @@ function _effect_rows(::PiecewiseEffect, layer)
         _fixed(Symbol(:breaks_, i), b, (-Inf, Inf))
             for (i, b) in enumerate(get_breaks(layer))
     ]
-    _is_structural(layer) && return breaks
+    _has_held(get_effect(layer)) && return breaks
     multipliers = [
         _estimated(Symbol(:multiplier_, i), m, (0.0, Inf))
             for (i, m) in enumerate(get_multipliers(layer))
@@ -141,22 +153,20 @@ function _effect_rows(::PiecewiseEffect, layer)
     return vcat(multipliers, breaks)
 end
 
-_is_structural(layer) = any(iszero, get_multipliers(layer))
-
 function _estimated(name, value, support)
     row = (name = name, value = value, prior = nothing, support = support)
     return merge(row, (; prior = DistributionsInference.default_prior(row)))
 end
 
 # The effect rebuilt from the effect part of the flat vector `x`, or `nothing`
-# to keep the layer's own effect (a callable, or a structural piecewise effect).
+# to keep the layer's own effect (a callable, or that of a `gate`).
 _new_effect(layer::Nothing, x) = nothing
 _new_effect(layer, x) = _new_effect(get_effect(layer), layer, x)
 _new_effect(::Any, layer, x) = nothing
 _new_effect(::Real, layer, x) = only(x)
 _new_effect(::AbstractVector{<:Real}, layer, x) = collect(x)
 function _new_effect(::PiecewiseEffect, layer, x)
-    _is_structural(layer) && return nothing
+    _has_held(get_effect(layer)) && return nothing
     # The breaks are copied: a constant array stored beside the active
     # multipliers needs runtime activity under Enzyme.
     return piecewise_effect(;
@@ -260,7 +270,7 @@ _effect_count(::Any, layer) = 0
 _effect_count(::Real, layer) = 1
 _effect_count(effect::AbstractVector{<:Real}, layer) = length(effect)
 function _effect_count(::PiecewiseEffect, layer)
-    return _is_structural(layer) ? 0 : length(get_multipliers(layer))
+    return _has_held(get_effect(layer)) ? 0 : length(get_multipliers(layer))
 end
 
 function _flat_length(d::AbstractModifiedDistribution)
