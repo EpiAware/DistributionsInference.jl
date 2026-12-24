@@ -697,9 +697,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [1.8, 2.2, 1.1, 2.4, 0.6], (Constant(piecewise_prob),),
         "modified leaf engine logdensity (piecewise hazard effect, Weibull)"
     )
-    # An integrated hazard, shared by the records.
+    # An integrated hazard, shared by the records. The effect is small, so that
+    # every record is still possible where a compiled tape is used again.
     integrated_prob = DistributionsInference.to_logdensity(
-        modify(Gamma(2.0, 1.5), t -> -0.1 * exp(-t); link = identity),
+        modify(Gamma(2.0, 1.5), t -> -0.01 * exp(-t); link = identity),
         _GAMMA_DATA
     )
     scen(
