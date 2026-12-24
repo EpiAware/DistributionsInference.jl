@@ -18,6 +18,7 @@
 # constructors.
 module DistributionsInferenceModifiedDistributionsExt
 
+using Distributions: logpdf, partype
 using DistributionsInference: DistributionsInference
 using ModifiedDistributions: ModifiedDistributions,
     AbstractModifiedDistribution, Affine, ConditionedOn, Modified,
@@ -25,9 +26,21 @@ using ModifiedDistributions: ModifiedDistributions,
     Weighted, affine, get_breaks, get_dist, get_effect, get_factor, get_link,
     get_multipliers, get_op, get_prob, get_rate, get_scale, get_shift,
     get_weight, modify, piecewise_effect, series_transform, thin,
-    thin_factors, thin_layer_key, weight
-import DistributionsInference: _flat_length, _is_law, estimated_rows,
-    extra_logprior, extra_prior_state, parameter_rows, reconstruct_rows
+    thin_factors, thin_layer_key, weight, _has_batched_method
+import DistributionsInference: _flat_length, _is_law, _one_pass,
+    estimated_rows, extra_logprior, extra_prior_state, parameter_rows,
+    reconstruct_rows
+
+# Whether the records are scored in one call: where any layer shares work
+# between them, such as an integrated hazard, and on a ReverseDiff tape, which
+# then holds one step. Closed forms are quicker one at a time elsewhere.
+function _one_pass(d::Union{Affine, Modified, Transformed, Weighted})
+    return _shares_work(d) || !isbitstype(partype(d))
+end
+_shares_work(d) = _has_batched_method(logpdf, d)
+function _shares_work(d::Union{Affine, Transformed, Weighted})
+    return _has_batched_method(logpdf, d) || _shares_work(get_dist(d))
+end
 
 # The innermost non-modifier distribution, peeled with `get_dist`.
 function _native(d)

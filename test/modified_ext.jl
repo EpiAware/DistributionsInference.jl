@@ -159,3 +159,25 @@ end
     @test MD.get_dist(fitted) isa Weibull
     @test loglikelihood(fitted, data) > loglikelihood(start, data)
 end
+
+@testitem "records of a modified law are scored in one call" setup = [
+    Fits, Modifiers,
+] begin
+    # A function effect has no closed form, so its integral is shared.
+    law = Gamma(2.0, 1.5)
+    integrated = modify(law, t -> -0.1 * exp(-t); link = identity)
+    each(d, data) = sum(x -> logpdf(d, x), data)
+    data = [0.5, 4.0, 1.5, 1.5, 2.2]
+    for (d, shared) in (
+            (integrated, true),
+            (weight(affine(integrated; scale = 2.0), 2.0), true),
+            (affine(law; scale = 2.0), false), (thin(law, 0.4), false),
+            (modify(law, 0.3), false),
+            (modify(law, -0.1; link = identity), true),
+        )
+        @test DistributionsInference._one_pass(d) == shared
+        x = [row.value for row in estimated_rows(d)] .* 0.9
+        @test logdensity(to_logdensity(d, data), x) ≈
+            logdensity(to_logdensity(d, data; loglik = each), x)
+    end
+end
