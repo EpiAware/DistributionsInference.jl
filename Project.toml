@@ -42,9 +42,9 @@ DistributionsInferenceReverseDiffExt = "ReverseDiff"
 DistributionsInferenceWrenExt = "Wren"
 
 [sources]
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "d6ce5b14d7034ce84a7e349f1fba843f0164646d"}
-ConvolvedDistributions = {rev = "fae5bf4314d77aab9e8c6135361b1e8701d5e5d7", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
-EpiAwareADTools = {rev = "e68050f9cbf5a19c4ac47419dc7858153b267ead", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "b7e1e9c8cfa4c7c169b2227028089cbf1849c1b1"}
+ConvolvedDistributions = {rev = "50dd8aceaec2e9a1fd80be0920699bbb970940a7", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
+EpiAwareADTools = {rev = "47c66224f70e08388ffecfef80064b6e1c9517c5", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 
 [compat]
 Bijectors = "0.13, 0.14, 0.15, 0.16"
