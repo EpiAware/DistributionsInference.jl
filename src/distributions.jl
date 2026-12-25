@@ -83,12 +83,16 @@ function _rebuild_family(d, x)
                 "vector of length $(length(x))"
         )
     )
-    return ComposedDistributions.rebuild_leaf(
-        d, ntuple(Val(length(values))) do i
-            _is_estimable(values[i]) || return values[i]
-            return x[count(_is_estimable, values[1:i])]
-        end
-    )
+    return ComposedDistributions.rebuild_leaf(d, _fill_values(values, x, 1))
+end
+
+# The parameter values with those to estimate read from `x`, starting at `i`.
+# One at a time, as Enzyme cannot index a tuple of integers and reals.
+_fill_values(::Tuple{}, x, i) = ()
+function _fill_values(values::Tuple, x, i)
+    value, rest = first(values), Base.tail(values)
+    _is_estimable(value) || return (value, _fill_values(rest, x, i)...)
+    return (x[i], _fill_values(rest, x, i + 1)...)
 end
 
 # Whether the parameters make a law. The range of each one alone cannot say so
