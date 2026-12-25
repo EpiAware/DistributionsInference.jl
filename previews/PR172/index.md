@@ -48,8 +48,8 @@ fitted = from_inference(prob, Optim.minimizer(result))
 ```ansi
 Gamma distribution
 Parameters:
-  α = 2.605057570537344
-  θ = 1.7429517706042716
+  α = 2.605057570820268
+  θ = 1.7429517704055542
 ```
 
 The fitted `Gamma` follows the simulated data (`docs/readme_figure.jl` draws the figure).

@@ -77,8 +77,8 @@ from_inference(template, chain, mean)
 ```ansi
 Weibull distribution
 Parameters:
-  α = 1.96822440200392
-  θ = 4.2746815317900895
+  α = 1.9682244017759845
+  θ = 4.274681531411407
 ```
 
 ## Use your own likelihood
@@ -99,8 +99,8 @@ from_inference(template, counted_chain, mean)
 ```ansi
 Weibull distribution
 Parameters:
-  α = 4.233433795220484
-  θ = 2.2967569697647887
+  α = 4.247164281829909
+  θ = 2.2957085377110564
 ```
 
 ## Next
