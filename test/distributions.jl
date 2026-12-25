@@ -48,7 +48,7 @@
     @test priors[2] == Uniform(0, 1)
 end
 
-@testitem "a parameter held as an integer is fixed" setup = [Fits] begin
+@testitem "a parameter that has to be an integer is fixed" setup = [Fits] begin
     for (d, x, fitted) in (
             (Binomial(10, 0.3), [0.4], Binomial(10, 0.4)),
             (Erlang(3, 2.0), [1.5], Erlang(3, 1.5)),
@@ -56,6 +56,13 @@ end
         @test length(estimated_rows(d)) == _flat_length(d) == 1
         @test @inferred(reconstruct_rows(d, x)) == fitted
         @test_throws DimensionMismatch reconstruct_rows(d, [3.0, 0.4])
+    end
+    # A real parameter is estimated, also when it is given as an integer.
+    for d in (Gamma(2, 1), Gamma{Int}(2, 1), LogLogistic(5, 1), Geometric(1))
+        n = length(params(d))
+        @test length(estimated_rows(d)) == _flat_length(d) == n
+        x = fill(0.5, n)
+        @test collect(params(@inferred(reconstruct_rows(d, x)))) == x
     end
     prob = to_logdensity(Binomial(10, 0.3), [2, 4])
     @test logdensity(prob, [0.4]) ≈ sum(logpdf.(Binomial(10, 0.4), [2, 4]))

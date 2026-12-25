@@ -13,9 +13,24 @@ function _is_family(d::Distributions.UnivariateDistribution)
         all(!isnothing, ComposedDistributions.param_supports(d))
 end
 
-# A sampler moves in real numbers, so a parameter held as an integer, such as
-# the number of trials of a `Binomial`, is fixed.
-_is_estimable(value) = !(value isa Integer)
+# Whether each parameter can be estimated, as a `Val`. A sampler moves in real
+# numbers, so a parameter whose field is declared as an integer, such as the
+# number of trials of a `Binomial`, is fixed. The declared type is asked and not
+# the value, which is an integer for `LogLogistic(5, 1)` too.
+@generated function _estimable(::Type{D}, ::Type{P}) where {D, P}
+    family = Base.unwrap_unionall(Base.typename(D).wrapper)
+    return ntuple(fieldcount(P)) do i
+        declared = i <= fieldcount(D) ? fieldtype(family, i) : Any
+        return Val(
+            !(
+                declared isa DataType && declared <: Integer &&
+                    fieldtype(P, i) <: Integer
+            )
+        )
+    end
+end
+_estimable(d) = _estimable(typeof(d), typeof(Distributions.params(d)))
+_n_estimable(d) = count(==(Val(true)), _estimable(d))
 
 @doc "
 
@@ -29,7 +44,8 @@ own fields with Greek letters spelt in Latin (`Gamma` is `:alpha` and `:theta`,
 `Normal` is `:mu` and `:sigma`, `Exponential` is `:theta`). Each row's `support`
 is the parameter's own admissible domain and its `prior` is
 [`default_prior`](@ref), so a distribution is fittable as it stands. A parameter
-held as an integer, such as the number of trials of a `Binomial`, is fixed. Use
+that has to be an integer, such as the number of trials of a `Binomial`, is
+fixed. Use
 [`with_priors`](@ref) to override a prior, and [`reconstruct_rows`](@ref) to
 rebuild the family from a flat vector.
 
@@ -64,10 +80,10 @@ function parameter_rows(d::Distributions.UnivariateDistribution)
     ComposedDistributions.free_leaf(d) === d || _throw_no_rows(d)
     return map(
         ComposedDistributions.param_names(d), Distributions.params(d),
-        ComposedDistributions.param_supports(d)
-    ) do name, value, support
+        ComposedDistributions.param_supports(d), _estimable(d)
+    ) do name, value, support, estimable
         row = (; name, value, prior = nothing, support)
-        return _is_estimable(value) ?
+        return estimable === Val(true) ?
             merge(row, (; prior = default_prior(row))) : row
     end
 end
@@ -75,24 +91,27 @@ end
 # The law with its estimated parameters taken from `x`. A proposal at the edge
 # of a range must not throw, which `rebuild_leaf` sees to.
 function _rebuild_family(d, x)
-    values = Distributions.params(d)
-    n = count(_is_estimable, values)
+    n = _n_estimable(d)
     length(x) == n || throw(
         DimensionMismatch(
             "$(nameof(typeof(d))) has $n estimated parameter(s), got a flat " *
                 "vector of length $(length(x))"
         )
     )
-    return ComposedDistributions.rebuild_leaf(d, _fill_values(values, x, 1))
+    values = _fill_values(Distributions.params(d), _estimable(d), x, 1)
+    return ComposedDistributions.rebuild_leaf(d, values)
 end
 
 # The parameter values with those to estimate read from `x`, starting at `i`.
 # One at a time, as Enzyme cannot index a tuple of integers and reals.
-_fill_values(::Tuple{}, x, i) = ()
-function _fill_values(values::Tuple, x, i)
-    value, rest = first(values), Base.tail(values)
-    _is_estimable(value) || return (value, _fill_values(rest, x, i)...)
-    return (x[i], _fill_values(rest, x, i + 1)...)
+_fill_values(::Tuple{}, ::Tuple{}, x, i) = ()
+function _fill_values(values::Tuple, estimable::Tuple{Val{true}, Vararg}, x, i)
+    rest = _fill_values(Base.tail(values), Base.tail(estimable), x, i + 1)
+    return (x[i], rest...)
+end
+function _fill_values(values::Tuple, estimable::Tuple{Val{false}, Vararg}, x, i)
+    rest = _fill_values(Base.tail(values), Base.tail(estimable), x, i)
+    return (first(values), rest...)
 end
 
 # Whether the parameters make a law. The range of each one alone cannot say so

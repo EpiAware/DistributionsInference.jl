@@ -86,10 +86,11 @@ in place of `obj`: [`to_logdensity`](@ref),
 [`from_inference`](@ref).
 
 An override replaces the prior of the row with that `name`. A dotted name is
-given as a pair, as in `with_priors(tree, Symbol(\"onset.alpha\") => prior)`. An
-override of `nothing` holds the parameter at its value in `obj`, so it is no
-longer estimated. A parameter with no override keeps the prior it has in `obj`,
-where `ComposedDistributions.uncertain` would hold it fixed.
+given as a pair, as in `with_priors(tree, Symbol(\"onset.alpha\") => prior)`,
+and a `Dict` of them is given as `with_priors(tree, priors...)`. An override of
+`nothing` holds the parameter at its value in `obj`, so it is no longer
+estimated. A parameter with no override keeps the prior it has in `obj`, where
+`ComposedDistributions.uncertain` would hold it fixed.
 
 A prior can only go to a row `obj` already estimates, because `obj`'s
 `reconstruct_rows` reads exactly the estimated rows: giving one to a row `obj`
@@ -185,6 +186,13 @@ end
 # The prior chosen for each name, from the pairs and the keywords.
 function _overrides(obj, rows, pairs, keywords)
     names = [row.name for row in rows]
+    haskey(keywords, :priors) && !(:priors in names) && throw(
+        ArgumentError(
+            "with_priors takes no `priors` keyword. Give each prior by the " *
+                "name of its parameter, as in `with_priors(obj; alpha = " *
+                "prior)`, or a `Dict` of them as `with_priors(obj, priors...)`"
+        )
+    )
     chosen = Dict{Symbol, Any}()
     for (name, prior) in Iterators.flatten((pairs, keywords))
         name in names || throw(

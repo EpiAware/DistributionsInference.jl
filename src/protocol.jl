@@ -129,8 +129,7 @@ end
 function _flat_length(obj)
     inner = _inner(obj)
     inner === nothing || return _flat_length(inner)
-    _is_standard(typeof(obj)) &&
-        return count(_is_estimable, Distributions.params(obj))
+    _is_standard(typeof(obj)) && return _n_estimable(obj)
     return sum(_row_length, estimated_rows(obj); init = 0)
 end
 

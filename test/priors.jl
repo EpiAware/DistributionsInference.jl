@@ -42,6 +42,13 @@ end
     @test_throws ["ArgumentError", ":beta", ":scale"] with_priors(
         rows; beta = custom
     )
+    priors = Dict(:shape => custom, :scale => custom)
+    @test with_priors(rows, priors...) ==
+        with_priors(rows; shape = custom, scale = custom)
+    @test_throws "with_priors(obj, priors...)" with_priors(rows; priors)
+    @test_throws "with_priors(obj, priors...)" with_priors(
+        Gamma(2.0, 1.0); priors
+    )
     @test_throws "given twice" with_priors(
         rows, :shape => custom; shape = custom
     )
