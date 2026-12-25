@@ -667,7 +667,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # wraps.
     wrapped_prob = DistributionsInference.to_logdensity(
         with_priors(
-            Gamma(2.0, 1.5); priors = Dict(:alpha => LogNormal(log(2.5), 0.3))
+            Gamma(2.0, 1.5); alpha = LogNormal(log(2.5), 0.3)
         ),
         _GAMMA_DATA
     )
@@ -676,7 +676,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "engine logdensity (with_priors wrapper, Gamma)"
     )
     held_prob = DistributionsInference.to_logdensity(
-        with_priors(Gamma(2.0, 1.5); priors = Dict(:alpha => nothing)),
+        with_priors(Gamma(2.0, 1.5); alpha = nothing),
         _GAMMA_DATA
     )
     scen(

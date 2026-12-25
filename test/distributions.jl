@@ -76,7 +76,7 @@ end
     using DynamicPPL, ForwardDiff, Random, Wren
 
     law, custom = Gamma(2.0, 1.0), LogNormal(log(5.0), 0.05)
-    template = with_priors(law; priors = Dict(:alpha => custom))
+    template = with_priors(law; alpha = custom)
     @test template isa DistributionsInference.WithPriors
     @test [r.prior for r in parameter_rows(template)] ==
         [custom, parameter_rows(law)[2].prior]
@@ -104,9 +104,8 @@ end
         Gamma(mean(draws.alpha), mean(draws.theta))
     @test from_inference(template, chain; each = true) isa Vector{<:Gamma}
 
-    unknown = Dict(:shape => LogNormal(0.0, 1.0))
     @test_throws ["ArgumentError", "shape", "alpha"] with_priors(
-        law; priors = unknown
+        law; shape = LogNormal(0.0, 1.0)
     )
     @test_throws ArgumentError with_priors(
         law; default = DistributionsInference.default_prior
@@ -119,7 +118,7 @@ end
     using Bijectors, DynamicPPL, ForwardDiff, Random, Wren
 
     law = Gamma(2.0, 1.0)
-    template = with_priors(law; priors = Dict(:alpha => nothing))
+    template = with_priors(law; alpha = nothing)
     @test names_of(estimated_rows(template)) == [:theta]
     @test first(parameter_rows(template)).prior === nothing
     @test reconstruct_rows(template, [1.5]) === Gamma(2.0, 1.5)
@@ -150,18 +149,17 @@ end
     @test from_inference(template, chain, mean).α == 2.0
 
     # Nothing is left to estimate.
-    neither = Dict(:alpha => nothing, :theta => nothing)
     @test_throws ArgumentError to_logdensity(
-        with_priors(law; priors = neither), data
+        with_priors(law; alpha = nothing, theta = nothing), data
     )
     # A row that is already fixed stays so.
     leaf = GammaLeaf(2.0, 1.0, LogNormal(0.0, 1.0))
     @test names_of(
-        estimated_rows(with_priors(leaf; priors = Dict(:scale => nothing)))
+        estimated_rows(with_priors(leaf; scale = nothing))
     ) == [:shape]
     # A row vector follows the same rule.
     rows = with_priors(
-        collect(parameter_rows(law)); priors = Dict(:alpha => nothing)
+        collect(parameter_rows(law)); alpha = nothing
     )
     @test names_of(estimated_rows(rows)) == [:theta]
     @test values_of(reconstruct_rows(rows, [1.5])) == [2.0, 1.5]
