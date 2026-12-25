@@ -84,13 +84,16 @@ in place of `obj`: [`to_logdensity`](@ref),
 [`to_turing`](@ref), [`to_wren`](@ref),
 [`from_inference`](@ref).
 
-An override keys a row's dotted `name` and replaces that row's prior. It can
-only act on a row `obj` already estimates, because `obj`'s `reconstruct_rows`
-reads exactly the estimated rows: naming a row `obj` holds fixed (for example
-the thinning probability `p` of a `thin` layer, whose `prior` is `nothing`) or a
-name `obj` does not have is an `ArgumentError`. A fixed row is estimated by
-giving `obj` itself a prior for it, for example with `uncertain` on a composed
-tree.
+An override keys a row's dotted `name` and replaces that row's prior. An
+override of `nothing` holds the parameter at its value in `obj`, so it is no
+longer estimated.
+
+A prior can only go to a row `obj` already estimates, because `obj`'s
+`reconstruct_rows` reads exactly the estimated rows: giving one to a row `obj`
+holds fixed (for example the thinning probability `p` of a `thin` layer, whose
+`prior` is `nothing`), or naming a row `obj` does not have, is an
+`ArgumentError`. A fixed row is estimated by giving `obj` itself a prior for it,
+for example with `uncertain` on a composed tree.
 
 A bare row vector is its own object ([`parameter_rows`](@ref)`(rows) ===
 rows`), so `with_priors(rows; priors, default)` returns a row vector of the
@@ -137,7 +140,7 @@ function with_priors(obj; priors = Dict{Symbol, Any}(), default = missing)
     )
     rows = collect(parameter_rows(obj))
     names = [row.name for row in rows]
-    for key in keys(priors)
+    for (key, prior) in priors
         key in names || throw(
             ArgumentError(
                 "with_priors: $(repr(key)) is not a parameter of " *
@@ -145,7 +148,7 @@ function with_priors(obj; priors = Dict{Symbol, Any}(), default = missing)
             )
         )
         row = rows[findfirst(==(key), names)]
-        row.prior === nothing && throw(
+        prior !== nothing && row.prior === nothing && throw(
             ArgumentError(
                 "with_priors: $(repr(key)) is fixed by $(typeof(obj)) " *
                     "(its `prior` is `nothing`), and `reconstruct_rows` does " *
@@ -161,7 +164,8 @@ function with_priors(obj; priors = Dict{Symbol, Any}(), default = missing)
             row
         end
     end
-    return WithPriors(obj, overridden)
+    held = [key for (key, prior) in priors if prior === nothing]
+    return WithPriors(obj, overridden, _hold(estimated_rows(obj), held))
 end
 
 function with_priors(
@@ -190,30 +194,79 @@ end
 
 The fittable object [`with_priors`](@ref)`(obj; priors)` returns.
 
-`parameter_rows(w)` is `obj`'s rows with the prior overrides applied;
-`reconstruct_rows(w, x)` is `reconstruct_rows(obj, x)`. The object-dependent
+`parameter_rows(w)` is `obj`'s rows with the prior overrides applied. The rows
+`obj` estimates are estimated, apart from those with an override of `nothing`,
+which keep their value in `obj`. `reconstruct_rows(w, x)` is
+`reconstruct_rows(obj, x)` with those values added to `x`. The object-dependent
 hooks ([`extra_logprior`](@ref), [`extra_prior_state`](@ref), the data
-preparation and the concrete-field guard) forward to `obj`, which also decides
-which rows are estimated.
+preparation and the concrete-field guard) forward to `obj`.
+
+# Fields
+- `obj`: the wrapped object.
+- `rows`: its rows with the overrides applied.
+- `held`: the values that are held, or `nothing` where there are none.
 "
-struct WithPriors{O, R <: AbstractVector{<:NamedTuple}}
+struct WithPriors{O, R <: AbstractVector{<:NamedTuple}, H}
     obj::O
     rows::R
+    held::H
 end
+
+# The parameters of an object that are held at a value. `values` is a whole flat
+# vector of the object, and `free` is where the values left to estimate go.
+struct _HeldValues{T}
+    names::Vector{Symbol}
+    values::Vector{T}
+    free::Vector{Int}
+end
+
+function _hold(rows, names)
+    any(row -> row.name in names, rows) || return nothing
+    is_free = _flatten(
+        [fill(!(row.name in names), _row_length(row)) for row in rows]
+    )
+    values = float(_flatten([row.value for row in rows]))
+    return _HeldValues(names, values, findall(is_free))
+end
+
+# The flat vector of the wrapped object.
+_with_held(::Nothing, x) = x
+function _with_held(held::_HeldValues, x)
+    (; values, free) = held
+    length(x) == length(free) || throw(
+        DimensionMismatch(
+            "flat vector has length $(length(x)) but $(length(free)) " *
+                "parameter value(s) are estimated"
+        )
+    )
+    # Choosing between `values` and `x` for each entry is more than Enzyme can
+    # follow, so the estimated ones are written over a copy.
+    full = Vector{promote_type(eltype(values), eltype(x))}(values)
+    for (i, value) in zip(free, x)
+        full[i] = value
+    end
+    return full
+end
+_is_held(::Nothing, name) = false
+_is_held(held::_HeldValues, name) = name in held.names
 
 parameter_rows(w::WithPriors) = w.rows
 # `obj` decides which rows are estimated: a centred pooled row is, although it
 # has no prior of its own.
 function estimated_rows(w::WithPriors)
     names = Set(row.name for row in estimated_rows(w.obj))
-    return filter(row -> row.name in names, w.rows)
+    return filter(w.rows) do row
+        row.name in names && !_is_held(w.held, row.name)
+    end
 end
 function reconstruct_rows(w::WithPriors, x::AbstractVector)
-    return reconstruct_rows(w.obj, x)
+    return reconstruct_rows(w.obj, _with_held(w.held, x))
 end
 extra_prior_state(w::WithPriors) = extra_prior_state(w.obj)
 function extra_logprior(w::WithPriors, reconstructed, x, state)
-    return extra_logprior(w.obj, reconstructed, x, state)
+    return extra_logprior(
+        w.obj, reconstructed, _with_held(w.held, x), state
+    )
 end
 function _prepare_default_loglik_data(w::WithPriors, data)
     return _prepare_default_loglik_data(w.obj, data)
