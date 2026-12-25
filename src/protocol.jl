@@ -66,6 +66,10 @@ true
 function parameter_rows(obj)
     inner = _inner(obj)
     inner === nothing || return parameter_rows(inner)
+    return _throw_no_rows(obj)
+end
+
+@noinline function _throw_no_rows(obj)
     throw(
         ArgumentError(
             "no `parameter_rows` method for $(typeof(obj)); implement the " *
@@ -125,7 +129,15 @@ end
 function _flat_length(obj)
     inner = _inner(obj)
     inner === nothing || return _flat_length(inner)
+    _is_standard(typeof(obj)) &&
+        return count(_is_estimable, Distributions.params(obj))
     return sum(_row_length, estimated_rows(obj); init = 0)
+end
+
+# A law of Distributions itself, whose rows cannot be a method of the user's.
+@generated function _is_standard(::Type{D}) where {D}
+    return D <: Distributions.UnivariateDistribution &&
+        parentmodule(D) === Distributions
 end
 
 _row_size(row) = row.value isa AbstractArray ? size(row.value) : ()
@@ -169,8 +181,9 @@ which case `reconstruct_rows(obj, x) == obj`.
 
 This is the companion hook every fittable object implements with its own
 method, alongside [`parameter_rows`](@ref). An object with no method here is
-passed to `ComposedDistributions.reconstruct`, which covers composed trees and
-the standard families.
+rebuilt if it is a univariate law whose parameter ranges are known, and
+otherwise passed to `ComposedDistributions.reconstruct`, which covers composed
+trees.
 This uses this package's row layout ([`parameter_rows`](@ref) order), which
 differs from the layout of `ComposedDistributions.reconstruct`.
 The engine's [`logdensity`](@ref) calls it once per evaluation to score the
@@ -223,6 +236,7 @@ rebuilt = DistributionsInference.reconstruct_rows(DemoLeaf(2.0, 1.0), [3.5])
   `reconstruct_rows`.
 "
 function reconstruct_rows(obj, x::AbstractVector)
+    _is_family(obj) && return _rebuild_family(obj, x)
     hasmethod(
         ComposedDistributions.reconstruct, Tuple{typeof(obj), typeof(x)}
     ) || _throw_no_reconstruct(obj)

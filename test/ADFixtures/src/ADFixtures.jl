@@ -514,6 +514,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ("Gamma", Gamma(2.0, 1.5), [2.2, 1.3], _GAMMA_DATA),
             ("LogNormal", LogNormal(0.5, 0.6), [0.4, 0.7], _GAMMA_DATA),
             ("Weibull", Weibull(1.5, 2.0), [1.6, 2.1], _GAMMA_DATA),
+            (
+                "InverseGaussian", InverseGaussian(3.0, 2.0), [2.5, 1.7],
+                _GAMMA_DATA,
+            ),
+            (
+                "truncated InverseGaussian",
+                truncated(InverseGaussian(3.0, 2.0); upper = 9.0), [2.5, 1.7],
+                _GAMMA_DATA,
+            ),
+            ("Binomial, trials fixed", Binomial(9, 0.4), [0.3], _COUNT_DATA),
         )
         prob = DistributionsInference.to_logdensity(d, data)
         scen(

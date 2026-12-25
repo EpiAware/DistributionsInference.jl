@@ -13,6 +13,14 @@
             (NegativeBinomial(3.0, 0.4), [:r, :p], [positive, (0.0, 1.0)]),
             (Poisson(4.0), [:lambda], [positive]),
             (Uniform(0.0, 1.0), [:a, :b], [real, real]),
+            (InverseGaussian(4.0, 2.0), [:mu, :lambda], [positive, positive]),
+            (Frechet(2.0, 1.0), [:alpha, :theta], [positive, positive]),
+            (Logistic(1.0, 2.0), [:mu, :theta], [real, positive]),
+            (Geometric(0.4), [:p], [(0.0, 1.0)]),
+            (
+                GeneralizedPareto(1.0, 2.0, 0.1), [:mu, :sigma, :xi],
+                [real, positive, real],
+            ),
         )
         @testset "$(nameof(typeof(d)))" begin
             rows = parameter_rows(d)
@@ -38,10 +46,28 @@
     priors = [r.prior for r in parameter_rows(NegativeBinomial(3.0, 0.4))]
     @test priors[1] isa Truncated
     @test priors[2] == Uniform(0, 1)
+end
 
-    # A family with no rows of its own takes the support of the law.
-    fallback = only(DistributionsInference._distribution_rows(Chisq(3.0)))
-    @test (fallback.name, fallback.support) == (:nu, positive)
+@testitem "a parameter held as an integer is fixed" setup = [Fits] begin
+    for (d, x, fitted) in (
+            (Binomial(10, 0.3), [0.4], Binomial(10, 0.4)),
+            (Erlang(3, 2.0), [1.5], Erlang(3, 1.5)),
+        )
+        @test length(estimated_rows(d)) == _flat_length(d) == 1
+        @test @inferred(reconstruct_rows(d, x)) == fitted
+        @test_throws DimensionMismatch reconstruct_rows(d, [3.0, 0.4])
+    end
+    prob = to_logdensity(Binomial(10, 0.3), [2, 4])
+    @test logdensity(prob, [0.4]) ≈ sum(logpdf.(Binomial(10, 0.4), [2, 4]))
+end
+
+@testitem "a law needs a known range for each parameter" setup = [Fits] begin
+    @test_throws ["ArgumentError", "mu", "param_supports"] parameter_rows(
+        VonMises(0.0, 1.0)
+    )
+    @test_throws ["ArgumentError", "param_supports"] parameter_rows(
+        MixtureModel([Normal(0.0, 1.0), Normal(3.0, 1.0)])
+    )
 end
 
 @testitem "with_priors wraps a law and reads back the law" setup = [
