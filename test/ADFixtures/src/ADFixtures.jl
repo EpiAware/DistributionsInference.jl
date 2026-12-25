@@ -26,8 +26,8 @@ import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using DistributionsInference
 using EpiAwareADTools: EpiAwareADTools
-using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal,
-    MvNormal, NegativeBinomial, Normal,
+using Distributions: Distributions, Beta, Binomial, Exponential, Gamma,
+    InverseGaussian, LogNormal, MvNormal, NegativeBinomial, Normal,
     Poisson, Weibull, mean,
     cdf, logpdf, product_distribution, truncated
 # Loading `Bijectors` and `DynamicPPL` here is what puts
