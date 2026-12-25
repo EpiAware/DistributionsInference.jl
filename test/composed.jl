@@ -122,7 +122,7 @@ end
     # The extra prior still sees a member that is held at its value.
     member = findfirst(row -> row.prior === nothing, rows)
     held = with_priors(
-        centred_tree; priors = Dict(rows[member].name => nothing)
+        centred_tree, rows[member].name => nothing
     )
     at = copy(x)
     at[member] = rows[member].value

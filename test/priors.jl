@@ -37,8 +37,21 @@ end
     @test without_prior(filled) == without_prior(rows)
     @test _flat_length(filled) == 3
 
+    @test priors_of(with_priors(rows, :shape => custom; scale = custom))[1:2] ==
+        [custom, custom]
+    @test_throws ["ArgumentError", ":beta", ":scale"] with_priors(
+        rows; beta = custom
+    )
     priors = Dict(:shape => custom, :scale => custom)
-    @test priors_of(with_priors(rows; priors))[1:2] == [custom, custom]
+    @test with_priors(rows, priors...) ==
+        with_priors(rows; shape = custom, scale = custom)
+    @test_throws "with_priors(obj, priors...)" with_priors(rows; priors)
+    @test_throws "with_priors(obj, priors...)" with_priors(
+        Gamma(2.0, 1.0); priors
+    )
+    @test_throws "given twice" with_priors(
+        rows, :shape => custom; shape = custom
+    )
     default = r -> Uniform(0, 10)
     @test priors_of(with_priors(rows; default)) ==
         [Uniform(0, 10), attached, Uniform(0, 10)]
@@ -54,7 +67,6 @@ end
     @test_throws missing_prior(:scale) with_priors(
         [attached; row(:scale, 1.0)]; default = nothing
     )
-    priors = Dict(:shape => shape_prior)
-    @test with_priors(bare; priors, default = nothing) == attached
+    @test with_priors(bare; shape = shape_prior, default = nothing) == attached
     @test with_priors(attached; default = nothing) == attached
 end

@@ -24,7 +24,7 @@ Fit distributions to data, with priors on the parameters that you want to estima
 See the [documentation](https://distributionsinference.epiaware.org/dev/) for worked examples.
 
 Start with a plain `Distributions.jl` `Gamma`.
-The standard families (`Normal`, `LogNormal`, `Gamma`, `Weibull`, `Exponential`, `Beta`, `NegativeBinomial`, `Poisson` and `Uniform`) are fittable as they stand.
+A univariate distribution whose parameter ranges are known, such as a `Gamma`, `InverseGaussian` or `NegativeBinomial`, is fittable as it stands.
 Each parameter is named after the family's own field, so a `Gamma` has `:alpha` and `:theta`.
 
 ```julia
@@ -59,7 +59,7 @@ The fitted `Gamma` follows the simulated data (`docs/readme_figure.jl` draws the
 
 ![A Gamma fitted to 200 simulated observations, against the data and the true density](docs/src/assets/readme-fit.svg)
 
-A type outside the standard families opts in by writing `parameter_rows` and `reconstruct_rows` once; the [custom distribution tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) shows how.
+Any other type opts in by writing `parameter_rows` and `reconstruct_rows` once; the [custom distribution tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) shows how.
 Nothing else about the distribution changes.
 A parameter is fitted only when it carries a prior, so the thinning probability `p` of a `thin` layer, for example, stays fixed at its value unless you give it one.
 An object that estimates nothing is refused by every verb, with a message naming `parameter_rows`.

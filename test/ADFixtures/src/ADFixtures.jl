@@ -26,8 +26,8 @@ import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
 using DistributionsInference
 using EpiAwareADTools: EpiAwareADTools
-using Distributions: Distributions, Beta, Exponential, Gamma, LogNormal,
-    MvNormal, NegativeBinomial, Normal,
+using Distributions: Distributions, Beta, Binomial, Exponential, Gamma,
+    InverseGaussian, LogNormal, MvNormal, NegativeBinomial, Normal,
     Poisson, Weibull, mean,
     cdf, logpdf, product_distribution, truncated
 # Loading `Bijectors` and `DynamicPPL` here is what puts
@@ -514,6 +514,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ("Gamma", Gamma(2.0, 1.5), [2.2, 1.3], _GAMMA_DATA),
             ("LogNormal", LogNormal(0.5, 0.6), [0.4, 0.7], _GAMMA_DATA),
             ("Weibull", Weibull(1.5, 2.0), [1.6, 2.1], _GAMMA_DATA),
+            (
+                "InverseGaussian", InverseGaussian(3.0, 2.0), [2.5, 1.7],
+                _GAMMA_DATA,
+            ),
+            (
+                "truncated InverseGaussian",
+                truncated(InverseGaussian(3.0, 2.0); upper = 9.0), [2.5, 1.7],
+                _GAMMA_DATA,
+            ),
+            ("Binomial, trials fixed", Binomial(9, 0.4), [0.3], _COUNT_DATA),
         )
         prob = DistributionsInference.to_logdensity(d, data)
         scen(
@@ -657,7 +667,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # wraps.
     wrapped_prob = DistributionsInference.to_logdensity(
         with_priors(
-            Gamma(2.0, 1.5); priors = Dict(:alpha => LogNormal(log(2.5), 0.3))
+            Gamma(2.0, 1.5); alpha = LogNormal(log(2.5), 0.3)
         ),
         _GAMMA_DATA
     )
@@ -666,7 +676,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "engine logdensity (with_priors wrapper, Gamma)"
     )
     held_prob = DistributionsInference.to_logdensity(
-        with_priors(Gamma(2.0, 1.5); priors = Dict(:alpha => nothing)),
+        with_priors(Gamma(2.0, 1.5); alpha = nothing),
         _GAMMA_DATA
     )
     scen(
