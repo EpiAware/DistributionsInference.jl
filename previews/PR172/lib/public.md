@@ -117,11 +117,17 @@ usual `ArgumentError` naming the package.
 
 The fittable object [`with_priors`](@ref)`(obj; priors)` returns.
 
-`parameter_rows(w)` is `obj`'s rows with the prior overrides applied;
-`reconstruct_rows(w, x)` is `reconstruct_rows(obj, x)`. The object-dependent
+`parameter_rows(w)` is `obj`'s rows with the prior overrides applied. The rows
+`obj` estimates are estimated, apart from those with an override of `nothing`,
+which keep their value in `obj`. `reconstruct_rows(w, x)` is
+`reconstruct_rows(obj, x)` with those values added to `x`. The object-dependent
 hooks ([`extra_logprior`](@ref), [`extra_prior_state`](@ref), the data
-preparation and the concrete-field guard) forward to `obj`, which also decides
-which rows are estimated.
+preparation and the concrete-field guard) forward to `obj`.
+
+# Fields
+- `obj`: the wrapped object.
+- `rows`: its rows with the overrides applied.
+- `held`: the values that are held, or `nothing` where there are none.
 
 ## `default_prior`
 
@@ -1570,13 +1576,16 @@ in place of `obj`: [`to_logdensity`](@ref),
 [`to_turing`](@ref), [`to_wren`](@ref),
 [`from_inference`](@ref).
 
-An override keys a row's dotted `name` and replaces that row's prior. It can
-only act on a row `obj` already estimates, because `obj`'s `reconstruct_rows`
-reads exactly the estimated rows: naming a row `obj` holds fixed (for example
-the thinning probability `p` of a `thin` layer, whose `prior` is `nothing`) or a
-name `obj` does not have is an `ArgumentError`. A fixed row is estimated by
-giving `obj` itself a prior for it, for example with `uncertain` on a composed
-tree.
+An override keys a row's dotted `name` and replaces that row's prior. An
+override of `nothing` holds the parameter at its value in `obj`, so it is no
+longer estimated.
+
+A prior can only go to a row `obj` already estimates, because `obj`'s
+`reconstruct_rows` reads exactly the estimated rows: giving one to a row `obj`
+holds fixed (for example the thinning probability `p` of a `thin` layer, whose
+`prior` is `nothing`), or naming a row `obj` does not have, is an
+`ArgumentError`. A fixed row is estimated by giving `obj` itself a prior for it,
+for example with `uncertain` on a composed tree.
 
 A bare row vector is its own object ([`parameter_rows`](@ref)`(rows) ===
 rows`), so `with_priors(rows; priors, default)` returns a row vector of the
