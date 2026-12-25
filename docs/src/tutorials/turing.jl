@@ -1,114 +1,44 @@
 # # [Sampling with Turing](@id turing-sampling)
 #
-# The log-density is PPL-neutral, so `DynamicPPL` is a layer on top of it.
-# Loading `DynamicPPL` activates [`distribution_to_turing`](@ref), which wraps
-# the same problem as a `DynamicPPL` model: each estimated row becomes a named
-# site drawn from its own prior, and the data likelihood is added from the
-# distribution rebuilt at the draw.
-#
-# This tutorial builds the `DynamicPPL` model for the delay distribution from
-# [Fitting a custom distribution](@ref custom-distribution), inspects its sites
-# and conditioned log-joint density, and reads a `VarName`-keyed `FlexiChain`
-# back with the same readback verbs.
+# [`to_turing`](@ref DistributionsInference.to_turing) turns a distribution and its data into a Turing model.
 
-using DistributionsInference, Distributions, Random
+using DistributionsInference, Distributions
+using DistributionsInference: from_inference, to_turing
 using DynamicPPL
-using DynamicPPL: VarName, @varname
-using FlexiChains: FlexiChains, FlexiChain
 
-struct ToyDelay{T <: Real}
-    shape::T
-    scale::T
-end
+template = with_priors(
+    Weibull(1.5, 5.0);
+    priors = Dict(
+        :alpha => LogNormal(0.5, 0.5), :theta => LogNormal(1.5, 0.5)
+    )
+);
+delays = [1.5, 2.0, 3.2, 1.8, 2.6, 4.1, 5.3]
 
-function Distributions.logpdf(d::ToyDelay, y::Real)
-    return logpdf(Weibull(d.shape, d.scale), y)
-end
+model = to_turing(template, delays);
 
-function DistributionsInference.parameter_rows(d::ToyDelay)
-    return [
-        (
-            name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
-        ),
-        (
-            name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf),
-        ),
-    ]
-end
+# Each parameter with a prior is a variable of the model, named after the parameter.
 
-function DistributionsInference.reconstruct(d::ToyDelay, x::AbstractVector)
-    return ToyDelay(x[1], oftype(x[1], d.scale))
-end
-
-delay = ToyDelay(2.0, 2.5)
-data = [1.5, 2.0, 3.2, 1.8, 2.6]
-
-# ## The model
-#
-# `distribution_to_turing` takes the distribution and its data, exactly as
-# `distribution_to_logdensity` does.
-# Its sites are the estimated rows, named as the protocol named them under the
-# model's prefix (`d` by default, set with the `prefix` keyword).
-# The fixed `scale` row has no prior, so it is not a site.
-
-model = distribution_to_turing(delay, data)
 keys(VarInfo(model))
 
-# Conditioning at a draw evaluates the exact same log-posterior as
-# [`distribution_to_logdensity`](@ref).
-
-conditioned = DynamicPPL.condition(model, @varname(d.shape) => 2.2)
-DynamicPPL.logjoint(conditioned, VarInfo(conditioned))
-
-# When `Turing` is installed alongside `FlexiChains` (`0.4`–`0.6`), `model`
-# samples directly via `Turing.NUTS()`:
+# ## Sample
+#
+# `sample` is Turing's own function.
+# A `FlexiChain` can be read back into distributions with [`from_inference`](@ref DistributionsInference.from_inference).
 #
 # ```julia
 # using Turing
-# chain = distribution_to_turing(delay, data, NUTS(), 500; progress = false)
+# using DynamicPPL: VarName
+# using FlexiChains: FlexiChain
+#
+# chain = sample(model, NUTS(), 500;
+#     chain_type = FlexiChain{VarName}, progress = false)
+#
+# from_inference(template, chain, mean)
 # ```
 #
-# In environments using `FlexiChains >= 0.7`, use
-# [Sampling with Wren](@ref wren-sampling) for live NUTS sampling.
-
-# ## Reading a VarName chain back
-#
-# The sites are keyed by the same dotted names the protocol declared, under the
-# model's prefix, so [`inference_to_distribution`](@ref) and
-# [`inference_to_distributions`](@ref) read a `VarName`-keyed chain exactly as
-# they read a hand-rolled chain.
-
-draws = rand(Random.Xoshiro(1), LogNormal(log(2.0), 0.2), 200)
-chain = FlexiChain{VarName}(
-    200, 1,
-    Dict{FlexiChains.ParameterOrExtra{<:VarName}, Matrix}(
-        FlexiChains.Parameter(@varname(d.shape)) => reshape(draws, 200, 1)
-    )
-)
-
-inference_to_distribution(delay, chain, mean).shape
-
-# Keeping every draw gives a posterior-predictive summary.
-
-fits = inference_to_distributions(delay, chain)
-quantile([mean(Weibull(d.shape, d.scale)) for d in fits], [0.025, 0.5, 0.975])
-
-# ## A different likelihood
-#
-# `distribution_to_turing` takes the same `loglik` reducer as
-# [`distribution_to_logdensity`](@ref).
-
-weighted_loglik(obj, records) = sum(w * logpdf(obj, y) for (y, w) in records)
-counts = [(1.5, 12.0), (2.0, 30.0), (3.2, 8.0), (1.8, 21.0), (2.6, 15.0)]
-weighted_model = distribution_to_turing(delay, counts; loglik = weighted_loglik)
-keys(VarInfo(weighted_model))
+# [Sampling with Wren](@ref wren-sampling) shows what to do with the result, and how to use a likelihood of your own.
+# Both work in the same way here.
 
 # ## Next
 #
-# - [Sampling with Wren](@ref wren-sampling) runs `Wren.nuts` end-to-end on the
-#   same distribution and likelihood reducer.
-# - [Fitting a composed distribution](@ref composed-distributions) runs
-#   inference over a `ComposedDistributions` tree.
-# - [Public API](@ref public-api) lists the rest of the protocol.
+# - [Fitting a composed distribution](@ref composed-distributions) fits a pathway of several delays.

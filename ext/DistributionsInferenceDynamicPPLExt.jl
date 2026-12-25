@@ -1,31 +1,20 @@
 module DistributionsInferenceDynamicPPLExt
 
-# DistributionsInference x DynamicPPL: `distribution_to_turing(obj, data)`
-# builds a DynamicPPL model over a fittable object's estimated rows, wrapping
-# the `distribution_to_logdensity` codec (docstring in `src/turing.jl`). Each
-# row's dotted `name` becomes the `VarName` `<prefix>.<name>`, sampled from
-# its own prior. `distribution_to_turing(obj, data, sampler, nsamples)` is
-# the second form (#94, docstring alongside its definition below): the same
-# model, sampled with `sample(...; chain_type = FlexiChain{VarName})`, returned as-is — a
-# `VarName`-keyed `FlexiChain`, which `inference_to_distribution`/
-# `inference_to_distributions` already read
-# (`DistributionsInferenceDynamicPPLFlexiChainsExt`), so no rekeying onto
-# `Symbol` is needed here.
-#
-# `_row_varname` is the naming contract shared with the `VarName`-keyed
-# readback in `DistributionsInferenceDynamicPPLFlexiChainsExt` (DI#4, the
-# two-extension split); it is declared as a stub in `src/turing.jl` so that
-# extension reaches it by dispatch rather than through a sibling extension's
-# module.
+# DistributionsInference x DynamicPPL: `to_turing(obj, data)` builds a
+# DynamicPPL model over the estimated rows, wrapping `to_logdensity` (docstring
+# in `src/turing.jl`). Each row's dotted `name` becomes the `VarName`
+# `<prefix>.<name>`, sampled from its own prior. The model is all this builds: a
+# caller samples it with `Turing`'s own `sample`, and `from_inference` and
+# `to_parameters` read the `VarName`-keyed chain that returns.
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    distribution_to_logdensity, _validate_sampled_rows,
-    reconstruct, extra_logprior,
-    _check_generic_fields, template, observations,
-    flat_priors
-import DistributionsInference: distribution_to_turing, _row_varname
-using DynamicPPL: DynamicPPL, @model, VarName, sample
+    to_logdensity, estimated_rows, _require_estimated, _checked_score_law,
+    flat_priors, _check_keywords, _dimension, _write_slot!
+import DistributionsInference: from_inference, to_parameters, to_turing
+using Distributions: Gamma, mean
+using DynamicPPL: DynamicPPL, @model, VarName
 using FlexiChains: FlexiChains
+using PrecompileTools: @compile_workload, @setup_workload
 
 # There is no public constructor for a runtime dotted optic, so the two
 # primitives `@varname` lowers to are reached through `AbstractPPL` itself:
@@ -43,16 +32,15 @@ function _row_varname(prefix::Symbol, name::Symbol)
     return VarName{prefix}(optic)
 end
 
-# Uses the shared `_validate_sampled_rows` guard from `src/engine.jl`.
-
 # Dispatch one runtime-named prior site directly through DynamicPPL's
-# tilde pipeline, mirroring `DynamicPPL.compiler.jl` (`NamedDist` was removed
-# in DynamicPPL 0.42.13). Handling `contextual_isfixed` and
-# `contextual_isassumption` preserves `DynamicPPL.fix` and
-# `DynamicPPL.condition` semantics alongside ordinary sampling.
+# tilde pipeline, mirroring `DynamicPPL.compiler.jl`. Handling
+# `contextual_isfixed` and `contextual_isassumption` preserves `DynamicPPL.fix`
+# and `DynamicPPL.condition` semantics alongside ordinary sampling.
 function _assume_or_observe!!(context, dist, vn, vi)
     if DynamicPPL.contextual_isfixed(context, vn)
-        val = DynamicPPL.getfixed_nested(context, DynamicPPL.prefix(context, vn))
+        val = DynamicPPL.getfixed_nested(
+            context, DynamicPPL.prefix(context, vn)
+        )
         return val, vi
     elseif DynamicPPL.contextual_isassumption(context, vn)
         return DynamicPPL.tilde_assume!!(
@@ -72,141 +60,147 @@ end
 
 # Priors go through DynamicPPL's tilde pipeline at the readback `VarName` and
 # everything else through `@addlogprob!`, so there is no double counting and
-# the total equals `logdensity(prob, θ)`. `θ` has an abstract element type so
-# AD values flow through `reconstruct` unchanged.
-@model function _fit_turing_model(prob::FitLogDensity, vns)
-    fp = flat_priors(prob)
-    n = length(fp)
-    θ = Vector{Real}(undef, n)
-    for i in 1:n
-        param, __varinfo__ = _assume_or_observe!!(
-            __model__.context, fp[i], vns[i], __varinfo__
-        )
-        θ[i] = param
-    end
-    obj_template = template(prob)
-    _check_generic_fields(typeof(obj_template), prob.concrete_fields, θ)
-    obj = reconstruct(obj_template, θ)
-    DynamicPPL.@addlogprob! extra_logprior(obj_template, obj, θ, prob.extra_state)
-    DynamicPPL.@addlogprob! prob.loglik(obj, observations(prob))
-    return obj
+# the total equals `logdensity(prob, θ)`. AD values flow through
+# `reconstruct_rows` unchanged.
+# Store one row's draw in `θ`, widening the vector when the draw does not fit
+# its element type. The draws share one type unless a parameter is fixed or
+# conditioned on (a plain float among values that carry the AD number type), so
+# the widening is rare and, when every draw has the same type, both branches
+# return the same vector type and the model infers a concrete type.
+function _store(θ::Vector{T}, slot, param) where {T}
+    eltype(param) <: T && return _write_slot!(θ, slot, param)
+    widened = Vector{promote_type(T, eltype(param))}(undef, length(θ))
+    copyto!(widened, 1, θ, 1, first(slot) - 1)
+    return _write_slot!(widened, slot, param)
 end
 
-function distribution_to_turing(
+# Draw the rows after the first into `θ`. Each has a prior and a name of its own
+# type, so the steps are written out: a loop over vectors of them infers `Any`,
+# and the log density of the whole model with it.
+@generated function _draw_rows(
+        context, priors::Tuple, vns::Tuple, slots::Tuple, θ, vi
+    )
+    steps = map(2:fieldcount(priors)) do i
+        quote
+            param, vi = _assume_or_observe!!(context, priors[$i], vns[$i], vi)
+            θ = _store(θ, slots[$i], param)
+        end
+    end
+    return quote
+        $(steps...)
+        return θ, vi
+    end
+end
+
+# The body of the model, as a call of its own so that the model function is
+# small enough to be inlined. A call to that copies the model, with the data
+# beside the parameters, which Enzyme reverse refuses without runtime activity.
+@noinline function _draw_and_score(context, vi, prob, priors, vns, slots)
+    first_param, vi = _assume_or_observe!!(
+        context, first(priors), first(vns), vi
+    )
+    θ = Vector{eltype(first_param)}(undef, _dimension(prob))
+    θ = _write_slot!(θ, first(slots), first_param)
+    θ, vi = _draw_rows(context, priors, vns, slots, θ, vi)
+    law, score = _checked_score_law(
+        prob.obj, prob.scored_data, prob.loglik, prob.bounds, prob.extra_state,
+        prob.concrete_fields, θ
+    )
+    return law, score, vi
+end
+
+@model function _fit_turing_model(prob::FitLogDensity, priors, vns, slots)
+    law, score, __varinfo__ = _draw_and_score(
+        __model__.context, __varinfo__, prob, priors, vns, slots
+    )
+    DynamicPPL.@addlogprob! score
+    return law
+end
+
+function to_turing(
         obj, data;
-        prefix::Symbol = :d, loglik = DistributionsInference._default_loglik
+        prefix::Symbol = :d, loglik = DistributionsInference._default_loglik,
+        kwargs...
     )
-    rows = _validate_sampled_rows(:distribution_to_turing, obj)
-    prob = distribution_to_logdensity(obj, data; loglik = loglik)
-    vns = [_row_varname(prefix, row.name) for row in rows]
-    return _fit_turing_model(prob, vns)
-end
-
-@doc "
-
-Sample a fittable object's posterior with `Turing`, and return a `FlexiChain`.
-
-`distribution_to_turing(obj, data, sampler, nsamples; nchains = 1, prefix,
-loglik, kwargs...)` drives
-[`distribution_to_turing`](@ref)`(obj, data; prefix, loglik)`'s model with
-`sample(model, sampler, nsamples; chain_type = FlexiChains.FlexiChain{VarName},
-kwargs...)`, so
-[`inference_to_distribution`](@ref)/[`inference_to_distributions`](@ref)
-read the result exactly as they do a chain built by hand from
-`sample(distribution_to_turing(obj, data), ...)`. This is a different
-concrete return type from the 2-argument
-[`distribution_to_turing`](@ref)`(obj, data)` (a `DynamicPPL` model, unaffected
-by this method): one function, two return types picked by arity, the same
-pattern [`inference_to_distribution`](@ref) uses for its own two forms.
-
-`nchains > 1` runs that many independent `sample` calls and pools them into
-one multi-chain `FlexiChain`, chain-major, the same convention
-[`draws_to_chain`](@ref) uses.
-
-This method is available only when `DynamicPPL` is loaded (`Turing`, in
-practice, for a useful `sampler` such as `NUTS()`).
-
-# Arguments
-- `obj`: the template fittable object, carrying its [`parameter_rows`](@ref).
-- `data`: the observed records scored by `loglik`.
-- `sampler`: the `Turing`/`DynamicPPL` sampler, e.g. `NUTS()`.
-- `nsamples`: the number of samples per chain.
-
-# Keyword Arguments
-- `nchains`: the number of independent chains to sample (default `1`).
-- `prefix`: the outer submodel variable name the sites are namespaced under
-  (default `:d`), matching [`distribution_to_turing`](@ref)`(obj, data)`.
-- `loglik`: a reducer `(obj, data) -> Real` scoring `data` against the
-  reconstructed object (default: sum of `logpdf(obj, record)`).
-- other keywords are forwarded to `sample`, e.g. `progress = false`.
-
-# Examples
-```@example
-using DistributionsInference, Distributions, DynamicPPL, Turing, Random
-
-struct TuringChainLeaf{S <: Real}
-    shape::S
-    scale::Float64
-end
-
-Distributions.logpdf(d::TuringChainLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
-
-function DistributionsInference.parameter_rows(d::TuringChainLeaf)
-    return [(name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
-        (name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf))]
-end
-
-function DistributionsInference.reconstruct(d::TuringChainLeaf, x::AbstractVector)
-    return TuringChainLeaf(x[1], d.scale)
-end
-
-leaf = TuringChainLeaf(2.0, 1.0)
-data = [1.5, 2.0, 3.2]
-
-Random.seed!(1)
-chain = distribution_to_turing(leaf, data, NUTS(), 200; progress = false)
-fitted = inference_to_distribution(leaf, chain, mean)
-fitted.scale  # the fixed parameter, untouched
-```
-
-# See also
-- [`distribution_to_turing`](@ref)`(obj, data)`: the model-building form this
-  samples.
-- [`distribution_to_advancedmh`](@ref): the sibling sampling verb.
-- [`inference_to_distribution`](@ref) / [`inference_to_distributions`](@ref):
-  read the returned chain back onto `obj`.
-"
-function distribution_to_turing(
-        obj, data, sampler, nsamples::Integer;
-        nchains::Integer = 1, prefix::Symbol = :d,
-        loglik = DistributionsInference._default_loglik, kwargs...
+    _check_keywords(:to_turing, kwargs, (:prefix, :loglik))
+    _require_estimated(:to_turing, obj)
+    prob = to_logdensity(obj, data; loglik = loglik)
+    vns = map(row -> _row_varname(prefix, row.name), estimated_rows(obj))
+    return _fit_turing_model(
+        prob, Tuple(flat_priors(prob)), Tuple(vns), Tuple(prob.slots)
     )
-    model = distribution_to_turing(obj, data; prefix = prefix, loglik = loglik)
-    chain_type = FlexiChains.FlexiChain{VarName}
-    chains = [
-        sample(model, sampler, nsamples; chain_type = chain_type, kwargs...)
-            for _ in 1:nchains
-    ]
-    return nchains == 1 ? only(chains) : _pool_vnchains(chains)
 end
 
-# Pool `n` independent single-chain `FlexiChain{VarName}`s into one `n`-chain
-# `FlexiChain{VarName}`,
-# chain-major — the same pooling convention `draws_to_chain` uses for raw
-# draws. Every chain samples the same model, so they share `niters` and the
-# same `VarName` parameter set; `only(unique(...))` turns a mismatch (a
-# caller-supplied `kwargs` changing `nsamples` mid-run some other way) into a
-# named error rather than a silent `hcat` dimension mismatch two frames down.
-function _pool_vnchains(chains::AbstractVector)
-    niters = only(unique(FlexiChains.niters.(chains)))
-    vns = FlexiChains.parameters(first(chains))
-    data = Dict{FlexiChains.ParameterOrExtra{<:VarName}, Matrix}()
-    for vn in vns
-        data[FlexiChains.Parameter(vn)] = hcat((chain[vn] for chain in chains)...)
+# --- Reading a chain back ----------------------------------------------------
+
+# Rename a `VarName`-keyed chain's parameters onto the estimated rows' dotted
+# `Symbol` names, the keying the `Symbol`-chain readback expects.
+function _to_symbol_chain(
+        obj, chain::FlexiChains.FlexiChain{<:VarName},
+        prefix::Symbol
+    )
+    lookup = Dict(
+        _row_varname(prefix, row.name) => row.name
+            for row in estimated_rows(obj)
+    )
+    if isempty(FlexiChains.parameters(chain))
+        # `FlexiChains.map_parameters` infers `Union{}` as the key type on a
+        # chain with zero parameters, and a `FlexiChain{Union{}}` stack
+        # overflows on its own reconstruction, so build the empty chain here.
+        # The guard is on the chain, not on `obj`'s rows: an `obj` with
+        # estimated rows against an empty chain is a mismatch and must still
+        # reach the readback's `has_parameter` check.
+        return FlexiChains.FlexiChain{Symbol}(
+            FlexiChains.niters(chain), FlexiChains.nchains(chain),
+            Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
+        )
     end
-    return FlexiChains.FlexiChain{VarName}(niters, length(chains), data)
+    return FlexiChains.map_parameters(chain) do vn
+        haskey(lookup, vn) || throw(
+            ArgumentError(
+                "chain parameter $vn is not one of $(typeof(obj))'s " *
+                    "estimated rows at prefix $(repr(prefix))"
+            )
+        )
+        lookup[vn]
+    end
 end
+
+# `prefix` must match the one `to_turing` was called with; every
+# other keyword forwards to the `Symbol`-keyed method.
+function from_inference(
+        obj, chain::FlexiChains.FlexiChain{<:VarName}, reduction = nothing;
+        prefix::Symbol = :d, kwargs...
+    )
+    symbol_chain = _to_symbol_chain(obj, chain, prefix)
+    return from_inference(obj, symbol_chain, reduction; kwargs...)
+end
+
+function to_parameters(
+        obj, chain::FlexiChains.FlexiChain{<:VarName};
+        prefix::Symbol = :d, kwargs...
+    )
+    symbol_chain = _to_symbol_chain(obj, chain, prefix)
+    return to_parameters(obj, symbol_chain; kwargs...)
+end
+
+# The model of a `Gamma` fit, its first score, and reading its chain back. Left
+# out of coverage: it runs at precompile time only.
+# COV_EXCL_START
+@setup_workload begin
+    template = Gamma(2.0, 1.0)
+    chain = FlexiChains.FlexiChain{VarName}(
+        2, 1, Dict(
+            FlexiChains.Parameter(_row_varname(:d, name)) => [2.0; 2.1;;]
+                for name in (:alpha, :theta)
+        )
+    )
+    @compile_workload begin
+        model = to_turing(template, [1.5, 2.0, 3.2])
+        DynamicPPL.logjoint(model, DynamicPPL.VarInfo(model))
+        from_inference(template, chain, mean)
+    end
+end
+# COV_EXCL_STOP
 
 end # module DistributionsInferenceDynamicPPLExt

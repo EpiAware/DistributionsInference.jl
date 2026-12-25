@@ -1,30 +1,5 @@
-# Default-prior assembly over the fit protocol: a brms-style,
-# parameter-name-driven heuristic over any object implementing
-# `parameter_rows`. ComposedDistributions carries its own copy of the same
-# heuristic; it cannot delegate here without inverting the dependency edge.
-
-# A row's own parameter name, stripping any dotted path prefix
-# (`Symbol("onset.shape")` -> `:shape`): the classification below looks at the
-# parameter's own natural domain, not the path it sits at.
-function _own_param_name(name::Symbol)
-    s = string(name)
-    i = findlast('.', s)
-    return i === nothing ? name : Symbol(s[(i + 1):end])
-end
-
-# Location parameters live on the whole line, so they get an unconstrained
-# default even under a positive-support row.
-function _is_location_param(p::Symbol)
-    return p === :mu || p === :location || p === :loc || p === :lower || p === :upper
-end
-
-# Scale/shape/rate-type parameters are positive by construction, so they get
-# a positive-truncated default regardless of the row's own `support`.
-function _is_positive_param(p::Symbol)
-    return p === :sigma || p === :scale || p === :rate || p === :shape ||
-        p === :alpha || p === :beta || p === :theta || p === :nu ||
-        p === :k || p === :df || p === :mean || p === :sd
-end
+# Default-prior assembly over the fit protocol: a brms-style default prior per
+# parameter, and `with_priors` to fill a whole row set.
 
 @doc "
 
@@ -32,20 +7,20 @@ Pick a default prior for one `parameter_rows` row, brms-style.
 
 `default_prior(row)` is [`with_priors`](@ref)'s per-row default for
 rows the caller does not override. `row` is a [`parameter_rows`](@ref)-shaped
-`NamedTuple` `(; name, value, prior, support)`; the prior family follows the
-parameter's own name (the last dotted segment of `name`, e.g. `:shape` from
-`Symbol(\"onset.shape\")`), not the row's `support`:
+`NamedTuple` `(; name, value, prior, support)`, and the prior follows its
+`support`, the range the parameter can take:
 
-- a `[0, 1]`-support row (a simplex/probability parameter) -> `Uniform(0, 1)`.
-- a scale/shape/rate-type name (`:sigma`, `:scale`, `:shape`, `:rate`, ...) ->
-  `truncated(Normal(value, scale); lower = 0)`, positive by construction.
-- a location name (`:mu`, `:location`, a bound) -> `Normal(value, scale)`,
-  unconstrained even under a positive-support row.
-- otherwise, falls back to `support`: non-negative ->
-  `truncated(Normal(value, scale); lower = 0)`, else `Normal(value, scale)`.
+- `(0, 1)`, a probability -> `Uniform(0, 1)`.
+- the whole line, a location -> `Normal(value, scale)`.
+- any other range, such as the `(0, Inf)` of a scale or a shape ->
+  `truncated(Normal(value, scale), lower, upper)`.
+
+A row whose `support` is `nothing` has no known range, which is an
+`ArgumentError`.
 
 The spread `scale` is `max(abs(value), 1)`, a weakly-informative width that
 scales with the parameter's magnitude.
+A row that holds an array gets this prior for each element.
 
 # Arguments
 - `row`: a [`parameter_rows`](@ref) row `(; name, value, prior, support)`.
@@ -56,7 +31,8 @@ using DistributionsInference, Distributions
 
 row = (name = Symbol(\"onset.shape\"), value = 2.0, prior = nothing,
     support = (0.0, Inf))
-DistributionsInference.default_prior(row) == truncated(Normal(2.0, 2.0); lower = 0)
+DistributionsInference.default_prior(row) ==
+    truncated(Normal(2.0, 2.0); lower = 0)
 
 # output
 
@@ -67,68 +43,135 @@ true
 - [`with_priors`](@ref): assembles a full row set from this default.
 "
 function default_prior(row)
-    lo, hi = row.support
-    scale = max(abs(float(row.value)), one(float(row.value)))
-    own = _own_param_name(row.name)
-    if lo == 0 && hi == 1
-        return Distributions.Uniform(0, 1)
-    elseif _is_positive_param(own)
-        return Distributions.truncated(Distributions.Normal(row.value, scale); lower = 0)
-    elseif _is_location_param(own)
-        return Distributions.Normal(row.value, scale)
-    elseif lo >= 0 && isinf(hi)
-        return Distributions.truncated(Distributions.Normal(row.value, scale); lower = 0)
-    else
-        return Distributions.Normal(row.value, scale)
+    if row.value isa AbstractArray
+        return Distributions.product_distribution(
+            map(v -> default_prior(merge(row, (; value = v))), row.value)
+        )
     end
+    isnothing(row.support) && _throw_no_range(row.name)
+    lower, upper = row.support
+    lower == 0 && upper == 1 && return Distributions.Uniform(0, 1)
+    value = float(row.value)
+    # A weakly informative spread that follows the size of the parameter.
+    prior = Distributions.Normal(value, max(abs(value), one(value)))
+    isfinite(lower) || isfinite(upper) || return prior
+    return Distributions.truncated(
+        prior; lower = isfinite(lower) ? lower : nothing,
+        upper = isfinite(upper) ? upper : nothing
+    )
+end
+
+@noinline function _throw_no_range(name)
+    throw(
+        ArgumentError(
+            "the range of parameter `$name` is not known. Give its " *
+                "distribution type a " *
+                "`ComposedDistributions.param_supports` method, such as " *
+                "`param_supports(::MyDelay) = ((0.0, Inf), (-Inf, Inf))`"
+        )
+    )
 end
 
 @doc "
 
-Assemble a fully-specified row set from a fittable object, brms-style.
+A fittable wrapper that overrides some priors of an object.
 
-`with_priors(obj; priors, default)` reads [`parameter_rows`](@ref)`(obj)` and
-returns the same row shape with every row's `prior` field filled: a `priors`
-override for that row's dotted `name`, if given, else the row's own attached
-`prior` if it is already set, else `default(row)` (support-derived,
-[`default_prior`](@ref) unless a different `default` is given). The result is
-directly usable as `obj`'s replacement row set — e.g. feeding
-[`reconstruct`](@ref)/[`estimated_rows`](@ref) or
-[`distribution_to_logdensity`](@ref) through the bare-row-vector identity
-([`parameter_rows`](@ref)`(rows) === rows`) — so `with_priors(obj)` alone is
-the estimate-everything path for any fit-protocol object.
+`with_priors(obj; priors)` returns a `WithPriors`: it carries `obj`'s
+[`parameter_rows`](@ref) with the `priors` overrides applied, and its
+[`reconstruct_rows`](@ref) is `obj`'s own, so a fitted result is `obj`'s own
+kind of object (a `Gamma` stays a `Gamma`). The wrapper is passed to every verb
+in place of `obj`: [`to_logdensity`](@ref),
+[`to_turing`](@ref), [`to_wren`](@ref),
+[`from_inference`](@ref).
+
+An override keys a row's dotted `name` and replaces that row's prior. An
+override of `nothing` holds the parameter at its value in `obj`, so it is no
+longer estimated.
+
+A prior can only go to a row `obj` already estimates, because `obj`'s
+`reconstruct_rows` reads exactly the estimated rows: giving one to a row `obj`
+holds fixed (for example the thinning probability `p` of a `thin` layer, whose
+`prior` is `nothing`), or naming a row `obj` does not have, is an
+`ArgumentError`. A fixed row is estimated by giving `obj` itself a prior for it,
+for example with `uncertain` on a composed tree.
+
+A bare row vector is its own object ([`parameter_rows`](@ref)`(rows) ===
+rows`), so `with_priors(rows; priors, default)` returns a row vector of the
+same shape with every row's `prior` filled instead: an override for that row's
+`name`, else the row's own `prior` if set, else `default(row)` (support-derived,
+[`default_prior`](@ref) unless another function is given; `default = nothing`
+refuses to invent one).
 
 # Arguments
-- `obj`: the fittable object (or a bare row vector).
+- `obj`: the fittable object, or a bare row vector.
 
 # Keyword Arguments
 - `priors`: per-parameter overrides, an `AbstractDict{Symbol}` keyed by a
   row's dotted `name` (default: empty).
-- `default`: a function `row -> prior` for rows not overridden and not
-  already carrying a `prior` (default: [`default_prior`](@ref)).
+- `default`: row vectors only; a function `row -> prior` for rows not
+  overridden and not already carrying a `prior` (default:
+  [`default_prior`](@ref)).
 
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
 
-rows = [(name = :shape, value = 2.0, prior = nothing, support = (0.0, Inf)),
-    (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
-priored = with_priors(rows)
-priored[1].prior == truncated(Normal(2.0, 2.0); lower = 0)
+template = with_priors(
+    Gamma(2.0, 2.0); priors = Dict(:alpha => LogNormal(log(2.5), 0.3))
+)
+fitted = DistributionsInference.reconstruct_rows(template, [3.0, 1.5])
+(fitted isa Gamma, fitted.α, fitted.θ)
 
 # output
 
-true
+(true, 3.0, 1.5)
 ```
 
 # See also
 - [`default_prior`](@ref): the support-derived per-row default.
 - [`parameter_rows`](@ref): the row inventory read and replaced.
 "
-function with_priors(
-        obj; priors = Dict{Symbol, Any}(), default = default_prior
+function with_priors(obj; priors = Dict{Symbol, Any}(), default = missing)
+    ismissing(default) || throw(
+        ArgumentError(
+            "with_priors(obj; ...) overrides priors only; `default` applies " *
+                "to a bare row vector. Valid keywords here: priors"
+        )
     )
     rows = collect(parameter_rows(obj))
+    names = [row.name for row in rows]
+    for (key, prior) in priors
+        key in names || throw(
+            ArgumentError(
+                "with_priors: $(repr(key)) is not a parameter of " *
+                    "$(typeof(obj)); its parameters are $names"
+            )
+        )
+        row = rows[findfirst(==(key), names)]
+        prior !== nothing && row.prior === nothing && throw(
+            ArgumentError(
+                "with_priors: $(repr(key)) is fixed by $(typeof(obj)) " *
+                    "(its `prior` is `nothing`), and `reconstruct_rows` does " *
+                    "not " *
+                    "read it, so a prior cannot be attached from outside"
+            )
+        )
+    end
+    overridden = map(rows) do row
+        if haskey(priors, row.name)
+            merge(row, (; prior = priors[row.name]))
+        else
+            row
+        end
+    end
+    held = [key for (key, prior) in priors if prior === nothing]
+    return WithPriors(obj, overridden, _hold(estimated_rows(obj), held))
+end
+
+function with_priors(
+        rows::AbstractVector{<:NamedTuple};
+        priors = Dict{Symbol, Any}(), default = default_prior
+    )
     return map(rows) do row
         prior = if haskey(priors, row.name)
             priors[row.name]
@@ -145,4 +188,89 @@ function with_priors(
         end
         return merge(row, (; prior = prior))
     end
+end
+
+@doc "
+
+The fittable object [`with_priors`](@ref)`(obj; priors)` returns.
+
+`parameter_rows(w)` is `obj`'s rows with the prior overrides applied. The rows
+`obj` estimates are estimated, apart from those with an override of `nothing`,
+which keep their value in `obj`. `reconstruct_rows(w, x)` is
+`reconstruct_rows(obj, x)` with those values added to `x`. The object-dependent
+hooks ([`extra_logprior`](@ref), [`extra_prior_state`](@ref), the data
+preparation and the concrete-field guard) forward to `obj`.
+
+# Fields
+- `obj`: the wrapped object.
+- `rows`: its rows with the overrides applied.
+- `held`: the values that are held, or `nothing` where there are none.
+"
+struct WithPriors{O, R <: AbstractVector{<:NamedTuple}, H}
+    obj::O
+    rows::R
+    held::H
+end
+
+# The parameters of an object that are held at a value. `values` is a whole flat
+# vector of the object, and `free` is where the values left to estimate go.
+struct _HeldValues{T}
+    names::Vector{Symbol}
+    values::Vector{T}
+    free::Vector{Int}
+end
+
+function _hold(rows, names)
+    any(row -> row.name in names, rows) || return nothing
+    is_free = _flatten(
+        [fill(!(row.name in names), _row_length(row)) for row in rows]
+    )
+    values = float(_flatten([row.value for row in rows]))
+    return _HeldValues(names, values, findall(is_free))
+end
+
+# The flat vector of the wrapped object.
+_with_held(::Nothing, x) = x
+function _with_held(held::_HeldValues, x)
+    (; values, free) = held
+    length(x) == length(free) || throw(
+        DimensionMismatch(
+            "flat vector has length $(length(x)) but $(length(free)) " *
+                "parameter value(s) are estimated"
+        )
+    )
+    # Choosing between `values` and `x` for each entry is more than Enzyme can
+    # follow, so the estimated ones are written over a copy.
+    full = Vector{promote_type(eltype(values), eltype(x))}(values)
+    for (i, value) in zip(free, x)
+        full[i] = value
+    end
+    return full
+end
+_is_held(::Nothing, name) = false
+_is_held(held::_HeldValues, name) = name in held.names
+
+parameter_rows(w::WithPriors) = w.rows
+# `obj` decides which rows are estimated: a centred pooled row is, although it
+# has no prior of its own.
+function estimated_rows(w::WithPriors)
+    names = Set(row.name for row in estimated_rows(w.obj))
+    return filter(w.rows) do row
+        row.name in names && !_is_held(w.held, row.name)
+    end
+end
+function reconstruct_rows(w::WithPriors, x::AbstractVector)
+    return reconstruct_rows(w.obj, _with_held(w.held, x))
+end
+extra_prior_state(w::WithPriors) = extra_prior_state(w.obj)
+function extra_logprior(w::WithPriors, reconstructed, x, state)
+    return extra_logprior(
+        w.obj, reconstructed, _with_held(w.held, x), state
+    )
+end
+function _prepare_default_loglik_data(w::WithPriors, data)
+    return _prepare_default_loglik_data(w.obj, data)
+end
+function _concrete_field_candidates(::Type{<:WithPriors{O}}, rows) where {O}
+    return _concrete_field_candidates(O, rows)
 end

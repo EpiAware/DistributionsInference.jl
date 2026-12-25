@@ -1,0 +1,17 @@
+# The README fit of a `Gamma`, up to the point where an optimiser or a sampler
+# takes over, and the readback of draws. Left out of coverage: it runs at
+# precompile time only.
+# COV_EXCL_START
+@setup_workload begin
+    template = Distributions.Gamma(2.0, 1.0)
+    data = [1.5, 2.0, 3.2]
+    @compile_workload begin
+        rows = parameter_rows(template)
+        sprint(show, MIME"text/plain"(), rows)
+        prob = to_logdensity(template, data)
+        logdensity(prob, [2.0, 1.0])
+        chain = to_chain(template, [2.0 2.1; 1.0 1.1])
+        from_inference(template, chain, Distributions.mean)
+    end
+end
+# COV_EXCL_STOP

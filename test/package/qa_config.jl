@@ -48,17 +48,9 @@ const QA_CONFIG = (
     # the core module's own methods.
     extensions = (
         (;
-            name = :DistributionsInferenceDynamicPPLFlexiChainsExt,
-            triggers = ("DynamicPPL",),
-            prefixes = (
-                "DistributionsInference", "DynamicPPL",
-                "FlexiChains",
-            ),
-        ),
-        (;
             name = :DistributionsInferenceDynamicPPLExt,
             triggers = ("DynamicPPL",),
-            prefixes = ("DistributionsInference", "DynamicPPL"),
+            prefixes = ("DistributionsInference", "DynamicPPL", "FlexiChains"),
         ),
         (;
             name = :DistributionsInferenceBijectorsExt,
@@ -66,19 +58,24 @@ const QA_CONFIG = (
             prefixes = ("DistributionsInference", "Bijectors"),
         ),
         (;
-            name = :DistributionsInferenceComposedDistributionsExt,
-            triggers = ("ComposedDistributions",),
-            prefixes = ("DistributionsInference", "ComposedDistributions"),
-        ),
-        (;
             name = :DistributionsInferenceModifiedDistributionsExt,
             triggers = ("ModifiedDistributions",),
             prefixes = ("DistributionsInference", "ModifiedDistributions"),
         ),
         (;
-            name = :DistributionsInferenceOptimExt,
-            triggers = ("Optim",),
-            prefixes = ("DistributionsInference", "Optim"),
+            name = :DistributionsInferenceCensoredDistributionsExt,
+            triggers = ("CensoredDistributions",),
+            prefixes = ("DistributionsInference", "CensoredDistributions"),
+        ),
+        (;
+            name = :DistributionsInferenceConvolvedDistributionsExt,
+            triggers = ("ConvolvedDistributions",),
+            prefixes = ("DistributionsInference", "ConvolvedDistributions"),
+        ),
+        (;
+            name = :DistributionsInferenceLoweredDistributionsExt,
+            triggers = ("LoweredDistributions",),
+            prefixes = ("DistributionsInference", "LoweredDistributions"),
         ),
         (;
             name = :DistributionsInferenceWrenExt,

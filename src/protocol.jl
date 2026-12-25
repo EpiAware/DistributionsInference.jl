@@ -3,22 +3,29 @@
 # its estimated parameters. A row whose `prior` is not `nothing` is estimated;
 # the engine's flat vector spans exactly those rows, in `parameter_rows` order.
 #
-# A downstream package opts in by extending `parameter_rows`/`reconstruct` on
-# its own type; DistributionsInference need not be loaded at that end (CD#185).
+# A downstream package opts in by extending `parameter_rows`/`reconstruct_rows`
+# on its own type; DistributionsInference need not be loaded at that end.
 
 @doc "
 
-The scalar parameter rows of a fittable object.
+The parameter rows of a fittable object.
 
-`parameter_rows(obj)` returns an iterable of rows, one per scalar parameter of
-`obj`, each a `NamedTuple` with fields:
+`parameter_rows(obj)` returns an iterable of rows, one per parameter of `obj`,
+each a `NamedTuple` with fields:
 
 - `name`: a `Symbol` identifying the parameter (a dotted path for a nested
   parameter, e.g. `Symbol(\"onset.shape\")`).
-- `value`: the parameter's current value.
-- `prior`: the attached prior (a `UnivariateDistribution`) if the parameter is
-  estimated, or `nothing` if it is fixed at `value`.
-- `support`: the `(lower, upper)` bounds of the parameter's admissible domain.
+- `value`: the parameter's current value, a number or an array of any shape.
+- `prior`: the attached prior if the parameter is estimated, or `nothing` if it
+  is fixed at `value`. It is a distribution of the same size as `value`: a
+  univariate one for a number, and one distribution over the whole array for an
+  array. `product_distribution(priors)` gives each element its own prior.
+- `support`: the `(lower, upper)` bounds of the parameter's admissible domain,
+  or of every element of an array. It is `nothing` when they are not known.
+  An estimated value outside them scores `-Inf`.
+
+An array takes one entry of the flat vector per element, in column-major
+order.
 
 A parameter estimated under an object-dependent prior (e.g. a hierarchical
 population term whose log-density depends on other reconstructed parameters,
@@ -26,15 +33,13 @@ not on `value` alone) also carries `prior = nothing` at the row level — the
 same as a fixed parameter — and is scored instead through
 [`extra_logprior`](@ref). This keeps the row schema to exactly these four
 fields for every parameter kind. A type with such rows must give its own
-[`estimated_rows`](@ref)/[`flat_dimension`](@ref) methods (the generic
-defaults below treat `prior === nothing` as fixed and would otherwise drop it
-from the flat vector).
+[`estimated_rows`](@ref) method, because the default treats `prior === nothing`
+as fixed.
 
 Every fittable object implements this with its own method;
-[`estimated_rows`](@ref), [`flat_dimension`](@ref) and the engine's
-[`distribution_to_logdensity`](@ref) are built on it. A bare `AbstractVector` of
-already-built rows is its own `parameter_rows`, so a literal row list can
-stand in for a fittable object without a wrapping type.
+[`estimated_rows`](@ref) and [`to_logdensity`](@ref) are built on it. A bare
+`AbstractVector` of already-built rows is its own `parameter_rows`, so a literal
+row list can stand in for a fittable object without a wrapping type.
 
 # Arguments
 - `obj`: the fittable object.
@@ -55,18 +60,27 @@ true
 
 # See also
 - [`estimated_rows`](@ref): the subset with an attached prior.
-- [`reconstruct`](@ref): the companion hook, flat vector -> concrete object.
+- [`reconstruct_rows`](@ref): the companion hook, flat vector -> concrete
+  object.
 "
 function parameter_rows(obj)
+    inner = _inner(obj)
+    inner === nothing || return parameter_rows(inner)
     throw(
         ArgumentError(
-            "no `parameter_rows` method for $(typeof(obj)); implement the fit " *
-                "protocol's `parameter_rows(obj)` for this type"
+            "no `parameter_rows` method for $(typeof(obj)); implement the " *
+                "fit protocol's `parameter_rows(obj)` for this type"
         )
     )
 end
 
 parameter_rows(rows::AbstractVector{<:NamedTuple}) = rows
+
+# The law a wrapper holds when every parameter of the wrapper belongs to that
+# law, such as a truncation or a censoring window, and `nothing` for any other
+# object. The rows and the extra prior of a wrapper are those of this law, so a
+# new wrapper adds a method here and one of `reconstruct_rows`.
+_inner(::Any) = nothing
 
 @doc "
 
@@ -74,8 +88,7 @@ The estimated rows of a fittable object: those with a non-`nothing` `prior`.
 
 `estimated_rows(obj)` filters [`parameter_rows`](@ref)`(obj)` to the rows whose
 `prior` field is set, in the same order. These are the free parameters the
-engine estimates; a fixed row (`prior === nothing`) is excluded. An object with
-no estimated rows has [`flat_dimension`](@ref) zero.
+engine estimates; a fixed row (`prior === nothing`) is excluded.
 
 # Arguments
 - `obj`: the fittable object.
@@ -96,61 +109,72 @@ length(DistributionsInference.estimated_rows(rows))
 
 # See also
 - [`parameter_rows`](@ref): the full row inventory this filters.
-- [`flat_dimension`](@ref): the estimated count.
 "
 function estimated_rows(obj)
+    inner = _inner(obj)
+    inner === nothing || return estimated_rows(inner)
     return filter(row -> row.prior !== nothing, collect(parameter_rows(obj)))
 end
 
-@doc "
-
-The estimated parameter dimension of a fittable object.
-
-`flat_dimension(obj)` is the number of scalar estimated parameters: the count
-of [`parameter_rows`](@ref)`(obj)` rows whose `prior` is not `nothing`. An
-object with no estimated rows has flat dimension 0. It is the length of the
-flat vector [`reconstruct`](@ref) consumes and the engine's
-[`logdensity`](@ref) evaluates on.
-
-# Arguments
-- `obj`: the fittable object.
-
-# Examples
-```jldoctest
-using DistributionsInference, Distributions
-
-rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
-        support = (0.0, Inf)),
-    (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
-DistributionsInference.flat_dimension(rows)
-
-# output
-
-1
-```
-
-# See also
-- [`estimated_rows`](@ref): the rows this counts.
-"
-function flat_dimension(obj)
-    return count(row -> row.prior !== nothing, parameter_rows(obj))
+# The length of the flat vector of `obj`: one entry for each estimated number
+# and for each element of an estimated array.
+# `ComposedDistributions.flat_dimension` counts its own layout, which may differ
+# from this one.
+# A convolution counts its components for every score, where building rows would
+# be slow and stop Enzyme, so the types it often holds have their own methods.
+function _flat_length(obj)
+    inner = _inner(obj)
+    inner === nothing || return _flat_length(inner)
+    return sum(_row_length, estimated_rows(obj); init = 0)
 end
+
+_row_size(row) = row.value isa AbstractArray ? size(row.value) : ()
+_row_length(row) = prod(_row_size(row))
+
+# Where each row sits in the flat vector: an index for a number, a range for an
+# array.
+function _row_slots(rows)
+    slots = Union{Int, UnitRange{Int}}[]
+    n = 0
+    for row in rows
+        len = _row_length(row)
+        push!(slots, row.value isa AbstractArray ? ((n + 1):(n + len)) : n + 1)
+        n += len
+    end
+    return slots
+end
+
+# One row's value read from the flat vector, in the row's own shape, and
+# written back to it.
+_read_slot(x, i::Int, ::Tuple{}) = x[i]
+_read_slot(x, r::UnitRange, ::Tuple{Int}) = x[r]
+_read_slot(x, r::UnitRange, dims::Dims) = reshape(x[r], dims)
+_write_slot!(x, i::Int, value) = (x[i] = value; x)
+_write_slot!(x, r::UnitRange, value) = copyto!(x, first(r), value, 1, length(r))
+
+# The flat vector of a collection of row values.
+_flatten(values) = vcat(map(v -> v isa AbstractArray ? vec(v) : v, values)...)
 
 @doc "
 
 Reconstruct a concrete fittable object from an estimated flat parameter
 vector.
 
-`reconstruct(obj, x)` returns a new object of the same kind as `obj` with each
-estimated parameter (an [`estimated_rows`](@ref)`(obj)` row, in
+`reconstruct_rows(obj, x)` returns a new object of the same kind as `obj` with
+each estimated parameter (an [`estimated_rows`](@ref)`(obj)` row, in
 [`parameter_rows`](@ref) order) taken from `x`, and every fixed parameter held
-at its value in `obj`. `x` is [`flat_dimension`](@ref)`(obj)` long — empty when
-`obj` estimates nothing, in which case `reconstruct(obj, x) == obj`.
+at its value in `obj`. `x` has one entry for each estimated number and for each
+element of an estimated array. It is empty when `obj` estimates nothing, in
+which case `reconstruct_rows(obj, x) == obj`.
 
 This is the companion hook every fittable object implements with its own
-method, alongside [`parameter_rows`](@ref). The engine's
-[`logdensity`](@ref) calls it once per evaluation to score the observations
-against the object collapsed at `x`.
+method, alongside [`parameter_rows`](@ref). An object with no method here is
+passed to `ComposedDistributions.reconstruct`, which covers composed trees and
+the standard families.
+This uses this package's row layout ([`parameter_rows`](@ref) order), which
+differs from the layout of `ComposedDistributions.reconstruct`.
+The engine's [`logdensity`](@ref) calls it once per evaluation to score the
+observations against the object collapsed at `x`.
 
 An estimated field's type must stay generic (e.g. `shape::S`, not
 `shape::Float64`): a gradient-based sampler threads a tracer number (a
@@ -158,13 +182,12 @@ An estimated field's type must stay generic (e.g. `shape::S`, not
 concrete field rejects it with an opaque `MethodError` from inside `obj`'s own
 constructor. Both call sites (`logdensity` and the `DynamicPPL` extension's
 turing model) guard this ahead of time with a named `ArgumentError` instead.
-A `Union`-typed field (e.g. `Union{Float64, Missing}`) is a false negative of
-that guard: `isconcretetype` is `false` for a `Union`, so it reads as already
-generic even though it cannot hold a tracer either.
+A `Union`-typed field (e.g. `Union{Float64, Missing}`) passes that guard but
+cannot hold a tracer either.
 
 # Arguments
 - `obj`: the fittable object whose structure is rebuilt.
-- `x`: an estimated flat vector of length [`flat_dimension`](@ref)`(obj)`.
+- `x`: an estimated flat vector with one entry per estimated value.
 
 # Examples
 ```jldoctest
@@ -182,11 +205,11 @@ function DistributionsInference.parameter_rows(d::DemoLeaf)
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(d::DemoLeaf, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(d::DemoLeaf, x::AbstractVector)
     return DemoLeaf(x[1], d.scale)
 end
 
-rebuilt = DistributionsInference.reconstruct(DemoLeaf(2.0, 1.0), [3.5])
+rebuilt = DistributionsInference.reconstruct_rows(DemoLeaf(2.0, 1.0), [3.5])
 (rebuilt.shape, rebuilt.scale)
 
 # output
@@ -196,44 +219,55 @@ rebuilt = DistributionsInference.reconstruct(DemoLeaf(2.0, 1.0), [3.5])
 
 # See also
 - [`parameter_rows`](@ref): the row inventory whose order fixes `x`'s layout.
-- [`distribution_to_logdensity`](@ref): the engine assembler built on
-  `reconstruct`.
+- [`to_logdensity`](@ref): the engine assembler built on
+  `reconstruct_rows`.
 "
-function reconstruct(obj, x::AbstractVector)
+function reconstruct_rows(obj, x::AbstractVector)
+    hasmethod(
+        ComposedDistributions.reconstruct, Tuple{typeof(obj), typeof(x)}
+    ) || _throw_no_reconstruct(obj)
+    return ComposedDistributions.reconstruct(obj, x)
+end
+
+@noinline function _throw_no_reconstruct(obj)
     throw(
         ArgumentError(
-            "no `reconstruct` method for $(typeof(obj)); implement the fit " *
-                "protocol's `reconstruct(obj, x::AbstractVector)` for this type"
+            "no `reconstruct_rows` method for $(typeof(obj)); implement the " *
+                "fit protocol's `reconstruct_rows(obj, x::AbstractVector)` " *
+                "for this type"
         )
     )
 end
 
-# A bare row vector is its own minimal fittable object, so it needs its own
-# `reconstruct`: substitute the estimated rows' values from `x`, in row order,
-# and hold every fixed row unchanged.
-function reconstruct(rows::AbstractVector{<:NamedTuple}, x::AbstractVector)
-    n = count(row -> row.prior !== nothing, rows)
+# A row vector is its own minimal fittable object: the estimated rows take their
+# values from `x`, in row order, and the fixed rows are unchanged.
+function reconstruct_rows(
+        rows::AbstractVector{<:NamedTuple}, x::AbstractVector
+    )
+    estimated = findall(row -> row.prior !== nothing, rows)
+    n = sum(i -> _row_length(rows[i]), estimated; init = 0)
     length(x) == n || throw(
         DimensionMismatch(
             "flat vector has length $(length(x)) but $(length(rows)) row(s) " *
                 "carry $n estimated parameter(s)"
         )
     )
-    out = Vector{Any}(undef, length(rows))
-    j = 0
-    for i in eachindex(rows)
+    n == 0 && return collect(rows)
+    slot = Dict(zip(estimated, _row_slots(rows[estimated])))
+    T = float(eltype(x))
+    return map(eachindex(rows)) do i
         row = rows[i]
-        if row.prior === nothing
-            out[i] = row
-        else
-            j += 1
-            out[i] = merge(row, (value = x[j],))
-        end
+        value = haskey(slot, i) ? _read_slot(x, slot[i], _row_size(row)) :
+            row.value
+        return merge(row, (; value = _with_eltype(T, value)))
     end
-    return out
 end
 
-# The concrete-field-under-AD guard (#48), run just before `reconstruct` at
+_with_eltype(::Type{T}, value::Real) where {T} = convert(T, value)
+_with_eltype(::Type{T}, value::AbstractArray) where {T} =
+    convert(AbstractArray{T}, value)
+
+# The concrete-field-under-AD guard, run just before `reconstruct_rows` at
 # both call sites so a concretely-typed estimated field fails legibly rather
 # than as an opaque `MethodError` from inside the AD backend.
 
@@ -246,10 +280,12 @@ _is_plain_scalar(::Type{T}) where {T} = isconcretetype(T) && fieldcount(T) == 0
 @noinline function _throw_concrete_field_error(objtype, name, declared, xi_type)
     throw(
         ArgumentError(
-            "reconstruct(::$objtype, x) would assign estimated parameter " *
-                "`$name` into a field concretely typed $declared, which cannot " *
-                "hold a value of type $xi_type; leave the field generically typed " *
-                "(e.g. `$name::S`) so gradient dual numbers can flow through it"
+            "reconstruct_rows(::$objtype, x) would assign estimated " *
+                "parameter " *
+                "`$name` into a field concretely typed $declared, which " *
+                "cannot hold a value of type $xi_type; leave the field " *
+                "generically typed (e.g. `$name::S`) so gradient dual " *
+                "numbers can flow through it"
         )
     )
 end
@@ -260,9 +296,9 @@ The estimated rows whose own struct field is concretely typed, precomputed
 once.
 
 `_concrete_field_candidates(objtype, rows)` walks the estimated `rows`
-[`distribution_to_logdensity`](@ref) already derived at construction and keeps
+[`to_logdensity`](@ref) already derived at construction and keeps
 the `(index, name, declared_type)` triples the concrete-field-under-AD guard
-(#48) must check: `index` into the estimated flat vector, `name` the row's
+ must check: `index` into the estimated flat vector, `name` the row's
 own struct field, `declared_type` that field's concrete type. A row with a
 dotted `name` (a nested structure this generic check does not introspect) or
 a non-concrete declared type is dropped, so a properly generic object gets an
@@ -272,14 +308,20 @@ empty list and [`logdensity`](@ref)'s per-evaluation guard is a single
 function _concrete_field_candidates(objtype, rows)
     wrapper = objtype.name.wrapper
     out = Tuple{Int, Symbol, DataType}[]
-    for i in eachindex(rows)
-        name = rows[i].name
+    for (slot, row) in zip(_row_slots(rows), rows)
+        name = row.name
         hasfield(objtype, name) || continue
         declared = fieldtype(wrapper, name)
         isconcretetype(declared) || continue
-        push!(out, (i, name, declared))
+        push!(out, (first(slot), name, declared))
     end
     return out
+end
+
+# A row vector stores its parameters in the rows, so a row named after one of
+# `Vector`'s own fields (`:size`, `:ref`) must not match it.
+function _concrete_field_candidates(::Type{<:AbstractVector}, rows)
+    return Tuple{Int, Symbol, DataType}[]
 end
 
 # Checked per element of `x`, not `x`'s container `eltype`: the `DynamicPPL`
@@ -301,7 +343,7 @@ end
 
 Structure-dependent state [`extra_logprior`](@ref) needs, computed once.
 
-`extra_prior_state(obj)` runs once, when [`distribution_to_logdensity`](@ref)
+`extra_prior_state(obj)` runs once, when [`to_logdensity`](@ref)
 assembles a [`FitLogDensity`](@ref), and the result is threaded into every
 [`extra_logprior`](@ref) call for that `obj`. The default returns `nothing`,
 which suits most fittable objects since [`extra_logprior`](@ref)'s default is
@@ -333,9 +375,12 @@ true
 
 # See also
 - [`extra_logprior`](@ref): consumes this state.
-- [`distribution_to_logdensity`](@ref): computes it once, at construction.
+- [`to_logdensity`](@ref): computes it once, at construction.
 "
-extra_prior_state(obj) = nothing
+function extra_prior_state(obj)
+    inner = _inner(obj)
+    return inner === nothing ? nothing : extra_prior_state(inner)
+end
 
 @doc "
 
@@ -354,7 +399,7 @@ with its own method and gives the corresponding row(s) `prior = nothing` (see
 
 # Arguments
 - `obj`: the template fittable object.
-- `reconstructed`: `obj` rebuilt at `x` (i.e. [`reconstruct`](@ref)`(obj,
+- `reconstructed`: `obj` rebuilt at `x` (i.e. [`reconstruct_rows`](@ref)`(obj,
   x)`), the object the extra term is scored against.
 - `x`: the estimated flat parameter vector `reconstructed` was built from.
 - `state`: [`extra_prior_state`](@ref)`(obj)`, computed once at construction.
@@ -376,7 +421,9 @@ function DistributionsInference.parameter_rows(p::PooledPair)
         (name = :b, value = p.b, prior = nothing, support = (-Inf, Inf))]
 end
 
-function DistributionsInference.reconstruct(p::PooledPair, x::AbstractVector)
+function DistributionsInference.reconstruct_rows(
+        p::PooledPair, x::AbstractVector
+    )
     return PooledPair(p.a, p.b, x[1])
 end
 
@@ -400,4 +447,15 @@ round(DistributionsInference.extra_logprior(
 - [`parameter_rows`](@ref): the row schema this keeps to four fields.
 - [`extra_prior_state`](@ref): precomputed once, threaded in as `state`.
 "
-extra_logprior(obj, reconstructed, x, state) = 0.0
+function extra_logprior(obj, reconstructed, x, state)
+    inner = _inner(obj)
+    inner === nothing && return 0.0
+    return extra_logprior(inner, _inner(reconstructed), x, state)
+end
+
+# The tag a component carries when it is shared across positions of a larger
+# distribution (a `ComposedDistributions.Shared` leaf), or `nothing` for an
+# ordinary component. A convolution's codec reads it so that every occurrence of
+# one tag is a single parameter set. `src/composed.jl` adds the `Shared`
+# method.
+_share_tag(::Any) = nothing

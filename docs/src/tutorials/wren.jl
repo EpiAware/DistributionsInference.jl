@@ -1,93 +1,83 @@
 # # [Sampling with Wren](@id wren-sampling)
 #
-# The log-density is PPL-neutral, so `Wren` is a layer on top of it.
-# Loading `Wren` activates [`distribution_to_wren`](@ref), which wraps
-# the same problem as a `WrenCore.Model` whose stochastic block `θ` draws from
-# a named product prior over the estimated rows, reconstructs the distribution,
-# and adds [`extra_logprior`](@ref DistributionsInference.extra_logprior) plus the data likelihood.
-#
-# This tutorial fits the delay distribution from
-# [Fitting a custom distribution](@ref custom-distribution) with NUTS, reads
-# the chain back with the same readback verbs, and swaps in a custom
-# likelihood.
+# This tutorial fits a delay to data by sampling, and gets a distribution back.
+# [`to_wren`](@ref DistributionsInference.to_wren) builds the model from the distribution, so there is no model to write.
 
 using DistributionsInference, Distributions, Random
+using DistributionsInference: from_inference, to_wren
 using Wren, ForwardDiff
-using FlexiChains: FlexiChains
+using AlgebraOfGraphics, CairoMakie
 
-struct WrenToyDelay{T <: Real}
-    shape::T
-    scale::T
-end
-
-function Distributions.logpdf(d::WrenToyDelay, y::Real)
-    return logpdf(Weibull(d.shape, d.scale), y)
-end
-
-function DistributionsInference.parameter_rows(d::WrenToyDelay)
-    return [
-        (
-            name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
-        ),
-        (
-            name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf),
-        ),
-    ]
-end
-
-function DistributionsInference.reconstruct(d::WrenToyDelay, x::AbstractVector)
-    return WrenToyDelay(x[1], oftype(x[1], d.scale))
-end
-
-delay = WrenToyDelay(2.0, 2.5)
-data = [1.5, 2.0, 3.2, 1.8, 2.6]
-
-# ## The model and NUTS sampler
+CairoMakie.activate!(type = "png", px_per_unit = 2)
+# ## Choose what to estimate
 #
-# Calling `distribution_to_wren(delay, data)` returns the `WrenCore.Model`, and
-# passing an iteration count runs `Wren.nuts` directly.
-# Because NUTS differentiates through `reconstruct`, `WrenToyDelay` keeps its
-# estimated field generically typed (`T <: Real`) and `ForwardDiff` is loaded
-# for the default `AutoForwardDiff()` backend.
+# A parameter with a prior is estimated.
 
-model = distribution_to_wren(delay, data)
-chain = distribution_to_wren(delay, data, 500; rng = Random.Xoshiro(1))
+template = with_priors(
+    Weibull(1.5, 5.0);
+    priors = Dict(
+        :alpha => LogNormal(0.5, 0.5), :theta => LogNormal(1.5, 0.5)
+    )
+);
 
-# `chain` is `Wren.nuts`'s native `FlexiChain{VarName}`, preserving HMC
-# diagnostics and log-density components in `FlexiChains.extras(chain)`.
-
-FlexiChains.extras(chain)
-
-# ## Reading the chain back
+# ## Sample
 #
-# [`inference_to_distribution`](@ref), [`inference_to_distributions`](@ref),
-# and [`inference_to_parameters`](@ref) accept the returned `Wren` chain
-# directly by mapping `θ`'s named fields back onto `delay`'s dotted names.
+# The data are 100 delays with a shape of 2 and a scale of 4.
 
-inference_to_distribution(delay, chain, mean).shape
+delays = rand(Xoshiro(1), Weibull(2.0, 4.0), 100)
 
-# Keeping every draw gives a posterior-predictive summary.
+model = to_wren(template, delays)
+chain = Wren.nuts(
+    Xoshiro(1), model, 500, 1;
+    adtype = Wren.AutoForwardDiff(), progress = false
+);
 
-fits = inference_to_distributions(delay, chain)
-quantile([mean(Weibull(d.shape, d.scale)) for d in fits], [0.025, 0.5, 0.975])
-
-# ## A different likelihood
+# ## Get distributions back
 #
-# `distribution_to_wren` accepts the same `loglik` reducer as
-# [`distribution_to_logdensity`](@ref).
+# [`from_inference`](@ref DistributionsInference.from_inference) turns the chain into a distribution.
+# With `each = true` it gives one for each draw, so the uncertainty can be plotted.
 
-weighted_loglik(obj, records) = sum(w * logpdf(obj, y) for (y, w) in records)
-counts = [(1.5, 12.0), (2.0, 30.0), (3.2, 8.0), (1.8, 21.0), (2.6, 15.0)]
-weighted_chain = distribution_to_wren(
-    delay, counts, 500;
-    rng = Random.Xoshiro(1), loglik = weighted_loglik
+fits = from_inference(template, chain; each = true)
+
+ts = collect(0.0:0.1:12.0)
+at = [pdf.(fit, t) for t in ts, fit in fits]
+band = (
+    t = ts, lower = [quantile(row, 0.05) for row in eachrow(at)],
+    upper = [quantile(row, 0.95) for row in eachrow(at)],
 )
-inference_to_distribution(delay, weighted_chain, mean).shape
+truth = (t = ts, density = pdf.(Weibull(2.0, 4.0), ts))
+draw(
+    data((; delays)) * mapping(:delays) *
+        histogram(; bins = 0:1:12, normalization = :pdf) *
+        visual(color = (:grey, 0.4)) +
+        data(band) * mapping(:t, :lower, :upper) *
+        visual(Band, color = (:steelblue, 0.5)) +
+        data(truth) * mapping(:t, :density) *
+        visual(Lines, linestyle = :dash);
+    axis = (xlabel = "Delay (days)", ylabel = "Density")
+)
+
+# The band holds 90% of the fitted densities, and the dashed line is the distribution the data came from.
+#
+# A single summary of the draws gives a single distribution.
+
+from_inference(template, chain, mean)
+
+# ## Use your own likelihood
+#
+# `loglik` takes a function of the distribution and the data.
+# Here each delay comes with the number of people who had it.
+
+counts = [(1.5, 12.0), (2.0, 30.0), (3.2, 8.0), (1.8, 21.0), (2.6, 15.0)]
+counted(d, records) = sum(n * logpdf(d, y) for (y, n) in records)
+
+counted_chain = Wren.nuts(
+    Xoshiro(1), to_wren(template, counts; loglik = counted), 500, 1;
+    adtype = Wren.AutoForwardDiff(), progress = false
+)
+from_inference(template, counted_chain, mean)
 
 # ## Next
 #
-# - [Fitting a composed distribution](@ref composed-distributions) runs
-#   `distribution_to_wren` over a `ComposedDistributions` tree.
-# - [Public API](@ref public-api) lists the rest of the protocol.
+# - [Fitting a composed distribution](@ref composed-distributions) fits a pathway of several delays.
+# - [Fitting a custom distribution](@ref custom-distribution) shows how to fit a type of your own.
