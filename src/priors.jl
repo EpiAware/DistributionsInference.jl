@@ -200,6 +200,11 @@ which keep their value in `obj`. `reconstruct_rows(w, x)` is
 `reconstruct_rows(obj, x)` with those values added to `x`. The object-dependent
 hooks ([`extra_logprior`](@ref), [`extra_prior_state`](@ref), the data
 preparation and the concrete-field guard) forward to `obj`.
+
+# Fields
+- `obj`: the wrapped object.
+- `rows`: its rows with the overrides applied.
+- `held`: the values that are held, or `nothing` where there are none.
 "
 struct WithPriors{O, R <: AbstractVector{<:NamedTuple}, H}
     obj::O
@@ -208,40 +213,39 @@ struct WithPriors{O, R <: AbstractVector{<:NamedTuple}, H}
 end
 
 # The parameters of an object that are held at a value. `values` is a whole flat
-# vector of the object, and `slots` is where each entry comes from in the shorter
-# vector of those left, or zero for one that is held.
+# vector of the object, and `free` is where the values left to estimate go.
 struct _HeldValues{T}
     names::Vector{Symbol}
     values::Vector{T}
-    slots::Vector{Int}
+    free::Vector{Int}
 end
 
 function _hold(rows, names)
     any(row -> row.name in names, rows) || return nothing
-    slots = Int[]
-    left = 0
-    for row in rows, _ in 1:_row_length(row)
-        push!(slots, row.name in names ? 0 : left += 1)
-    end
+    is_free = _flatten(
+        [fill(!(row.name in names), _row_length(row)) for row in rows]
+    )
     values = float(_flatten([row.value for row in rows]))
-    return _HeldValues(names, values, slots)
+    return _HeldValues(names, values, findall(is_free))
 end
 
 # The flat vector of the wrapped object.
 _with_held(::Nothing, x) = x
 function _with_held(held::_HeldValues, x)
-    n = count(!iszero, held.slots)
-    length(x) == n || throw(
+    (; values, free) = held
+    length(x) == length(free) || throw(
         DimensionMismatch(
-            "flat vector has length $(length(x)) but $n parameter value(s) " *
-                "are estimated"
+            "flat vector has length $(length(x)) but $(length(free)) " *
+                "parameter value(s) are estimated"
         )
     )
-    T = promote_type(eltype(held.values), eltype(x))
-    return T[
-        iszero(slot) ? value : x[slot]
-            for (slot, value) in zip(held.slots, held.values)
-    ]
+    # Choosing between `values` and `x` for each entry is more than Enzyme can
+    # follow, so the estimated ones are written over a copy.
+    full = Vector{promote_type(eltype(values), eltype(x))}(values)
+    for (i, value) in zip(free, x)
+        full[i] = value
+    end
+    return full
 end
 _is_held(::Nothing, name) = false
 _is_held(held::_HeldValues, name) = name in held.names
