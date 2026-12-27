@@ -947,7 +947,38 @@ function _dynamicppl_scenarios(; with_reference::Bool)
             with_reference = with_reference
         )
     )
+    many = ManyNumbers(40)
+    many_ldf = DynamicPPL.LogDensityFunction(
+        _many_model(DistributionsInference.to_turing(many))
+    )
+    push!(
+        out,
+        _scenario(
+            _turing_target, collect(0.05 .* (1:40)), (Constant(many_ldf),),
+            "to_turing part of forty numbers"; with_reference = with_reference
+        )
+    )
     return out
+end
+
+# An object with many single numbers. Julia gives up on the types of a recursion
+# over more than 32 of them.
+struct ManyNumbers
+    n::Int
+end
+DistributionsInference.parameter_rows(d::ManyNumbers) = [
+    (
+        name = Symbol(:b, i), value = 0.1i, prior = Normal(0.0, 1.0 + i % 2),
+        support = (-Inf, Inf),
+    ) for i in 1:d.n
+]
+DistributionsInference.reconstruct_rows(::ManyNumbers, x::AbstractVector) = x
+score_many(values) = sum(i -> logpdf(Normal(0.1i, 1.0), values[i]), 1:40)
+
+DynamicPPL.@model function _many_model(part)
+    many ~ DynamicPPL.to_submodel(part)
+    DynamicPPL.@addlogprob! score_many(many)
+    return nothing
 end
 
 # Two objects for a larger model, with counts and event times it scores: fitted
