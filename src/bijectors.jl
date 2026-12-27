@@ -350,6 +350,8 @@ This has no method until `Bijectors` is loaded.
   chain-major pooling caveat. Needs more selected draws than
   `obj` has estimated parameters, so the fitted covariance is non-singular.
 - `nchains`: raw-draws form only (default `1`).
+- `prefix`: the name `obj` has in the chain of a larger model; see
+  [`from_inference`](@ref).
 - `rng`: used when `draws` is an `Integer` (default `Random.default_rng()`).
 
 # Examples

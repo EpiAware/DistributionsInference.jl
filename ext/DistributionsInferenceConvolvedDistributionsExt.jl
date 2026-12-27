@@ -26,7 +26,7 @@ module DistributionsInferenceConvolvedDistributionsExt
 
 using ConvolvedDistributions: ConvolvedDistributions, Compound, Convolved,
     Difference, compound, convolved, difference
-using DistributionsInference: DistributionsInference, _share_tag
+using DistributionsInference: DistributionsInference, _kind, _share_tag
 import DistributionsInference: _flat_length, _is_law, _one_pass,
     estimated_rows, extra_logprior, extra_prior_state, parameter_rows,
     reconstruct_rows
@@ -176,7 +176,7 @@ function reconstruct_rows(d::_Convolution, x::AbstractVector)
     expected = _planned_length(plan)
     expected == length(x) || throw(
         DimensionMismatch(
-            "flat vector has length $(length(x)) but $(nameof(typeof(d))) " *
+            "flat vector has length $(length(x)) but $(_kind(d)) " *
                 "estimates $expected parameter(s)"
         )
     )

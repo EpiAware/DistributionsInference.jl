@@ -92,6 +92,70 @@ function _malformed_draws(draws)
     )
 end
 
+# A chain of a larger model holds the parameters of each part under a name, as
+# `effect.shape`. `columns` maps each name in the chain, written with dots, to a
+# function that gives its draws, and this keeps those of `obj` by row name.
+function _part_chain(obj, chain, columns, prefix)
+    rows = estimated_rows(obj)
+    _require_estimated(:from_inference, obj)
+    outer = _part_name(obj, rows, keys(columns), prefix)
+    dict = Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}(
+        FlexiChains.Parameter(row.name) =>
+            columns[_join_name(outer, row.name)]() for row in rows
+    )
+    for extra in FlexiChains.extras(chain)
+        dict[extra] = Matrix(chain[extra])
+    end
+    return FlexiChains.FlexiChain{Symbol}(
+        FlexiChains.niters(chain), FlexiChains.nchains(chain), dict;
+        iter_indices = FlexiChains.iter_indices(chain),
+        chain_indices = FlexiChains.chain_indices(chain),
+        sampling_time = FlexiChains.sampling_time(chain),
+    )
+end
+
+_join_name(outer, name) = isempty(outer) ? string(name) : "$outer.$name"
+
+# The name the parameters of `obj` are under: the one asked for, or the only one
+# that has them all.
+function _part_name(obj, rows, names, prefix)
+    candidates = prefix === nothing ?
+        _outer_names(names, string(first(rows).name)) : [string(prefix)]
+    found = filter(candidates) do outer
+        all(row -> _join_name(outer, row.name) in names, rows)
+    end
+    length(found) == 1 && return only(found)
+    isempty(found) && _throw_no_part(obj, rows, names, prefix)
+    return _throw_several_parts(obj, found)
+end
+
+function _outer_names(names, name)
+    inner = "." * name
+    outer = [chopsuffix(n, inner) for n in names if endswith(n, inner)]
+    name in names && push!(outer, "")
+    return sort!(String.(outer))
+end
+
+@noinline function _throw_no_part(obj, rows, names, prefix)
+    under = prefix === nothing ? "" : " under the prefix `$prefix`"
+    throw(
+        ArgumentError(
+            "the chain does not have every parameter of $(_kind(obj))" *
+                "$under. It needs $(join([row.name for row in rows], ", ")) " *
+                "and has $(join(sort!(collect(names)), ", "))."
+        )
+    )
+end
+@noinline function _throw_several_parts(obj, found)
+    shown = [isempty(outer) ? "\"\"" : outer for outer in found]
+    throw(
+        ArgumentError(
+            "the chain has the parameters of $(_kind(obj)) under several " *
+                "names: $(join(shown, ", ")). Choose one with `prefix`."
+        )
+    )
+end
+
 # The fallback for a chain argument no typed method matched: with
 # `FlexiChains` always in the session, that can only be the wrong chain type.
 function _wrong_chain_type(f::Symbol, chain)

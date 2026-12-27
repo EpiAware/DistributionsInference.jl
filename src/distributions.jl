@@ -105,7 +105,7 @@ function _rebuild_family(d, x)
     n = _n_estimable(d)
     length(x) == n || throw(
         DimensionMismatch(
-            "$(nameof(typeof(d))) has $n estimated parameter(s), got a flat " *
+            "$(_kind(d)) has $n estimated parameter(s), got a flat " *
                 "vector of length $(length(x))"
         )
     )
@@ -133,12 +133,9 @@ function _is_law(obj)
 end
 _is_law(d::Distributions.Uniform) = d.a < d.b
 
-# A truncated law is fitted through the law it truncates. The mass kept of a
-# plain law needs an AD-safe `cdf`.
+# A truncated law is fitted through the law it truncates.
 _inner(d::Distributions.Truncated) = d.untruncated
 function reconstruct_rows(d::Distributions.Truncated, x::AbstractVector)
     law = reconstruct_rows(d.untruncated, x)
-    _is_family(d.untruncated) &&
-        return truncated_ad_safe(law, d.lower, d.upper)
-    return Distributions.truncated(law; lower = d.lower, upper = d.upper)
+    return truncated_ad_safe(law, d.lower, d.upper)
 end

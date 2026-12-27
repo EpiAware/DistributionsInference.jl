@@ -10,6 +10,40 @@
 # that category can name another entry; every other scenario runs under the
 # strict one.
 @testsnippet BackendGradients begin
+    using DistributionsInference: to_wren
+    using DistributionsInference.Distributions: Beta
+    using Wren: Wren, @addloglikelihood, @wren
+
+    @wren function parts_model(effect_part, delay_part, counts, days)
+        rate = effect ~ effect_part
+        law = delay ~ delay_part
+        share ~ Beta(2.0, 2.0)
+        @addloglikelihood ADFixtures.score_parts(
+            rate, law, share, counts, eachcol(days)
+        )
+    end
+
+    # A model compiles its tape once, and is used at more than one point.
+    function test_wren_parts(name)
+        effects, delay, counts, records = ADFixtures.part_data()
+        model = parts_model(
+            to_wren(effects), to_wren(delay), counts, stack(records)
+        )
+        backend = only(b.backend for b in REG.backends() if b.name == name)
+        taken = Wren.VecModel(model, backend)
+        reference = Wren.VecModel(model, AutoForwardDiff())
+        points = (
+            [0.3, -0.2, -0.4, 0.7, 0.1, 0.4, -0.2, 0.4],
+            [-1.0, 0.5, 0.2, -0.3, 0.6, -0.1, 0.3, -0.9],
+        )
+        for x in points
+            value, gradient = Wren.lp_and_grad(taken, x)
+            expected = Wren.lp_and_grad(reference, x)
+            @test value ≈ expected[1]
+            @test gradient ≈ expected[2]
+        end
+    end
+
     function test_gradients(name; dynamicppl = name)
         loose = (; rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL)
         tight = (; rtol = AD_RTOL, atol = AD_ATOL)
@@ -23,6 +57,7 @@
                 )
             end
         end
+        @testset "wren" test_wren_parts(name)
     end
 end
 

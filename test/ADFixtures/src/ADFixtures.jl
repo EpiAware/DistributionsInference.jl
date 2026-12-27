@@ -917,7 +917,75 @@ function _dynamicppl_scenarios(; with_reference::Bool)
             with_reference = with_reference
         )
     )
+    effects, tree, counts, records = part_data()
+    parts_ldf = DynamicPPL.LogDensityFunction(
+        _parts_model(
+            DistributionsInference.to_turing(effects),
+            DistributionsInference.to_turing(tree), counts, records
+        )
+    )
+    push!(
+        out,
+        _scenario(
+            _turing_target, [0.3, -0.2, 0.7, 2.0, 1.1, 0.4, 0.8, 0.6],
+            (Constant(parts_ldf),), "to_turing parts of a larger model";
+            with_reference = with_reference
+        )
+    )
     return out
+end
+
+"""
+Two objects for a larger model, with counts and event times it scores: fitted
+values from an array of parameters, as a formula gives, and an event tree.
+"""
+function part_data()
+    delay = uncertain(sequential(:a => Gamma(2.0, 1.0), :b => LogNormal()))
+    return (
+        Effects([1.0 0.0; 0.0 1.0; 1.0 1.0]), delay, [2, 1, 4],
+        [[1.0, 2.5], [0.4, 1.2]],
+    )
+end
+
+DynamicPPL.@model function _parts_model(effects, tree, counts, records)
+    effect ~ DynamicPPL.to_submodel(effects)
+    delay ~ DynamicPPL.to_submodel(tree)
+    share ~ Beta(2.0, 2.0)
+    DynamicPPL.@addlogprob! score_parts(effect, delay, share, counts, records)
+    return nothing
+end
+
+"What a larger model adds for `part_data`, beside the priors."
+function score_parts(rate, law, share, counts, records)
+    total = sum(eachindex(counts)) do i
+        logpdf(Poisson(share * rate[i]), counts[i])
+    end
+    for record in records
+        total += logpdf(law, record)
+    end
+    return total
+end
+
+struct Effects
+    x::Matrix{Float64}
+end
+DistributionsInference.parameter_rows(::Effects) = [
+    (
+        name = Symbol("place.z"), value = [0.1, 0.2],
+        prior = product_distribution([Normal(), Normal()]),
+        support = (-Inf, Inf),
+    ),
+    (
+        name = Symbol("place.σ"), value = 0.5, prior = Exponential(1.0),
+        support = (0.0, Inf),
+    ),
+]
+function DistributionsInference.reconstruct_rows(
+        effects::Effects, x::AbstractVector
+    )
+    return map(eachrow(effects.x)) do row
+        exp(x[3] * (row[1] * x[1] + row[2] * x[2]))
+    end
 end
 
 DynamicPPL.@model function _counts_model(fit, days, counts)

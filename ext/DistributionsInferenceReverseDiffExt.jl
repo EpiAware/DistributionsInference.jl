@@ -5,8 +5,8 @@
 module DistributionsInferenceReverseDiffExt
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
-    UnconstrainedLogDensity, _flatten, _on_an_end, _out_of_range, _score,
-    _score_law, estimated_rows, template, to_unconstrained
+    UnconstrainedLogDensity, _on_an_end, _out_of_range, _score, _score_law,
+    _template_values, template, to_unconstrained
 using EpiAwareADTools: primal
 using ReverseDiff: ReverseDiff, TrackedReal, track, value
 
@@ -76,12 +76,11 @@ end
     )
 end
 
-_start_values(obj) = float(_flatten([row.value for row in estimated_rows(obj)]))
-_start_point(prob) = _start_values(template(prob))
+_start_point(prob) = _template_values(template(prob))
 # A value on the end of its range has no unconstrained image.
 function _start_point(prob::UnconstrainedLogDensity)
     (; bounds) = prob.prob
-    values = _start_values(template(prob))
+    values = _template_values(template(prob))
     outside = _out_of_range(bounds, values) || _on_an_end(bounds, values)
     return outside ? nothing : to_unconstrained(prob, values)
 end
@@ -103,7 +102,7 @@ function DistributionsInference._checked_score_law(
         template, scored_data, loglik, bounds, extra_state, concrete_fields,
         x::_TrackedVector
     )
-    return _checked_pair(x, () -> _start_values(template)) do y
+    return _checked_pair(x, () -> _template_values(template)) do y
         _score_law(
             template, scored_data, loglik, bounds, extra_state,
             concrete_fields, y

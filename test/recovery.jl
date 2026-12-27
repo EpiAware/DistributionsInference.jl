@@ -56,3 +56,39 @@
         end
     end
 end
+
+# Each delay is in whole days and seen only if it ends within its follow-up.
+# The parameters of the two stages are not known apart, but their sum is.
+@testitem "delays seen for a limited time recover a convolution" setup = [
+    Fits, OptimFit,
+] begin
+    using CensoredDistributions: double_interval_censored
+    using ConvolvedDistributions: convolved
+    using ForwardDiff, Random
+    using Optim.ADTypes: AutoForwardDiff
+
+    truth = convolved(Gamma(2.0, 1.0), Exponential(2.0))
+    rng = Xoshiro(4)
+    drawn = [
+        (; delay = floor(rand(rng) + rand(rng, truth)), upper = rand(rng, 5:15))
+            for _ in 1:700
+    ]
+    records = filter(r -> r.delay < r.upper, drawn)
+    delays = [r.delay for r in records]
+    uppers = [r.upper for r in records]
+    function loglik(law, delays)
+        observed = double_interval_censored(
+            law, Uniform(0, 1); upper = uppers, interval = 1
+        )
+        return logpdf(observed, delays)
+    end
+    template = convolved(Gamma(1.5, 1.5), Exponential(1.0))
+    prob = to_logdensity(template, delays; loglik, unconstrained = true)
+    result = Optim.optimize(
+        z -> -LogDensityProblems.logdensity(prob, z), to_unconstrained(prob),
+        LBFGS(); autodiff = AutoForwardDiff()
+    )
+    fit = from_inference(prob, Optim.minimizer(result))
+    @test mean(fit) ≈ mean(truth) rtol = 0.1
+    @test median(fit) ≈ median(truth) rtol = 0.1
+end
