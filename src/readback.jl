@@ -100,7 +100,9 @@ function _wrong_chain_type(f::Symbol, chain)
             "`$f` has no method for a chain of type $(typeof(chain)): it " *
                 "reads a `FlexiChains.FlexiChain` keyed by the estimated " *
                 "rows' dotted names, or a `VarName`-keyed chain once " *
-                "`DynamicPPL` is loaded alongside it."
+                "`DynamicPPL` is loaded alongside it. Values from an " *
+                "optimiser are read with their problem and no reducer, as in " *
+                "`from_inference(prob, x)`."
         )
     )
 end

@@ -184,6 +184,7 @@ function _flat_prior(row)
         return isempty(dims) ? flat :
             Distributions.product_distribution(fill(flat, dims))
     end
+    _check_prior(row.name, row.prior)
     size(row.prior) == dims || _throw_prior_size(row, dims)
     return row.prior
 end

@@ -35,7 +35,9 @@ parameter_rows(Gamma(2.0, 1.0))
 
 `parameter_rows` sets the estimation boundary.
 A row carrying a prior is estimated; a row with `prior = nothing` stays at its value.
-The built-in rows carry a weakly informative default prior, which `with_priors` overrides per parameter, with `nothing` to hold one at its value.
+The built-in rows carry a default prior centred on the value you give and as wide as it, or 1 if that is wider, so the starting `Gamma(2.0, 1.0)` also sets the priors.
+The prior of a probability is uniform.
+`with_priors` overrides them per parameter, with `nothing` to hold one at its value.
 
 `to_logdensity` packages a template distribution and the data into a log-density over the estimated rows.
 With `unconstrained = true` it is on the unconstrained scale, so an optimiser needs no support guard.

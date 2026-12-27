@@ -109,8 +109,9 @@ function _effect_layer(d)
     layers = filter(l -> l isa Modified, _layers(d))
     length(layers) <= 1 || throw(
         ArgumentError(
-            "$(typeof(d)) has $(length(layers)) hazard-effect layers; " *
-                "fitting effect parameters supports one `Modified` layer"
+            "$(nameof(typeof(d))) has $(length(layers)) hazard-effect " *
+                "layers; fitting effect parameters supports one `Modified` " *
+                "layer"
         )
     )
     return isempty(layers) ? nothing : only(layers)
@@ -197,8 +198,8 @@ function _one_layer(d, ::Type{T}) where {T}
     layers = filter(l -> l isa T, _layers(d))
     length(layers) <= 1 || throw(
         ArgumentError(
-            "$(typeof(d)) has $(length(layers)) `$(nameof(T))` layers; " *
-                "their rows would share names"
+            "$(nameof(typeof(d))) has $(length(layers)) `$(nameof(T))` " *
+                "layers; their rows would share names"
         )
     )
     return isempty(layers) ? nothing : only(layers)
@@ -286,7 +287,8 @@ function reconstruct_rows(d::AbstractModifiedDistribution, x::AbstractVector)
     n = length(x) - _effect_count(layer)
     n >= 0 || throw(
         DimensionMismatch(
-            "$(typeof(d)) needs at least $(_effect_count(layer)) effect " *
+            "$(nameof(typeof(d))) needs at least " *
+                "$(_effect_count(layer)) effect " *
                 "parameters, got a flat vector of length $(length(x))"
         )
     )

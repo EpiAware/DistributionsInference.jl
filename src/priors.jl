@@ -147,7 +147,7 @@ function with_priors(
         get(chosen, row.name, nothing) !== nothing && row.prior === nothing &&
             throw(
             ArgumentError(
-                "with_priors: $(repr(row.name)) is fixed by $(typeof(obj)) " *
+                "with_priors: $(repr(row.name)) is fixed by $(_kind(obj)) " *
                     "(its `prior` is `nothing`), and `reconstruct_rows` does " *
                     "not read it, so a prior cannot be attached from outside"
             )
@@ -183,6 +183,16 @@ function with_priors(
     end
 end
 
+# Priors in any other form, such as `"onset.alpha" => prior`.
+with_priors(obj, overrides...; keywords...) = throw(
+    ArgumentError(
+        "with_priors takes each prior by the name of its parameter, as in " *
+            "`with_priors(obj; alpha = prior)`, or " *
+            "`with_priors(obj, Symbol(\"onset.alpha\") => prior)` for a name " *
+            "with a dot"
+    )
+)
+
 # The prior chosen for each name, from the pairs and the keywords.
 function _overrides(obj, rows, pairs, keywords)
     names = [row.name for row in rows]
@@ -198,12 +208,13 @@ function _overrides(obj, rows, pairs, keywords)
         name in names || throw(
             ArgumentError(
                 "with_priors: $(repr(name)) is not a parameter of " *
-                    "$(typeof(obj)); its parameters are $names"
+                    "$(_kind(obj)); its parameters are $names"
             )
         )
         haskey(chosen, name) && throw(
             ArgumentError("with_priors: $(repr(name)) is given twice")
         )
+        _check_prior(name, prior)
         chosen[name] = prior
     end
     return chosen
@@ -268,6 +279,8 @@ function _with_held(held::_HeldValues, x)
 end
 _is_held(::Nothing, name) = false
 _is_held(held::_HeldValues, name) = name in held.names
+
+_kind(w::WithPriors) = _kind(w.obj)
 
 parameter_rows(w::WithPriors) = w.rows
 # `obj` decides which rows are estimated: a centred pooled row is, although it

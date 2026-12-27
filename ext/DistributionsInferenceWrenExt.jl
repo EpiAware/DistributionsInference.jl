@@ -75,7 +75,8 @@ function _wren_to_symbol_chain(obj, chain::FlexiChains.FlexiChain{<:VarName})
         ]
         isempty(missing_names) || throw(
             ArgumentError(
-                "Wren chain parameter `$vn` is missing $(typeof(obj))'s " *
+                "Wren chain parameter `$vn` is missing " *
+                    "$(nameof(typeof(obj)))'s " *
                     "estimated parameter(s) $missing_names"
             )
         )
