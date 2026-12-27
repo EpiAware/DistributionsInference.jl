@@ -32,8 +32,20 @@ an estimated row's dotted `name` (e.g. `Symbol(\"onset.shape\")`) becomes the
 through [`from_inference`](@ref) and
 [`to_parameters`](@ref) unchanged.
 
-The model returns the law built from its parameters, so a larger model can take
-it in as a submodel and use the law.
+`to_turing(obj)`, with no data, is a part of a larger model.
+With `part = to_turing(obj)` and `law ~ to_submodel(part)` in that model, the
+parameters are drawn from their priors as `law.shape`, no likelihood is added,
+and `law` is what [`reconstruct_rows`](@ref) returns.
+Where the parameters give no law the log-density is `-Inf` and `law` is the one
+at the values in `obj`, so the larger model needs no check of its own.
+Build the part once, outside the larger model, and pass it in.
+Building it in the body repeats that work at every evaluation, and Enzyme
+reverse cannot differentiate it.
+It takes any `obj` with [`parameter_rows`](@ref) and
+[`reconstruct_rows`](@ref), and no keywords.
+
+A model with data also returns the law built from its parameters, so a larger
+model can take it in as a submodel and use the law.
 Where the parameters give no law, it returns `nothing` and the log-density is
 `-Inf`.
 Under ReverseDiff it returns the law at the values in `obj` there instead,
@@ -59,10 +71,11 @@ This method is available only when `DynamicPPL` is loaded.
 # Arguments
 - `obj`: the template fittable object, carrying its [`parameter_rows`](@ref).
 - `data`: the observed records scored by `loglik`.
+  Leave it out for a part of a larger model.
 
 # Keyword Arguments
 - `prefix`: the outer submodel variable name the sites are namespaced under
-  (default `:d`), matching the readback prefix.
+  (default `:d`).
 - `loglik`: a reducer `(obj, data) -> Real` scoring `data` against the
   reconstructed object (default: sum of `logpdf(obj, record)`), the same
   default [`to_logdensity`](@ref) uses.
@@ -118,8 +131,8 @@ function to_turing end
 # takes exactly `(obj, data)`, so this trails a `Vararg` to stay strictly less
 # specific than it. With the extension loaded it is reached only by a call with
 # extra positional arguments, which this verb does not take.
-function to_turing(obj, data, rest...; kwargs...)
-    isempty(rest) && return _extension_required(
+function to_turing(obj, rest...; kwargs...)
+    length(rest) < 2 && return _extension_required(
         :to_turing, "DynamicPPL",
         "DistributionsInferenceDynamicPPLExt"
     )

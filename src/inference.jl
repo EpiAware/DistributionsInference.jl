@@ -163,6 +163,9 @@ of `obj`, as in `from_inference(prob, draws)`.
 They are taken on its own scale, so those of
 `to_logdensity(obj, data; unconstrained = true)` are mapped back first.
 A raw draw outside the range of its parameter is an `ArgumentError`.
+The chain of a larger model is read for the parameters of `obj` alone, whatever
+name they are under.
+Where several parts have the same parameters, `prefix` chooses one.
 An object that estimates nothing has no draws to read, and is an
 `ArgumentError`.
 
@@ -178,6 +181,8 @@ An object that estimates nothing has no draws to read, and is an
   (default `false`).
 - `nchains`: raw-draws form only; splits the pooled columns into this many
   equal chains, chain-major (default `1`).
+- `prefix`: `VarName`-keyed chains only; the name `obj` has in a larger model,
+  as `:delay` for `delay.shape` (default: the only one that fits).
 - `rng`: the random-number generator used when `draws` is an `Integer`
   (default `Random.default_rng()`).
 
@@ -342,6 +347,8 @@ the `nchains` keyword.
   [`from_inference`](@ref) for the four accepted forms and the
   chain-major pooling caveat.
 - `nchains`: raw-draws form only (default `1`).
+- `prefix`: the name `obj` has in the chain of a larger model; see
+  [`from_inference`](@ref).
 - `rng`: used when `draws` is an `Integer` (default `Random.default_rng()`).
 
 An object that estimates nothing ([`estimated_rows`](@ref)`(obj)` empty) has

@@ -42,8 +42,11 @@ function _check_keywords(fn::Symbol, kwargs, valid::Tuple{Vararg{Symbol}})
         key in valid && continue
         throw(
             ArgumentError(
-                "`$fn` got an unknown keyword `$key`; the valid keywords are " *
-                    join(["`$k`" for k in valid], ", ")
+                "`$fn` got an unknown keyword `$key`; " * (
+                    isempty(valid) ? "it takes none here" :
+                        "the valid keywords are " *
+                        join(["`$k`" for k in valid], ", ")
+                )
             )
         )
     end

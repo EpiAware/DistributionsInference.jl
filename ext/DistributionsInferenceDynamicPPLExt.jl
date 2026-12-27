@@ -9,7 +9,8 @@ module DistributionsInferenceDynamicPPLExt
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
     to_logdensity, estimated_rows, _require_estimated, _checked_score_law,
-    flat_priors, _check_keywords, _dimension, _write_slot!
+    flat_priors, _check_keywords, _dimension, _write_slot!, _part_chain,
+    _part_problem, _template_values, _usable_law
 import DistributionsInference: from_inference, to_parameters, to_turing
 using Distributions: Gamma, mean
 using DynamicPPL: DynamicPPL, @model, VarName
@@ -23,13 +24,11 @@ const _AbstractPPL = parentmodule(VarName)
 const _Property = _AbstractPPL.Property
 const _Iden = _AbstractPPL.Iden
 
-# Build a row's `VarName`, e.g. prefix `:d` and `Symbol("onset.shape")` give
-# `"d.onset.shape"`. The optic is folded outermost-property-first (`reverse`)
-# so the earliest segment renders nearest the prefix.
-function _row_varname(prefix::Symbol, name::Symbol)
-    segs = Tuple(Symbol(s) for s in split(string(name), "."))
-    optic = foldl((acc, s) -> _Property{s}(acc), reverse(segs); init = _Iden())
-    return VarName{prefix}(optic)
+# A row's `VarName`, as `d.onset.shape` for `Symbol("d.onset.shape")`.
+function _row_varname(name::Symbol)
+    outer, inner... = Symbol.(split(string(name), "."))
+    optic = foldr((s, child) -> _Property{s}(child), inner; init = _Iden())
+    return VarName{outer}(optic)
 end
 
 # Dispatch one runtime-named prior site directly through DynamicPPL's
@@ -37,20 +36,17 @@ end
 # `contextual_isfixed` and `contextual_isassumption` preserves `DynamicPPL.fix`
 # and `DynamicPPL.condition` semantics alongside ordinary sampling.
 function _assume_or_observe!!(context, dist, vn, vi)
-    if DynamicPPL.contextual_isfixed(context, vn)
-        val = DynamicPPL.getfixed_nested(
-            context, DynamicPPL.prefix(context, vn)
-        )
-        return val, vi
-    elseif DynamicPPL.contextual_isassumption(context, vn)
+    # The context knows a parameter by its name in the whole model.
+    whole = DynamicPPL.prefix(context, vn)
+    if DynamicPPL.contextual_isfixed(context, whole)
+        return DynamicPPL.getfixed_nested(context, whole), vi
+    elseif DynamicPPL.contextual_isassumption(context, whole)
         return DynamicPPL.tilde_assume!!(
             context, DynamicPPL.check_tilde_rhs(dist), vn,
             DynamicPPL.NoTemplate(), vi
         )
     else
-        supplied = DynamicPPL.getconditioned_nested(
-            context, DynamicPPL.prefix(context, vn)
-        )
+        supplied = DynamicPPL.getconditioned_nested(context, whole)
         return DynamicPPL.tilde_observe!!(
             context, DynamicPPL.check_tilde_rhs(dist), supplied, vn,
             DynamicPPL.NoTemplate(), vi
@@ -95,7 +91,9 @@ end
 # The body of the model, as a call of its own so that the model function is
 # small enough to be inlined. A call to that copies the model, with the data
 # beside the parameters, which Enzyme reverse refuses without runtime activity.
-@noinline function _draw_and_score(context, vi, prob, priors, vns, slots)
+@noinline function _draw_and_score(
+        context, vi, prob, priors, vns, slots, values
+    )
     first_param, vi = _assume_or_observe!!(
         context, first(priors), first(vns), vi
     )
@@ -106,12 +104,14 @@ end
         prob.obj, prob.scored_data, prob.loglik, prob.bounds, prob.extra_state,
         prob.concrete_fields, θ
     )
-    return law, score, vi
+    return _usable_law(law, prob.obj, values, θ), score, vi
 end
 
-@model function _fit_turing_model(prob::FitLogDensity, priors, vns, slots)
+@model function _fit_turing_model(
+        prob::FitLogDensity, priors, vns, slots, values
+    )
     law, score, __varinfo__ = _draw_and_score(
-        __model__.context, __varinfo__, prob, priors, vns, slots
+        __model__.context, __varinfo__, prob, priors, vns, slots, values
     )
     DynamicPPL.@addlogprob! score
     return law
@@ -125,52 +125,42 @@ function to_turing(
     _check_keywords(:to_turing, kwargs, (:prefix, :loglik))
     _require_estimated(:to_turing, obj)
     prob = to_logdensity(obj, data; loglik = loglik)
-    vns = map(row -> _row_varname(prefix, row.name), estimated_rows(obj))
+    return _turing_model(
+        prob, name -> _row_varname(Symbol(prefix, ".", name)), nothing
+    )
+end
+
+# With no data the model is a part of a larger one.
+function to_turing(obj; kwargs...)
+    _check_keywords(:to_turing, kwargs, ())
+    _require_estimated(:to_turing, obj)
+    return _turing_model(
+        _part_problem(obj), _row_varname, _template_values(obj)
+    )
+end
+
+function _turing_model(prob, varname, values)
+    vns = map(row -> varname(row.name), estimated_rows(prob.obj))
     return _fit_turing_model(
-        prob, Tuple(flat_priors(prob)), Tuple(vns), Tuple(prob.slots)
+        prob, Tuple(flat_priors(prob)), Tuple(vns), Tuple(prob.slots), values
     )
 end
 
 # --- Reading a chain back ----------------------------------------------------
 
-# Rename a `VarName`-keyed chain's parameters onto the estimated rows' dotted
-# `Symbol` names, the keying the `Symbol`-chain readback expects.
 function _to_symbol_chain(
-        obj, chain::FlexiChains.FlexiChain{<:VarName},
-        prefix::Symbol
+        obj, chain::FlexiChains.FlexiChain{<:VarName}, prefix
     )
-    lookup = Dict(
-        _row_varname(prefix, row.name) => row.name
-            for row in estimated_rows(obj)
+    columns = Dict{String, Any}(
+        string(vn) => () -> Matrix(chain[vn])
+            for vn in FlexiChains.parameters(chain)
     )
-    if isempty(FlexiChains.parameters(chain))
-        # `FlexiChains.map_parameters` infers `Union{}` as the key type on a
-        # chain with zero parameters, and a `FlexiChain{Union{}}` stack
-        # overflows on its own reconstruction, so build the empty chain here.
-        # The guard is on the chain, not on `obj`'s rows: an `obj` with
-        # estimated rows against an empty chain is a mismatch and must still
-        # reach the readback's `has_parameter` check.
-        return FlexiChains.FlexiChain{Symbol}(
-            FlexiChains.niters(chain), FlexiChains.nchains(chain),
-            Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
-        )
-    end
-    return FlexiChains.map_parameters(chain) do vn
-        haskey(lookup, vn) || throw(
-            ArgumentError(
-                "chain parameter $vn is not one of $(nameof(typeof(obj)))'s " *
-                    "estimated rows at prefix $(repr(prefix))"
-            )
-        )
-        lookup[vn]
-    end
+    return _part_chain(obj, chain, columns, prefix)
 end
 
-# `prefix` must match the one `to_turing` was called with; every
-# other keyword forwards to the `Symbol`-keyed method.
 function from_inference(
         obj, chain::FlexiChains.FlexiChain{<:VarName}, reduction = nothing;
-        prefix::Symbol = :d, kwargs...
+        prefix = nothing, kwargs...
     )
     symbol_chain = _to_symbol_chain(obj, chain, prefix)
     return from_inference(obj, symbol_chain, reduction; kwargs...)
@@ -178,7 +168,7 @@ end
 
 function to_parameters(
         obj, chain::FlexiChains.FlexiChain{<:VarName};
-        prefix::Symbol = :d, kwargs...
+        prefix = nothing, kwargs...
     )
     symbol_chain = _to_symbol_chain(obj, chain, prefix)
     return to_parameters(obj, symbol_chain; kwargs...)
@@ -191,8 +181,8 @@ end
     template = Gamma(2.0, 1.0)
     chain = FlexiChains.FlexiChain{VarName}(
         2, 1, Dict(
-            FlexiChains.Parameter(_row_varname(:d, name)) => [2.0; 2.1;;]
-                for name in (:alpha, :theta)
+            FlexiChains.Parameter(_row_varname(name)) => [2.0; 2.1;;]
+                for name in (Symbol("d.alpha"), Symbol("d.theta"))
         )
     )
     @compile_workload begin

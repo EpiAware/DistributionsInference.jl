@@ -6,7 +6,7 @@ module DistributionsInferenceBijectorsExt
 using DistributionsInference: DistributionsInference, FitLogDensity,
     UnconstrainedLogDensity, estimated_rows, template, flat_priors, _dimension,
     _flatten, _group_read, _read_slot, _write_slot!,
-    _check_keywords, _parameter_draws, _Problem, _RawDraws
+    _check_keywords, _kind, _parameter_draws, _Problem, _RawDraws
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 using Distributions: Gamma, MvNormal
 using FlexiChains: FlexiChains
@@ -73,7 +73,7 @@ end
 @noinline function _throw_no_flat_transform(prior)
     throw(
         ArgumentError(
-            "the values of a $(nameof(typeof(prior))) are not free to vary " *
+            "the values of a $(_kind(prior)) are not free to vary " *
                 "one by one, so it has no unconstrained form of the same " *
                 "size here"
         )
@@ -142,10 +142,10 @@ function DistributionsInference.to_parameter_distribution(
         draws = nothing, rng = Random.default_rng(), kwargs...
     )
     _check_keywords(
-        :to_parameter_distribution, kwargs, (:draws, :rng)
+        :to_parameter_distribution, kwargs, (:draws, :prefix, :rng)
     )
     nt = DistributionsInference.to_parameters(
-        obj, chain; draws = draws, rng = rng
+        obj, chain; draws = draws, rng = rng, kwargs...
     )
     cols = values(nt)
     n = length(first(cols))

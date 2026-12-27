@@ -12,7 +12,7 @@ module DistributionsInferenceReparameterisedDistributionsExt
 
 using ReparameterisedDistributions: ReparameterisedDistributions,
     Reparameterised, parameter_support, reparameterise
-using DistributionsInference: DistributionsInference
+using DistributionsInference: DistributionsInference, _kind
 import DistributionsInference: parameter_rows, reconstruct_rows
 
 function parameter_rows(d::Reparameterised{D, names, N}) where {D, names, N}
@@ -31,7 +31,7 @@ function reconstruct_rows(
     ) where {D, names, N}
     length(x) == N || throw(
         DimensionMismatch(
-            "$(nameof(typeof(d))) has $N estimated parameters, got " *
+            "$(_kind(d)) has $N estimated parameters, got " *
                 "a flat vector " *
                 "of length $(length(x))"
         )

@@ -10,6 +10,40 @@
 # that category can name another entry; every other scenario runs under the
 # strict one.
 @testsnippet BackendGradients begin
+    using DistributionsInference: to_wren
+    using DistributionsInference.Distributions: Beta
+    using Wren: Wren, @addloglikelihood, @wren
+
+    @wren function parts_model(effect_part, delay_part, counts, days)
+        rate = effect ~ effect_part
+        law = delay ~ delay_part
+        share ~ Beta(2.0, 2.0)
+        @addloglikelihood ADFixtures.score_parts(
+            rate, law, share, counts, eachcol(days)
+        )
+    end
+
+    # A model compiles its tape once, and is used at more than one point.
+    function test_wren_parts(name)
+        effects, delay, counts, records = ADFixtures.part_data()
+        model = parts_model(
+            to_wren(effects), to_wren(delay), counts, stack(records)
+        )
+        backend = only(b.backend for b in REG.backends() if b.name == name)
+        taken = Wren.VecModel(model, backend)
+        reference = Wren.VecModel(model, AutoForwardDiff())
+        points = (
+            [0.3, -0.2, -0.4, 0.7, 0.1, 0.4, -0.2, 0.4],
+            [-1.0, 0.5, 0.2, -0.3, 0.6, -0.1, 0.3, -0.9],
+        )
+        for x in points
+            value, gradient = Wren.lp_and_grad(taken, x)
+            expected = Wren.lp_and_grad(reference, x)
+            @test value ≈ expected[1]
+            @test gradient ≈ expected[2]
+        end
+    end
+
     function test_gradients(name; dynamicppl = name)
         loose = (; rtol = AD_QUADRATURE_RTOL, atol = AD_QUADRATURE_ATOL)
         tight = (; rtol = AD_RTOL, atol = AD_ATOL)
@@ -23,6 +57,7 @@
                 )
             end
         end
+        @testset "wren" test_wren_parts(name)
     end
 end
 
@@ -214,25 +249,36 @@ end
 @testitem "ReverseDiff (compiled) replays a model that uses the law" tags = [
     :ad, :reversediff_compiled,
 ] setup = [ADHelpers] begin
-    model = only(
-        s for s in ADFixtures.scenarios(; category = :dynamicppl)
-            if occursin("larger model", s.name)
+    # The point a model starts from, moved in each parameter, and moved off the
+    # range of the parameter at `outside`.
+    outside = (
+        "to_turing law used in a larger model" => (1, 2),
+        "to_turing parts of a larger model" => (3, 5),
     )
-    score(x) = model.f(x, map(c -> c.data, model.contexts)...)
-    points = ([2.0, 1.5], [1.2, 0.7], [3.0, 0.4])
-    for recorded in points
-        tape = ReverseDiff.compile(ReverseDiff.GradientTape(score, recorded))
-        for x in (points..., [-1.0, 1.0], [2.0, -0.5])
-            result = ReverseDiff.DiffResults.GradientResult(x)
-            ReverseDiff.gradient!(result, tape, x)
-            value = ReverseDiff.DiffResults.value(result)
-            gradient = ReverseDiff.DiffResults.gradient(result)
-            if all(>(0), x)
-                @test value ≈ score(x)
-                @test gradient ≈ ForwardDiff.gradient(score, x)
-            else
-                @test value == score(x) == -Inf
-                @test all(isfinite, gradient)
+    models = ADFixtures.scenarios(; category = :dynamicppl)
+    for (name, moved) in outside
+        model = only(m for m in models if m.name == name)
+        score(x) = model.f(x, map(c -> c.data, model.contexts)...)
+        points = (model.x, 0.6 .* model.x, 1.4 .* model.x)
+        off = map(moved) do i
+            setindex!(copy(model.x), -0.5, i)
+        end
+        for recorded in points
+            tape = ReverseDiff.compile(
+                ReverseDiff.GradientTape(score, recorded)
+            )
+            for x in (points..., off...)
+                result = ReverseDiff.DiffResults.GradientResult(x)
+                ReverseDiff.gradient!(result, tape, x)
+                value = ReverseDiff.DiffResults.value(result)
+                gradient = ReverseDiff.DiffResults.gradient(result)
+                if x in points
+                    @test value ≈ score(x)
+                    @test gradient ≈ ForwardDiff.gradient(score, x)
+                else
+                    @test value == score(x) == -Inf
+                    @test all(isfinite, gradient)
+                end
             end
         end
     end

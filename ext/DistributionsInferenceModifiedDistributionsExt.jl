@@ -19,7 +19,7 @@
 module DistributionsInferenceModifiedDistributionsExt
 
 using Distributions: logpdf, partype
-using DistributionsInference: DistributionsInference
+using DistributionsInference: DistributionsInference, _kind
 using ModifiedDistributions: ModifiedDistributions,
     AbstractModifiedDistribution, Affine, ConditionedOn, Modified,
     PiecewiseEffect, PiecewiseProbability, TimeThinned, Tilted, Transformed,
@@ -58,7 +58,7 @@ _rewrap(d, inner, effect) = inner
 function _rewrap(d::AbstractModifiedDistribution, inner, effect)
     throw(
         ArgumentError(
-            "cannot rebuild a $(nameof(typeof(d))) layer around new " *
+            "cannot rebuild a $(_kind(d)) layer around new " *
                 "parameters, so a law with one cannot be fitted"
         )
     )
@@ -109,7 +109,7 @@ function _effect_layer(d)
     layers = filter(l -> l isa Modified, _layers(d))
     length(layers) <= 1 || throw(
         ArgumentError(
-            "$(nameof(typeof(d))) has $(length(layers)) hazard-effect " *
+            "$(_kind(d)) has $(length(layers)) hazard-effect " *
                 "layers; fitting effect parameters supports one `Modified` " *
                 "layer"
         )
@@ -198,7 +198,7 @@ function _one_layer(d, ::Type{T}) where {T}
     layers = filter(l -> l isa T, _layers(d))
     length(layers) <= 1 || throw(
         ArgumentError(
-            "$(nameof(typeof(d))) has $(length(layers)) `$(nameof(T))` " *
+            "$(_kind(d)) has $(length(layers)) `$(nameof(T))` " *
                 "layers; their rows would share names"
         )
     )
@@ -287,7 +287,7 @@ function reconstruct_rows(d::AbstractModifiedDistribution, x::AbstractVector)
     n = length(x) - _effect_count(layer)
     n >= 0 || throw(
         DimensionMismatch(
-            "$(nameof(typeof(d))) needs at least " *
+            "$(_kind(d)) needs at least " *
                 "$(_effect_count(layer)) effect " *
                 "parameters, got a flat vector of length $(length(x))"
         )

@@ -6,6 +6,7 @@
 using DistributionsInference, Distributions, Random
 using DistributionsInference: from_inference, to_wren
 using Wren, ForwardDiff
+using Wren: @addloglikelihood, @wren
 using AlgebraOfGraphics, CairoMakie
 
 CairoMakie.activate!(type = "png", px_per_unit = 2)
@@ -73,6 +74,35 @@ counted_chain = Wren.nuts(
     adtype = Wren.AutoForwardDiff(), progress = false
 )
 from_inference(template, counted_chain, mean)
+
+# ## Use it inside a larger model
+#
+# With no data, `to_wren` gives a part of a larger model.
+# It draws the parameters from their priors and returns the distribution, for the model to use as it likes.
+# Here two groups have delays of their own, and share a chance of being reported.
+
+@wren function two_groups(part, ys, zs, reported, total)
+    first_law = young ~ part
+    second_law = old ~ part
+    share ~ Beta(2.0, 2.0)
+    @addloglikelihood sum(logpdf.(first_law, ys))
+    @addloglikelihood sum(logpdf.(second_law, zs))
+    @addloglikelihood logpdf(Binomial(total, share), reported)
+end
+
+older = rand(Xoshiro(2), Weibull(2.0, 8.0), 100)
+larger_chain = Wren.nuts(
+    Xoshiro(1), two_groups(to_wren(template), delays, older, 70, 100), 500, 1;
+    adtype = Wren.AutoForwardDiff(), progress = false
+);
+
+# `prefix` is the name of the part to read back.
+
+from_inference(template, larger_chain, mean; prefix = :young)
+
+#
+
+from_inference(template, larger_chain, mean; prefix = :old)
 
 # ## Next
 #

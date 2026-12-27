@@ -662,6 +662,19 @@ end
     return law, _score_at_end(score, bounds, x)
 end
 
+# A part of a larger model has no data of its own, and the model goes on to use
+# its law. Where the parameters give none, the law at the values of the template
+# stands in, and the score is `-Inf`.
+_part_problem(obj) = FitLogDensity(obj, nothing, _no_loglik)
+_no_loglik(law, data) = false
+_template_values(obj) =
+    float(_flatten([row.value for row in estimated_rows(obj)]))
+_usable_law(law, obj, ::Nothing, x) = law
+function _usable_law(law, obj, values, x)
+    law === nothing || return law
+    return reconstruct_rows(obj, convert(Vector{eltype(x)}, values))
+end
+
 # A compiled ReverseDiff tape keeps the side of a branch it was recorded on, so
 # the ReverseDiff extension checks the score of each replay. `logdensity` has
 # the same check around `_score`.

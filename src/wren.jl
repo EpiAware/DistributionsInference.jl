@@ -29,6 +29,18 @@ names.
 The model returns the law built from its parameters, or `nothing` where they
 give no law and the log-density is `-Inf`, as [`to_turing`](@ref) does.
 
+`to_wren(obj)`, with no data, is a part of a larger model.
+With `part = to_wren(obj)` and `law = delay ~ part` in that model, the
+parameters are drawn from their priors as `delay.shape`, no likelihood is
+added, and `law` is what [`reconstruct_rows`](@ref) returns.
+Where the parameters give no law the log-density is `-Inf` and `law` is the one
+at the values in `obj`, so the larger model needs no check of its own.
+Build the part once, outside the larger model, and pass it in.
+Building it in the body repeats that work at every evaluation, and Enzyme
+reverse cannot differentiate it.
+It takes any `obj` with [`parameter_rows`](@ref) and
+[`reconstruct_rows`](@ref), and no keywords.
+
 An estimated row with no prior of its own (`prior === nothing`, scored through
 [`extra_logprior`](@ref)) has a flat density on its `support`.
 Drawing it from the prior alone gives a start point, not a prior draw.
@@ -39,13 +51,14 @@ Because `Wren.nuts` evaluates `reconstruct_rows` under automatic
 differentiation, each estimated field of `obj`'s type must be generically typed
 (`<: Real`).
 
-The parameter block is always named `θ`, so unlike
+The parameter block of a model with data is always named `θ`, so unlike
 [`to_turing`](@ref) there is no `prefix` keyword.
 This method is available only when `Wren` is loaded.
 
 # Arguments
 - `obj`: the template fittable object, carrying its [`parameter_rows`](@ref).
 - `data`: the observed records scored by `loglik`.
+  Leave it out for a part of a larger model.
 
 # Keyword Arguments
 - `loglik`: a reducer `(obj, data) -> Real` scoring `data` against the
@@ -100,8 +113,8 @@ fitted.scale
 "
 function to_wren end
 
-function to_wren(obj, data, rest...; kwargs...)
-    isempty(rest) && return _extension_required(
+function to_wren(obj, rest...; kwargs...)
+    length(rest) < 2 && return _extension_required(
         :to_wren, "Wren", "DistributionsInferenceWrenExt"
     )
     return _model_only(:to_wren, "`Wren.nuts(rng, model, niters)`")
