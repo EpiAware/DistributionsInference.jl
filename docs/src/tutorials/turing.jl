@@ -44,8 +44,8 @@ keys(VarInfo(model))
 @model function two_groups(part, ys, zs)
     young ~ to_submodel(part)
     old ~ to_submodel(part)
-    @addlogprob! sum(logpdf.(young, ys))
-    return @addlogprob! sum(logpdf.(old, zs))
+    @addlogprob! sum(logpdf.(young, ys)) + sum(logpdf.(old, zs))
+    return (; young, old)
 end
 
 keys(VarInfo(two_groups(to_turing(template), delays, 2 .* delays)))
