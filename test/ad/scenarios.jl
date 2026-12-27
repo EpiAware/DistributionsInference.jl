@@ -249,25 +249,36 @@ end
 @testitem "ReverseDiff (compiled) replays a model that uses the law" tags = [
     :ad, :reversediff_compiled,
 ] setup = [ADHelpers] begin
-    model = only(
-        s for s in ADFixtures.scenarios(; category = :dynamicppl)
-            if occursin("larger model", s.name)
+    # The point a model starts from, moved in each parameter, and moved off the
+    # range of the parameter at `outside`.
+    outside = (
+        "to_turing law used in a larger model" => (1, 2),
+        "to_turing parts of a larger model" => (3, 5)
     )
-    score(x) = model.f(x, map(c -> c.data, model.contexts)...)
-    points = ([2.0, 1.5], [1.2, 0.7], [3.0, 0.4])
-    for recorded in points
-        tape = ReverseDiff.compile(ReverseDiff.GradientTape(score, recorded))
-        for x in (points..., [-1.0, 1.0], [2.0, -0.5])
-            result = ReverseDiff.DiffResults.GradientResult(x)
-            ReverseDiff.gradient!(result, tape, x)
-            value = ReverseDiff.DiffResults.value(result)
-            gradient = ReverseDiff.DiffResults.gradient(result)
-            if all(>(0), x)
-                @test value ≈ score(x)
-                @test gradient ≈ ForwardDiff.gradient(score, x)
-            else
-                @test value == score(x) == -Inf
-                @test all(isfinite, gradient)
+    models = ADFixtures.scenarios(; category = :dynamicppl)
+    for (name, moved) in outside
+        model = only(m for m in models if m.name == name)
+        score(x) = model.f(x, map(c -> c.data, model.contexts)...)
+        points = (model.x, 0.6 .* model.x, 1.4 .* model.x)
+        off = map(moved) do i
+            setindex!(copy(model.x), -0.5, i)
+        end
+        for recorded in points
+            tape = ReverseDiff.compile(
+                ReverseDiff.GradientTape(score, recorded)
+            )
+            for x in (points..., off...)
+                result = ReverseDiff.DiffResults.GradientResult(x)
+                ReverseDiff.gradient!(result, tape, x)
+                value = ReverseDiff.DiffResults.value(result)
+                gradient = ReverseDiff.DiffResults.gradient(result)
+                if x in points
+                    @test value ≈ score(x)
+                    @test gradient ≈ ForwardDiff.gradient(score, x)
+                else
+                    @test value == score(x) == -Inf
+                    @test all(isfinite, gradient)
+                end
             end
         end
     end
