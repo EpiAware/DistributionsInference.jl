@@ -75,6 +75,7 @@ rows = parameter_rows(Gamma(2.0, 1.0))
 - [`reconstruct_rows`](@ref): rebuild the distribution from a flat vector.
 "
 function parameter_rows(d::Distributions.UnivariateDistribution)
+    d isa Distributions.AbstractMixtureModel && _throw_mixture(d)
     inner = _inner(d)
     inner === nothing || return parameter_rows(inner)
     ComposedDistributions.free_leaf(d) === d || _throw_no_rows(d)
@@ -86,6 +87,16 @@ function parameter_rows(d::Distributions.UnivariateDistribution)
         return estimable === Val(true) ?
             merge(row, (; prior = default_prior(row))) : row
     end
+end
+
+@noinline function _throw_mixture(d)
+    throw(
+        ArgumentError(
+            "a mixture cannot be fitted as it stands; to fit one, write a " *
+                "type of your own with `parameter_rows` and " *
+                "`reconstruct_rows` methods"
+        )
+    )
 end
 
 # The law with its estimated parameters taken from `x`. A proposal at the edge

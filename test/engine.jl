@@ -387,3 +387,42 @@ end
     @test ForwardDiff.gradient(z -> logdensity(free, z), z) ≈
         ForwardDiff.gradient(target, z)
 end
+
+@testitem "a record that cannot be scored is named" setup = [Fits] begin
+    law = Gamma(2.0, 1.0)
+    for obj in (law, with_priors(law; theta = nothing))
+        @test_throws ["record 2", "missing", "Gamma"] to_logdensity(
+            obj, [1.0, missing]
+        )
+        @test_throws ["record 1", "\"3\""] to_logdensity(obj, ["3", "4"])
+    end
+    # Nothing is missing here, whatever the type of the vector says.
+    held = to_logdensity(law, Union{Missing, Float64}[1.0, 2.0])
+    @test isfinite(logdensity(held, [2.0, 1.0]))
+    # A likelihood of your own reads the data as it likes.
+    own(d, y) = loglikelihood(d, collect(skipmissing(y)))
+    prob = to_logdensity(law, [1.0, missing]; loglik = own)
+    @test isfinite(logdensity(prob, [2.0, 1.0]))
+
+    # An object that can score a missing record keeps it.
+    struct MissingLeaf
+        shape::Float64
+    end
+    Distributions.logpdf(d::MissingLeaf, y) =
+        ismissing(y) ? 0.0 : logpdf(Gamma(d.shape), y)
+    DistributionsInference.parameter_rows(d::MissingLeaf) =
+        [row(:shape, d.shape, shape_prior)]
+    DistributionsInference.reconstruct_rows(::MissingLeaf, x::AbstractVector) =
+        MissingLeaf(x[1])
+    for obj in (MissingLeaf(2.0), with_priors(MissingLeaf(2.0)))
+        prob = to_logdensity(obj, [1.0, missing])
+        @test isfinite(logdensity(prob, [2.0]))
+    end
+end
+
+@testitem "a mixture says that it cannot be fitted" setup = [Fits] begin
+    mixture = MixtureModel([Normal(), Normal(2.0, 1.0)])
+    for obj in (mixture, truncated(mixture; lower = 0.0))
+        @test_throws "a mixture cannot be fitted" to_logdensity(obj, data)
+    end
+end

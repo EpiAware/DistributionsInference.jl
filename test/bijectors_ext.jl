@@ -200,3 +200,35 @@ end
         @test to_parameters(prob, chain) == to_parameters(template, chain)
     end
 end
+
+@testitem "values with no density are not read as a fit" setup = [
+    Fits, OptimFit,
+] begin
+    using ComposedDistributions: sequential, uncertain
+
+    # An optimiser stays where it starts when a record is impossible.
+    law = Gamma(2.0, 1.0)
+    @test_throws ["not a fit", "record 2, -2.0", "Gamma(2.0, 1.0)"] optim_fit(
+        law, [1.0, -2.0, 3.0]
+    )
+    prob = to_logdensity(law, data)
+    @test from_inference(prob, [3.0, 1.5]) == Gamma(3.0, 1.5)
+    @test_throws ["`theta` cannot be -1.0", "prior"] from_inference(
+        prob, [2.0, -1.0]
+    )
+    narrow = with_priors(law; alpha = Uniform(1.0, 3.0))
+    @test_throws "`alpha` cannot be 4.0" from_inference(
+        to_logdensity(narrow, data), [4.0, 1.0]
+    )
+    @test_throws "do not make a law" from_inference(
+        to_logdensity(Uniform(0.0, 9.0), data), [5.0, 1.0]
+    )
+    @test_throws "`loglik` or the extra prior" from_inference(
+        to_logdensity(law, data; loglik = (d, y) -> -Inf), [2.0, 1.0]
+    )
+    tree = uncertain(sequential(:a => law, :b => law))
+    records = [(a = 1.0, b = 2.0), (a = 1.0, b = -2.0)]
+    @test_throws ["record 2", "b = -2.0"] from_inference(
+        to_logdensity(tree, records), [2.0, 1.0, 2.0, 1.0]
+    )
+end

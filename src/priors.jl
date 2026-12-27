@@ -300,6 +300,8 @@ function extra_logprior(w::WithPriors, reconstructed, x, state)
         w.obj, reconstructed, _with_held(w.held, x), state
     )
 end
+_check_records(w::WithPriors, data::AbstractVector) =
+    _check_records(w.obj, data)
 function _prepare_default_loglik_data(w::WithPriors, data)
     return _prepare_default_loglik_data(w.obj, data)
 end

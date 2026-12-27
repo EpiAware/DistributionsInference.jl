@@ -25,15 +25,16 @@ Base.show(io::IO, prob::UnconstrainedLogDensity) =
     _show_problem(io, prob.prob, true)
 
 # The records are counted and not listed.
+_data_text(data::AbstractArray) = _count(length(data), "record")
+_data_text(data::NamedTuple{<:Any, <:Tuple{Vararg{AbstractVector}}}) =
+    _count(isempty(data) ? 0 : length(first(data)), "row")
+_data_text(data::Union{Nothing, Number}) = repr(data)
+_data_text(data) = applicable(size, data, 1) ?
+    _count(size(data, 1), "row") : string(nameof(typeof(data)))
+_count(n, unit) = n == 1 ? "[1 $unit]" : "[$n $(unit)s]"
+
 function _show_problem(io, prob, unconstrained)
-    print(io, "to_logdensity(", prob.obj, ", ")
-    data = prob.data
-    if data isa AbstractArray
-        n = length(data)
-        print(io, "[", n, n == 1 ? " record]" : " records]")
-    else
-        print(io, data)
-    end
+    print(io, "to_logdensity(", prob.obj, ", ", _data_text(prob.data))
     separator = "; "
     if prob.loglik !== _default_loglik
         print(io, separator, "loglik = ", prob.loglik)

@@ -19,6 +19,24 @@ function _check_prior(name, prior)
     return nothing
 end
 
+# A record that is missing or text stops here, unless the object can score one.
+_check_records(obj, data) = nothing
+function _check_records(obj, data::AbstractVector)
+    eltype(data) <: Real && return nothing
+    for (i, record) in pairs(data)
+        record isa Union{Missing, AbstractString} || continue
+        applicable(Distributions.logpdf, obj, record) && continue
+        throw(
+            ArgumentError(
+                "record $i of the data is $(repr(record)), which " *
+                    "$(_kind(obj)) cannot score; leave it out or convert it " *
+                    "to a number"
+            )
+        )
+    end
+    return nothing
+end
+
 function _check_keywords(fn::Symbol, kwargs, valid::Tuple{Vararg{Symbol}})
     for key in keys(kwargs)
         key in valid && continue
