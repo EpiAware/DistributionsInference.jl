@@ -935,10 +935,8 @@ function _dynamicppl_scenarios(; with_reference::Bool)
     return out
 end
 
-"""
-Two objects for a larger model, with counts and event times it scores: fitted
-values from an array of parameters, as a formula gives, and an event tree.
-"""
+# Two objects for a larger model, with counts and event times it scores: fitted
+# values from an array of parameters, as a formula gives, and an event tree.
 function part_data()
     delay = uncertain(sequential(:a => Gamma(2.0, 1.0), :b => LogNormal()))
     return (
@@ -955,7 +953,7 @@ DynamicPPL.@model function _parts_model(effects, tree, counts, records)
     return nothing
 end
 
-"What a larger model adds for `part_data`, beside the priors."
+# What a larger model adds for `part_data`, beside the priors.
 function score_parts(rate, law, share, counts, records)
     total = sum(eachindex(counts)) do i
         logpdf(Poisson(share * rate[i]), counts[i])

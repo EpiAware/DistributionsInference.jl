@@ -95,7 +95,7 @@ end
 # A chain of a larger model holds the parameters of each part under a name, as
 # `effect.shape`. `columns` maps each name in the chain, written with dots, to a
 # function that gives its draws, and this keeps those of `obj` by row name.
-function _part_chain(obj, chain, columns, prefix)
+function _part_chain(obj, chain::FlexiChains.FlexiChain, columns, prefix)
     rows = estimated_rows(obj)
     _require_estimated(:from_inference, obj)
     outer = _part_name(obj, rows, keys(columns), prefix)
