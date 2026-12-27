@@ -253,7 +253,7 @@ end
     # range of the parameter at `outside`.
     outside = (
         "to_turing law used in a larger model" => (1, 2),
-        "to_turing parts of a larger model" => (3, 5)
+        "to_turing parts of a larger model" => (3, 5),
     )
     models = ADFixtures.scenarios(; category = :dynamicppl)
     for (name, moved) in outside
