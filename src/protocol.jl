@@ -70,9 +70,15 @@ function parameter_rows(obj)
 end
 
 @noinline function _throw_no_rows(obj)
+    obj isa Type && throw(
+        ArgumentError(
+            "give a distribution and not its type: `$(nameof(obj))` needs " *
+                "its parameters, as in `Gamma(2.0, 1.0)`"
+        )
+    )
     throw(
         ArgumentError(
-            "no `parameter_rows` method for $(typeof(obj)); implement the " *
+            "no `parameter_rows` method for $(_kind(obj)); implement the " *
                 "fit protocol's `parameter_rows(obj)` for this type"
         )
     )
@@ -245,7 +251,7 @@ end
 @noinline function _throw_no_reconstruct(obj)
     throw(
         ArgumentError(
-            "no `reconstruct_rows` method for $(typeof(obj)); implement the " *
+            "no `reconstruct_rows` method for $(_kind(obj)); implement the " *
                 "fit protocol's `reconstruct_rows(obj, x::AbstractVector)` " *
                 "for this type"
         )

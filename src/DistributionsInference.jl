@@ -61,6 +61,7 @@ include("inference.jl")
 include("turing.jl")
 include("wren.jl")
 include("bijectors.jl")
+include("show.jl")
 include("public.jl")
 
 include("precompile.jl")

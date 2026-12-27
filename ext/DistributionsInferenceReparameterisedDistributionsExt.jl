@@ -31,7 +31,8 @@ function reconstruct_rows(
     ) where {D, names, N}
     length(x) == N || throw(
         DimensionMismatch(
-            "$(typeof(d)) has $N estimated parameters, got a flat vector " *
+            "$(nameof(typeof(d))) has $N estimated parameters, got " *
+                "a flat vector " *
                 "of length $(length(x))"
         )
     )

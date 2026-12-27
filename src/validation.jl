@@ -5,6 +5,20 @@
 # refuses an object that estimates nothing, since every verb here fits,
 # samples or reads back the estimated parameters.
 
+# The kind of an object for a message, without its type parameters.
+_kind(obj) = nameof(typeof(obj))
+
+function _check_prior(name, prior)
+    prior isa Union{Nothing, Distributions.Distribution} || throw(
+        ArgumentError(
+            "the prior of $(repr(name)) has to be a distribution, such as " *
+                "`LogNormal(0, 1)`, or `nothing` to hold the parameter at " *
+                "its value; got $(prior)"
+        )
+    )
+    return nothing
+end
+
 function _check_keywords(fn::Symbol, kwargs, valid::Tuple{Vararg{Symbol}})
     for key in keys(kwargs)
         key in valid && continue
@@ -27,7 +41,7 @@ function _throw_nothing_estimated(fn::Symbol, obj)
     throw(
         ArgumentError(
             "`$fn` needs at least one estimated parameter, but " *
-                "`$(typeof(obj))` estimates nothing: every row of " *
+                "`$(_kind(obj))` estimates nothing: every row of " *
                 "`parameter_rows(obj)` has `prior = nothing`. Give a " *
                 "parameter a prior in the object's own `parameter_rows` (for " *
                 "a composed tree, `uncertain(...)`), or call " *
