@@ -67,3 +67,33 @@ end
     foreign = chain_of(Wren.@vn(other) => collect(1.0:5.0); key = Wren.VarName)
     @test_throws ArgumentError from_inference(leaf, foreign; each = true)
 end
+
+# A part of a larger model extends functions that Wren does not make public. If
+# one goes, the extension may not load, so its file is read here and not used.
+@testitem "Wren still has the functions a part of a model needs" begin
+    using Wren: Wren
+
+    homes = Dict(
+        "WrenCore" => parentmodule(Wren.VecModel),
+        "VarNames" => parentmodule(Wren.VarName)
+    )
+    path = joinpath(
+        dirname(@__DIR__), "ext", "DistributionsInferenceWrenExt.jl"
+    )
+    code = join(filter(!startswith("#") ∘ lstrip, readlines(path)), "\n")
+    used = unique(
+        (String(m[1]), Symbol(m[2]))
+            for m in eachmatch(r"\b(WrenCore|VarNames)\.(\w+!*)", code)
+    )
+    @test ("WrenCore", :evaluate_submodel) in used
+    gone = [
+        "$home.$name" for (home, name) in used
+            if !isdefined(homes[home], name)
+    ]
+    isempty(gone) || error(
+        "this version of Wren no longer has $(join(gone, ", ")), which " *
+            "`to_wren(obj)` uses in $path. Change that file to what replaced " *
+            "them, or lower the Wren compat bound."
+    )
+    @test isempty(gone)
+end
