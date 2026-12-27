@@ -67,7 +67,8 @@ end
             "the range of parameter `$name` is not known. Give its " *
                 "distribution type a " *
                 "`ComposedDistributions.param_supports` method, such as " *
-                "`param_supports(::MyDelay) = ((0.0, Inf), (-Inf, Inf))`"
+                "`param_supports(::MyDelay) = ((0.0, Inf), (-Inf, Inf))`, or " *
+                "its own `parameter_rows` and `reconstruct_rows` methods"
         )
     )
 end
@@ -76,17 +77,20 @@ end
 
 A fittable wrapper that overrides some priors of an object.
 
-`with_priors(obj; priors)` returns a `WithPriors`: it carries `obj`'s
-[`parameter_rows`](@ref) with the `priors` overrides applied, and its
+`with_priors(obj; alpha = prior)` returns a `WithPriors`: it carries `obj`'s
+[`parameter_rows`](@ref) with the overrides applied, and its
 [`reconstruct_rows`](@ref) is `obj`'s own, so a fitted result is `obj`'s own
 kind of object (a `Gamma` stays a `Gamma`). The wrapper is passed to every verb
 in place of `obj`: [`to_logdensity`](@ref),
 [`to_turing`](@ref), [`to_wren`](@ref),
 [`from_inference`](@ref).
 
-An override keys a row's dotted `name` and replaces that row's prior. An
-override of `nothing` holds the parameter at its value in `obj`, so it is no
-longer estimated.
+An override replaces the prior of the row with that `name`. A dotted name is
+given as a pair, as in `with_priors(tree, Symbol(\"onset.alpha\") => prior)`,
+and a `Dict` of them is given as `with_priors(tree, priors...)`. An override of
+`nothing` holds the parameter at its value in `obj`, so it is no longer
+estimated. A parameter with no override keeps the prior it has in `obj`, where
+`ComposedDistributions.uncertain` would hold it fixed.
 
 A prior can only go to a row `obj` already estimates, because `obj`'s
 `reconstruct_rows` reads exactly the estimated rows: giving one to a row `obj`
@@ -95,19 +99,19 @@ holds fixed (for example the thinning probability `p` of a `thin` layer, whose
 `ArgumentError`. A fixed row is estimated by giving `obj` itself a prior for it,
 for example with `uncertain` on a composed tree.
 
-A bare row vector is its own object ([`parameter_rows`](@ref)`(rows) ===
-rows`), so `with_priors(rows; priors, default)` returns a row vector of the
-same shape with every row's `prior` filled instead: an override for that row's
-`name`, else the row's own `prior` if set, else `default(row)` (support-derived,
+A bare row vector is its own object ([`parameter_rows`](@ref)`(rows) === rows`),
+so `with_priors(rows; default)` returns a row vector of the same shape with
+every row's `prior` filled instead: an override for that row's `name`, else the
+row's own `prior` if set, else `default(row)` (support-derived,
 [`default_prior`](@ref) unless another function is given; `default = nothing`
 refuses to invent one).
 
 # Arguments
 - `obj`: the fittable object, or a bare row vector.
+- `overrides`: `name => prior` pairs, for any name.
 
 # Keyword Arguments
-- `priors`: per-parameter overrides, an `AbstractDict{Symbol}` keyed by a
-  row's dotted `name` (default: empty).
+- `name = prior`: the same for a name with no dot.
 - `default`: row vectors only; a function `row -> prior` for rows not
   overridden and not already carrying a `prior` (default:
   [`default_prior`](@ref)).
@@ -116,9 +120,7 @@ refuses to invent one).
 ```jldoctest
 using DistributionsInference, Distributions
 
-template = with_priors(
-    Gamma(2.0, 2.0); priors = Dict(:alpha => LogNormal(log(2.5), 0.3))
-)
+template = with_priors(Gamma(2.0, 2.0); alpha = LogNormal(log(2.5), 0.3))
 fitted = DistributionsInference.reconstruct_rows(template, [3.0, 1.5])
 (fitted isa Gamma, fitted.α, fitted.θ)
 
@@ -131,50 +133,41 @@ fitted = DistributionsInference.reconstruct_rows(template, [3.0, 1.5])
 - [`default_prior`](@ref): the support-derived per-row default.
 - [`parameter_rows`](@ref): the row inventory read and replaced.
 "
-function with_priors(obj; priors = Dict{Symbol, Any}(), default = missing)
+function with_priors(
+        obj, overrides::Pair{Symbol}...; default = missing, priors...
+    )
     ismissing(default) || throw(
         ArgumentError(
-            "with_priors(obj; ...) overrides priors only; `default` applies " *
-                "to a bare row vector. Valid keywords here: priors"
+            "with_priors: `default` applies to a bare row vector only"
         )
     )
     rows = collect(parameter_rows(obj))
-    names = [row.name for row in rows]
-    for (key, prior) in priors
-        key in names || throw(
+    chosen = _overrides(obj, rows, overrides, priors)
+    for row in rows
+        get(chosen, row.name, nothing) !== nothing && row.prior === nothing &&
+            throw(
             ArgumentError(
-                "with_priors: $(repr(key)) is not a parameter of " *
-                    "$(typeof(obj)); its parameters are $names"
-            )
-        )
-        row = rows[findfirst(==(key), names)]
-        prior !== nothing && row.prior === nothing && throw(
-            ArgumentError(
-                "with_priors: $(repr(key)) is fixed by $(typeof(obj)) " *
+                "with_priors: $(repr(row.name)) is fixed by $(typeof(obj)) " *
                     "(its `prior` is `nothing`), and `reconstruct_rows` does " *
-                    "not " *
-                    "read it, so a prior cannot be attached from outside"
+                    "not read it, so a prior cannot be attached from outside"
             )
         )
     end
     overridden = map(rows) do row
-        if haskey(priors, row.name)
-            merge(row, (; prior = priors[row.name]))
-        else
-            row
-        end
+        merge(row, (; prior = get(chosen, row.name, row.prior)))
     end
-    held = [key for (key, prior) in priors if prior === nothing]
+    held = [name for (name, prior) in chosen if prior === nothing]
     return WithPriors(obj, overridden, _hold(estimated_rows(obj), held))
 end
 
 function with_priors(
-        rows::AbstractVector{<:NamedTuple};
-        priors = Dict{Symbol, Any}(), default = default_prior
+        rows::AbstractVector{<:NamedTuple}, overrides::Pair{Symbol}...;
+        default = default_prior, priors...
     )
+    chosen = _overrides(rows, rows, overrides, priors)
     return map(rows) do row
-        prior = if haskey(priors, row.name)
-            priors[row.name]
+        prior = if haskey(chosen, row.name)
+            chosen[row.name]
         elseif row.prior !== nothing
             row.prior
         elseif default !== nothing
@@ -190,9 +183,35 @@ function with_priors(
     end
 end
 
+# The prior chosen for each name, from the pairs and the keywords.
+function _overrides(obj, rows, pairs, keywords)
+    names = [row.name for row in rows]
+    haskey(keywords, :priors) && !(:priors in names) && throw(
+        ArgumentError(
+            "with_priors takes no `priors` keyword. Give each prior by the " *
+                "name of its parameter, as in `with_priors(obj; alpha = " *
+                "prior)`, or a `Dict` of them as `with_priors(obj, priors...)`"
+        )
+    )
+    chosen = Dict{Symbol, Any}()
+    for (name, prior) in Iterators.flatten((pairs, keywords))
+        name in names || throw(
+            ArgumentError(
+                "with_priors: $(repr(name)) is not a parameter of " *
+                    "$(typeof(obj)); its parameters are $names"
+            )
+        )
+        haskey(chosen, name) && throw(
+            ArgumentError("with_priors: $(repr(name)) is given twice")
+        )
+        chosen[name] = prior
+    end
+    return chosen
+end
+
 @doc "
 
-The fittable object [`with_priors`](@ref)`(obj; priors)` returns.
+The fittable object [`with_priors`](@ref) returns.
 
 `parameter_rows(w)` is `obj`'s rows with the prior overrides applied. The rows
 `obj` estimates are estimated, apart from those with an override of `nothing`,

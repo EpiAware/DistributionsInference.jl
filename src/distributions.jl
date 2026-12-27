@@ -1,72 +1,60 @@
 # The fit protocol for standard `Distributions.jl` families, so a plain
 # `Gamma`, `LogNormal`, ... is fittable without hand-written methods.
 #
-# Parameter names are the family's own field names, Greek letters spelt in
-# Latin (`Gamma` is `:alpha`, `:theta`), the same names ComposedDistributions
-# reports, so a distribution has one set of names standalone, inside a
-# modifier and inside a composed tree. The derivation is shared with the
-# ModifiedDistributions extension, which peels a modifier down to a native
-# family of any kind (`_distribution_rows`).
+# ComposedDistributions knows the names and the ranges of the parameters and how
+# to rebuild a law from them, so a distribution has one set of names standalone,
+# inside a modifier and inside a composed tree.
 
-# The parameter names of a distribution type, matched positionally to
-# `Distributions.params`: the first `N` transliterated fieldnames of `D`, where
-# `P` is the type of `params(d)`. Falls back to positional `:param_i` names when
-# the fields do not line up 1:1 with `params`. A `@generated` method, so the
-# tuple of names is a compile-time constant.
-@generated function _native_param_names(::Type{D}, ::Type{P}) where {D, P}
-    n = fieldcount(P)
-    positional = ntuple(i -> Symbol(:param_, i), n)
-    fns = fieldnames(D)
-    (n == 0 || length(fns) < n) && return :($positional)
-    for i in 1:n
-        fieldtype(D, i) === fieldtype(P, i) || return :($positional)
-    end
-    spell = ComposedDistributions.transliterate_param_name
-    names = ntuple(i -> spell(fns[i]), n)
-    return length(unique(names)) == n ? :($names) : :($positional)
+# Whether `d` is a plain law with known ranges. A wrapper is not, as rebuilding
+# the law inside it would lose the wrapper.
+_is_family(d) = false
+function _is_family(d::Distributions.UnivariateDistribution)
+    return ComposedDistributions.free_leaf(d) === d &&
+        all(!isnothing, ComposedDistributions.param_supports(d))
 end
 
-# The parameter rows of a native distribution as a tuple (so the row types
-# are inferred), every row fixed (`prior = nothing`).
-function _distribution_rows(d::Distributions.Distribution)
-    vals = Distributions.params(d)
-    names = _native_param_names(typeof(d), typeof(vals))
-    supports = ComposedDistributions.param_supports(d)
-    return ntuple(Val(length(vals))) do i
-        (
-            name = names[i], value = vals[i], prior = nothing,
-            support = supports[i],
+# Whether each parameter can be estimated, as a `Val`. A sampler moves in real
+# numbers, so a parameter whose field is declared as an integer, such as the
+# number of trials of a `Binomial`, is fixed. The declared type is asked and not
+# the value, which is an integer for `LogLogistic(5, 1)` too.
+@generated function _estimable(::Type{D}, ::Type{P}) where {D, P}
+    family = Base.unwrap_unionall(Base.typename(D).wrapper)
+    return ntuple(fieldcount(P)) do i
+        declared = i <= fieldcount(D) ? fieldtype(family, i) : Any
+        return Val(
+            !(
+                declared isa DataType && declared <: Integer &&
+                    fieldtype(P, i) <: Integer
+            )
         )
     end
 end
-
-# The families that carry their own fit protocol.
-const _FitFamily = Union{
-    Distributions.Normal, Distributions.LogNormal, Distributions.Gamma,
-    Distributions.Weibull, Distributions.Exponential, Distributions.Beta,
-    Distributions.NegativeBinomial, Distributions.Poisson,
-    Distributions.Uniform,
-}
+_estimable(d) = _estimable(typeof(d), typeof(Distributions.params(d)))
+_n_estimable(d) = count(==(Val(true)), _estimable(d))
 
 @doc "
 
-Parameter rows for a standard `Distributions.jl` family, every parameter
+Parameter rows for a univariate `Distributions.jl` law, every parameter
 estimated under a default prior.
 
-`parameter_rows(d)` for a `Normal`, `LogNormal`, `Gamma`, `Weibull`,
-`Exponential`, `Beta`, `NegativeBinomial`, `Poisson` or `Uniform` returns one
-row per scalar parameter, named after the family's own fields with Greek
-letters spelt in Latin (`Gamma` is `:alpha` and `:theta`, `Normal` is `:mu` and
-`:sigma`, `Exponential` is `:theta`). Each row's `support` is the parameter's
-own admissible domain and its `prior` is [`default_prior`](@ref), so a
-distribution is fittable as it stands. Use [`with_priors`](@ref) to override a
-prior, and [`reconstruct_rows`](@ref) to rebuild the family from a flat vector.
+`parameter_rows(d)` returns one row per parameter for any law whose parameter
+ranges ComposedDistributions knows, such as `Normal`, `Gamma`,
+`InverseGaussian` or `NegativeBinomial`. The rows are named after the family's
+own fields with Greek letters spelt in Latin (`Gamma` is `:alpha` and `:theta`,
+`Normal` is `:mu` and `:sigma`, `Exponential` is `:theta`). Each row's `support`
+is the parameter's own admissible domain and its `prior` is
+[`default_prior`](@ref), so a distribution is fittable as it stands. A parameter
+that has to be an integer, such as the number of trials of a `Binomial`, is
+fixed. Use
+[`with_priors`](@ref) to override a prior, and [`reconstruct_rows`](@ref) to
+rebuild the family from a flat vector.
 
-A family not listed here, or a distribution built from others, opts in by
-implementing `parameter_rows` and `reconstruct_rows` itself.
+A law with an unknown range is an `ArgumentError`. Give its type a
+`ComposedDistributions.param_supports` method, or implement `parameter_rows` and
+`reconstruct_rows` for it.
 
 # Arguments
-- `d`: a distribution of one of the families above.
+- `d`: the distribution.
 
 # Examples
 ```jldoctest
@@ -86,13 +74,45 @@ rows = parameter_rows(Gamma(2.0, 1.0))
 - [`with_priors`](@ref): override the default priors.
 - [`reconstruct_rows`](@ref): rebuild the distribution from a flat vector.
 "
-function parameter_rows(d::_FitFamily)
-    return map(_distribution_rows(d)) do row
-        merge(row, (; prior = default_prior(row)))
+function parameter_rows(d::Distributions.UnivariateDistribution)
+    inner = _inner(d)
+    inner === nothing || return parameter_rows(inner)
+    ComposedDistributions.free_leaf(d) === d || _throw_no_rows(d)
+    return map(
+        ComposedDistributions.param_names(d), Distributions.params(d),
+        ComposedDistributions.param_supports(d), _estimable(d)
+    ) do name, value, support, estimable
+        row = (; name, value, prior = nothing, support)
+        return estimable === Val(true) ?
+            merge(row, (; prior = default_prior(row))) : row
     end
 end
 
-_flat_length(d::_FitFamily) = ComposedDistributions.flat_dimension(d)
+# The law with its estimated parameters taken from `x`. A proposal at the edge
+# of a range must not throw, which `rebuild_leaf` sees to.
+function _rebuild_family(d, x)
+    n = _n_estimable(d)
+    length(x) == n || throw(
+        DimensionMismatch(
+            "$(nameof(typeof(d))) has $n estimated parameter(s), got a flat " *
+                "vector of length $(length(x))"
+        )
+    )
+    values = _fill_values(Distributions.params(d), _estimable(d), x, 1)
+    return ComposedDistributions.rebuild_leaf(d, values)
+end
+
+# The parameter values with those to estimate read from `x`, starting at `i`.
+# One at a time, as Enzyme cannot index a tuple of integers and reals.
+_fill_values(::Tuple{}, ::Tuple{}, x, i) = ()
+function _fill_values(values::Tuple, estimable::Tuple{Val{true}, Vararg}, x, i)
+    rest = _fill_values(Base.tail(values), Base.tail(estimable), x, i + 1)
+    return (x[i], rest...)
+end
+function _fill_values(values::Tuple, estimable::Tuple{Val{false}, Vararg}, x, i)
+    rest = _fill_values(Base.tail(values), Base.tail(estimable), x, i)
+    return (first(values), rest...)
+end
 
 # Whether the parameters make a law. The range of each one alone cannot say so
 # for the bounds of a `Uniform`, which have to be in order.
@@ -102,16 +122,12 @@ function _is_law(obj)
 end
 _is_law(d::Distributions.Uniform) = d.a < d.b
 
-# A truncated law is fitted through the law it truncates. ComposedDistributions
-# rebuilds a truncated family, whose truncation mass needs an AD-safe `cdf`.
+# A truncated law is fitted through the law it truncates. The mass kept of a
+# plain law needs an AD-safe `cdf`.
 _inner(d::Distributions.Truncated) = d.untruncated
 function reconstruct_rows(d::Distributions.Truncated, x::AbstractVector)
-    return Distributions.truncated(
-        reconstruct_rows(d.untruncated, x); lower = d.lower, upper = d.upper
-    )
-end
-function reconstruct_rows(
-        d::Distributions.Truncated{<:_FitFamily}, x::AbstractVector
-    )
-    return ComposedDistributions.reconstruct(d, x)
+    law = reconstruct_rows(d.untruncated, x)
+    _is_family(d.untruncated) &&
+        return truncated_ad_safe(law, d.lower, d.upper)
+    return Distributions.truncated(law; lower = d.lower, upper = d.upper)
 end

@@ -38,7 +38,7 @@ using DistributionsInference, Distributions
 module DistributionsInference
 
 using ComposedDistributions: ComposedDistributions
-using EpiAwareADTools: primal
+using EpiAwareADTools: primal, truncated_ad_safe
 using Distributions: Distributions
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES

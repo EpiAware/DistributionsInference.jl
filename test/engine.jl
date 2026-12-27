@@ -66,8 +66,7 @@ end
 
     # The bound of a prior moves its density, one over the bound.
     function bounded(bound)
-        priors = Dict(:alpha => Uniform(0.0, bound))
-        d = with_priors(Gamma(2.0, 1.0); priors)
+        d = with_priors(Gamma(2.0, 1.0); alpha = Uniform(0.0, bound))
         return logdensity(to_logdensity(d, [1.0, 2.0]), [1.5, 1.0])
     end
     @test ForwardDiff.derivative(bounded, 3.5) ≈ -1 / 3.5
@@ -309,7 +308,7 @@ end
 
     # A prior that is wider than the range of a shape.
     wide = with_priors(
-        Gamma(2.0, 2.0); priors = Dict(:alpha => Normal(2.0, 2.0))
+        Gamma(2.0, 2.0); alpha = Normal(2.0, 2.0)
     )
     prob = to_logdensity(wide, data)
     turing = DynamicPPL.LogDensityFunction(to_turing(wide, data))

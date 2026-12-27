@@ -161,8 +161,7 @@ end
         end
     end
 
-    priors = Dict(:alpha => Normal(2, 2))
-    gamma = with_priors(Gamma(2.0, 2.0); priors)
+    gamma = with_priors(Gamma(2.0, 2.0); alpha = Normal(2, 2))
     data = [0.2, 0.4]
     # Inside, outside, and on the end, where the law does not exist.
     points = [[2.0, 1.0], [-1.5, 2.0], [1.0, 0.0], [0.7, 3.0]]

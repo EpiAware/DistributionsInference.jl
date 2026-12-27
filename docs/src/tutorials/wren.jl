@@ -14,10 +14,7 @@ CairoMakie.activate!(type = "png", px_per_unit = 2)
 # A parameter with a prior is estimated.
 
 template = with_priors(
-    Weibull(1.5, 5.0);
-    priors = Dict(
-        :alpha => LogNormal(0.5, 0.5), :theta => LogNormal(1.5, 0.5)
-    )
+    Weibull(1.5, 5.0); alpha = LogNormal(0.5, 0.5), theta = LogNormal(1.5, 0.5)
 );
 
 # ## Sample
