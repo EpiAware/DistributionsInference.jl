@@ -127,32 +127,41 @@ function WrenCore.evaluate_submodel(
         _collected(collect_params, part.names, draws), accs
 end
 
-# Each row is a site of its own, as `~` writes one.
-_draw_rows(source, space, accs, conditioned, ::Tuple{}, ::Tuple{}) = (), accs
-function _draw_rows(
+# Each row has lines of its own, as a recursion over more than 32 rows loses
+# their types, and with them the gradient under Enzyme.
+@generated function _draw_rows(
         source, space, accs, conditioned, priors::Tuple, names::Tuple
     )
-    prior, vn = first(priors), first(names)
+    draws = [Symbol(:draw, i) for i in 1:fieldcount(priors)]
+    steps = map(enumerate(draws)) do (i, draw)
+        :(
+            ($draw, accs) = _draw_row(
+                source, space, accs, conditioned, priors[$i], names[$i]
+            )
+        )
+    end
+    return quote
+        $(steps...)
+        return ($(draws...),), accs
+    end
+end
+
+# A row is a site of its own, as `~` writes one.
+@inline function _draw_row(source, space, accs, conditioned, prior, vn)
     site = Val(VarNames.getsym(vn))
     if VarNames.hasvalue(conditioned, vn)
         draw = VarNames.getvalue(conditioned, vn)
-        accs = WrenCore.accumulate_observe!!(
-            accs, draw, vn, prior, VarNames.NoTemplate(), site
-        )
-    else
-        latent = WrenCore.get_latent(source, vn, prior, site)
-        draw, transformed, logjac = WrenCore.apply_parameter_space(
-            space, latent, vn, prior
-        )
-        accs = WrenCore.accumulate_assume!!(
-            accs, draw, transformed, vn, prior, logjac, VarNames.NoTemplate(),
-            site
-        )
+        return draw, WrenCore.accumulate_observe!!(
+                accs, draw, vn, prior, VarNames.NoTemplate(), site
+            )
     end
-    others, accs = _draw_rows(
-        source, space, accs, conditioned, Base.tail(priors), Base.tail(names)
+    latent = WrenCore.get_latent(source, vn, prior, site)
+    draw, transformed, logjac = WrenCore.apply_parameter_space(
+        space, latent, vn, prior
     )
-    return (draw, others...), accs
+    return draw, WrenCore.accumulate_assume!!(
+            accs, draw, transformed, vn, prior, logjac, VarNames.NoTemplate(), site
+        )
 end
 
 # The draws by name, for a model that reads `effect` as well as what it returns.
