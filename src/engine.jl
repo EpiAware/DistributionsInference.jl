@@ -318,10 +318,9 @@ end
 
 The template fittable object a [`FitLogDensity`](@ref) was assembled from.
 
-`template(prob)` is the accessor onto `prob`'s `obj` field: the structure
-[`reconstruct_rows`](@ref) rebuilds. An engine author reaches it through this
-function rather than `prob.obj` directly, so a struct-field rename in a
-future release does not break an engine implemented outside this package.
+This is the object [`reconstruct_rows`](@ref) rebuilds. An engine should read a
+problem through `template`, [`observations`](@ref) and [`flat_priors`](@ref),
+as the fields of `FitLogDensity` are internal.
 
 # Arguments
 - `prob`: the assembled [`FitLogDensity`](@ref).
@@ -329,23 +328,11 @@ future release does not break an engine implemented outside this package.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
-using DistributionsInference: to_logdensity
+using DistributionsInference: template, to_logdensity
 
-struct AccessorLeaf
-    shape::Float64
-    scale::Float64
-end
-
-function DistributionsInference.parameter_rows(d::AccessorLeaf)
-    return [(name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
-        (name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf))]
-end
-
-leaf = AccessorLeaf(2.0, 1.0)
-prob = to_logdensity(leaf, [1.5, 2.0, 3.2])
-DistributionsInference.template(prob) === leaf
+delay = Gamma(2.0, 1.0)
+prob = to_logdensity(delay, [1.5, 2.0, 3.2])
+template(prob) === delay
 
 # output
 
@@ -362,10 +349,7 @@ template(prob::FitLogDensity) = prob.obj
 
 The observed data a [`FitLogDensity`](@ref) scores against.
 
-`observations(prob)` is the accessor onto `prob`'s `data` field: the records
-`prob`'s `loglik` reducer is scored against at each [`logdensity`](@ref) call.
-An engine author reaches it through this function rather than `prob.data`
-directly, for the same reason as [`template`](@ref).
+These are the records each [`logdensity`](@ref) call scores.
 
 # Arguments
 - `prob`: the assembled [`FitLogDensity`](@ref).
@@ -373,24 +357,11 @@ directly, for the same reason as [`template`](@ref).
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
-using DistributionsInference: to_logdensity
+using DistributionsInference: observations, to_logdensity
 
-struct AccessorLeaf2
-    shape::Float64
-    scale::Float64
-end
-
-function DistributionsInference.parameter_rows(d::AccessorLeaf2)
-    return [(name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
-        (name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf))]
-end
-
-leaf = AccessorLeaf2(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
-prob = to_logdensity(leaf, data)
-DistributionsInference.observations(prob) === data
+prob = to_logdensity(Gamma(2.0, 1.0), data)
+observations(prob) === data
 
 # output
 
@@ -407,14 +378,10 @@ observations(prob::FitLogDensity) = prob.data
 
 The estimated rows' priors a [`FitLogDensity`](@ref) was assembled with.
 
-`flat_priors(prob)` is the accessor onto `prob`'s `flat_priors` field: the
-[`estimated_rows`](@ref)`(template(prob))` priors, collected once at
-construction, in [`parameter_rows`](@ref) order. A row scored through
-[`extra_logprior`](@ref) has a flat density on its support. An engine author
-reaches it through this function rather than `prob.flat_priors` directly, for
-the same reason as [`template`](@ref) — this is also the vector
-[`to_constrained`](@ref)/[`to_unconstrained`](@ref) build their per-row
-transform from.
+There is one for each of the [`estimated_rows`](@ref) of `template(prob)`, in
+the same order. A row scored through [`extra_logprior`](@ref) has a flat density
+on its support. [`to_constrained`](@ref) and [`to_unconstrained`](@ref) build
+the transform of each parameter from them.
 
 # Arguments
 - `prob`: the assembled [`FitLogDensity`](@ref).
@@ -422,27 +389,17 @@ transform from.
 # Examples
 ```jldoctest
 using DistributionsInference, Distributions
-using DistributionsInference: to_logdensity
+using DistributionsInference: flat_priors, to_logdensity
 
-struct AccessorLeaf3
-    shape::Float64
-    scale::Float64
-end
-
-function DistributionsInference.parameter_rows(d::AccessorLeaf3)
-    return [(name = :shape, value = d.shape,
-            prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
-        (name = :scale, value = d.scale, prior = nothing,
-            support = (0.0, Inf))]
-end
-
-leaf = AccessorLeaf3(2.0, 1.0)
-prob = to_logdensity(leaf, [1.5, 2.0, 3.2])
-length(DistributionsInference.flat_priors(prob))
+delay = with_priors(
+    Gamma(2.0, 1.0); alpha = LogNormal(0.0, 1.0), theta = nothing
+)
+prob = to_logdensity(delay, [1.5, 2.0, 3.2])
+flat_priors(prob) == [LogNormal(0.0, 1.0)]
 
 # output
 
-1
+true
 ```
 
 # See also
