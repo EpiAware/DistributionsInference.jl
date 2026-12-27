@@ -50,7 +50,8 @@ using LoweredDistributions: LoweredDistributions, PhaseType, PhaseTypeDist
 using LogDensityProblems: LogDensityProblems
 
 export scenarios, backends, broken_scenario_names,
-    backend_broken_scenarios, backend_skip_scenarios, benchmark_scenario_names
+    backend_broken_scenarios, backend_skip_scenarios, benchmark_scenario_names,
+    replay_points
 
 # --- Fit-protocol fixtures -------------------------------------------------
 #
@@ -1001,6 +1002,19 @@ function backends()
         (name = "Mooncake reverse", backend = AutoMooncake(config = nothing)),
         (name = "Mooncake forward", backend = AutoMooncakeForward()),
     ]
+end
+
+"Points to replay a compiled tape at, for a scenario that needs its own."
+function replay_points()
+    # The default points reach a law with less than 1e-13 of its mass below the
+    # bound, where Distributions works out the `cdf` in another way.
+    return Dict(
+        "built-in rows unconstrained logdensity (truncated InverseGaussian)" =>
+            [
+            [2.1, 1.3], [3.7, 2.9], [1.3, 0.5], [5.0, 4.2], [0.0, -0.8],
+            [7.5, 5.1], [4.0, 1.7], [1.0, 1.7], [2.5, 3.2], [2.5, 0.2],
+        ]
+    )
 end
 
 "Scenario names broken on every backend."
