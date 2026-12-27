@@ -262,7 +262,7 @@ end
 
 # An optimiser cannot leave a point with no density, so it returns the values it
 # started from. This finds the parameter or the record to blame.
-@noinline function _throw_no_density(prob, x)
+@noinline function _throw_no_density(prob::FitLogDensity, x)
     obj = template(prob)
     reason = _impossible_parameter(prob, x)
     if reason === nothing
@@ -283,7 +283,7 @@ end
     )
 end
 
-function _impossible_parameter(prob, x)
+function _impossible_parameter(prob::FitLogDensity, x)
     rows = estimated_rows(template(prob))
     for (row, prior, slot) in zip(rows, flat_priors(prob), prob.slots)
         value = _read_slot(x, slot, size(prior))

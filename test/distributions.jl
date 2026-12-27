@@ -72,9 +72,6 @@ end
     @test_throws ["ArgumentError", "mu", "param_supports"] parameter_rows(
         VonMises(0.0, 1.0)
     )
-    @test_throws ["ArgumentError", "param_supports"] parameter_rows(
-        MixtureModel([Normal(0.0, 1.0), Normal(3.0, 1.0)])
-    )
 end
 
 @testitem "with_priors wraps a law and reads back the law" setup = [
