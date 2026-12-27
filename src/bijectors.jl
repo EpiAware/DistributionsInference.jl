@@ -201,6 +201,9 @@ to pass:
 - the unconstrained scale for `to_logdensity(obj, data; unconstrained = true)`.
   This needs `Bijectors` loaded.
 
+Values at which the log density is `-Inf` are not a fit, so they are an
+`ArgumentError` that names the record or the parameter that is impossible.
+
 # Arguments
 - `prob`: a [`FitLogDensity`](@ref) or an [`UnconstrainedLogDensity`](@ref).
 - `values`: a flat vector with one entry per estimated value, for example an
@@ -253,8 +256,54 @@ function from_inference(prob::FitLogDensity, values::AbstractVector{<:Real})
     length(values) == _dimension(prob) || _throw_logdensity_dimmismatch(
         values, _dimension(prob), template(prob)
     )
+    _score(prob, values) == -Inf && _throw_no_density(prob, values)
     return reconstruct_rows(template(prob), values)
 end
+
+# An optimiser cannot leave a point with no density, so it returns the values it
+# started from. This finds the parameter or the record to blame.
+@noinline function _throw_no_density(prob, x)
+    obj = template(prob)
+    reason = _impossible_parameter(prob, x)
+    if reason === nothing
+        law = reconstruct_rows(obj, x)
+        reason = if !_is_law(law)
+            "the values do not make a law"
+        elseif prob.loglik === _default_loglik
+            _impossible_record(law, observations(prob))
+        else
+            "`loglik` or the extra prior is `-Inf` there"
+        end
+    end
+    throw(
+        ArgumentError(
+            "the log density is `-Inf` at $x, so these values are not a fit: " *
+                reason
+        )
+    )
+end
+
+function _impossible_parameter(prob, x)
+    rows = estimated_rows(template(prob))
+    for (row, prior, slot) in zip(rows, flat_priors(prob), prob.slots)
+        value = _read_slot(x, slot, size(prior))
+        outside = _out_of_range(view(prob.bounds, slot), value)
+        outside || Distributions.logpdf(prior, value) == -Inf || continue
+        return "`$(row.name)` cannot be $value under its range and its prior"
+    end
+    return nothing
+end
+
+function _impossible_record(law, data)
+    if data isa AbstractVector
+        for (i, record) in pairs(data)
+            Distributions.logpdf(law, record) == -Inf || continue
+            return "record $i, $record, has no density under $law"
+        end
+    end
+    return "the data have no density under $law"
+end
+
 function from_inference(
         prob::UnconstrainedLogDensity, values::AbstractVector{<:Real}
     )

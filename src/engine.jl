@@ -33,7 +33,9 @@ end
 # sees the untouched `data` it was handed at construction.
 _prepare_scored_data(obj, data, loglik) = data
 function _prepare_scored_data(obj, data, ::typeof(_default_loglik))
-    return _count_repeats(_prepare_default_loglik_data(obj, _narrow(data)))
+    records = _narrow(data)
+    _check_records(obj, records)
+    return _count_repeats(_prepare_default_loglik_data(obj, records))
 end
 _prepare_default_loglik_data(obj, data) = data
 
@@ -440,6 +442,10 @@ log-Jacobian) is a `Bijectors` extension concern, reached with
 An unknown keyword is an `ArgumentError` naming it and the valid set.
 An object that estimates nothing is an `ArgumentError` too. Read
 [`parameter_rows`](@ref) to see which rows are fixed.
+
+A log density of `-Inf` at the starting values means that a record or a value is
+impossible there, such as a delay of zero under a `LogNormal`. An optimiser
+cannot leave such a point, and [`from_inference`](@ref) refuses it as a fit.
 
 # Examples
 ```jldoctest
