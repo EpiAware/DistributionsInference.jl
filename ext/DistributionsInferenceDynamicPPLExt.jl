@@ -181,8 +181,8 @@ end
     template = Gamma(2.0, 1.0)
     chain = FlexiChains.FlexiChain{VarName}(
         2, 1, Dict(
-            FlexiChains.Parameter(_row_varname(Symbol("d.", name))) => [2.0; 2.1;;]
-                for name in (:alpha, :theta)
+            FlexiChains.Parameter(_row_varname(name)) => [2.0; 2.1;;]
+                for name in (Symbol("d.alpha"), Symbol("d.theta"))
         )
     )
     @compile_workload begin
