@@ -1,0 +1,124 @@
+# # [Fitting without a sampler](@id without-a-sampler)
+#
+# An approximate fit of a few parameters takes well under a millisecond once it is compiled.
+# That is enough to screen many data sets, or to check a model before you sample it.
+# Both ways below give draws, which are read back as a sampler's are.
+
+using DistributionsInference, Distributions, Random
+using DistributionsInference: from_inference, logdensity, to_logdensity,
+    to_unconstrained, to_wren
+using Bijectors
+using AlgebraOfGraphics, CairoMakie
+
+CairoMakie.activate!(type = "png", px_per_unit = 2)
+# ## Set up the fit
+#
+# The data are 50 delays with a shape of 2 and a scale of 1.5.
+# `unconstrained = true` puts the parameters on the whole real line, which both ways need.
+
+template = Gamma(1.0, 1.0)
+delays = rand(Xoshiro(1), Gamma(2.0, 1.5), 50)
+
+problem = to_logdensity(template, delays; unconstrained = true);
+
+# ## Pathfinder
+#
+# [Pathfinder](https://mlcolab.github.io/Pathfinder.jl/stable/) follows an optimiser towards the most likely values, and draws from the best normal distribution it finds on the way.
+
+using Pathfinder: pathfinder
+
+function quick_draws(problem)
+    result = pathfinder(
+        z -> logdensity(problem, z);
+        init = to_unconstrained(problem), ndraws = 1000, rng = Xoshiro(1)
+    )
+    return result.draws
+end
+
+from_inference(problem, quick_draws(problem), mean)
+
+# ## The mode and the curvature
+#
+# The same idea by hand is a normal distribution at the most likely values, as wide as the curvature there says.
+
+using LinearAlgebra: Symmetric
+using ForwardDiff
+using Optim: Optim, LBFGS
+
+function mode_draws(problem)
+    objective(z) = -logdensity(problem, z)
+    result = Optim.optimize(objective, to_unconstrained(problem), LBFGS())
+    mode = Optim.minimizer(result)
+    spread = inv(Symmetric(ForwardDiff.hessian(objective, mode)))
+    return rand(Xoshiro(1), MvNormal(mode, spread), 1000)
+end
+
+from_inference(problem, mode_draws(problem), mean)
+
+# ## Check it against a sampler
+#
+# Both describe the parameters by one normal distribution, so they are poor where that is a bad description:
+#
+# - there are few data
+# - a parameter is close to the end of its range
+# - there is more than one likely set of values
+#
+# Here are the 90% intervals for the shape from all 50 delays and from the first five.
+
+using Wren
+
+function sampler_draws(data)
+    chain = Wren.nuts(
+        Xoshiro(1), to_wren(template, data), 2000, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
+    return from_inference(template, chain; each = true)
+end
+
+function shape_interval(way, n, fits)
+    shapes = shape.(fits)
+    return (
+        way = way, data = "$n delays", middle = median(shapes),
+        lower = quantile(shapes, 0.05), upper = quantile(shapes, 0.95),
+    )
+end
+
+intervals = mapreduce(vcat, (5, 50)) do n
+    first_n = delays[1:n]
+    problem = to_logdensity(template, first_n; unconstrained = true)
+    read_back(draws) = from_inference(problem, draws; each = true)
+    return [
+        shape_interval("Pathfinder", n, read_back(quick_draws(problem))),
+        shape_interval("Mode and curvature", n, read_back(mode_draws(problem))),
+        shape_interval("Sampler", n, sampler_draws(first_n)),
+    ]
+end
+draw(
+    data(intervals) * mapping(col = :data) * (
+        mapping(:way, :lower, :upper) * visual(Rangebars, linewidth = 3) +
+            mapping(:way, :middle) * visual(Scatter, markersize = 12)
+    );
+    axis = (xlabel = "", ylabel = "Shape", xticklabelrotation = 0.5)
+)
+
+# With 50 delays the three nearly agree.
+# With five, both approximations reach too high.
+
+# ## Maximum likelihood
+#
+# To leave out the priors, give the optimiser the likelihood alone.
+# [`to_constrained`](@ref DistributionsInference.to_constrained) turns its values into parameters.
+
+using DistributionsInference: reconstruct_rows, to_constrained
+
+function minus_loglik(z)
+    x, _ = to_constrained(problem, z)
+    return -loglikelihood(reconstruct_rows(template, x), delays)
+end
+result = Optim.optimize(minus_loglik, to_unconstrained(problem), LBFGS())
+from_inference(problem, Optim.minimizer(result))
+
+# ## Next
+#
+# - [Sampling with Wren](@ref wren-sampling) gives the full answer.
+# - [Fitting a custom distribution](@ref custom-distribution) fits a type of your own, which works here in the same way.
