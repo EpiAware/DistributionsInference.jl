@@ -35,6 +35,7 @@ pages = [
         "Sampling with Wren" => "tutorials/wren.md",
         "Sampling with Turing" => "tutorials/turing.md",
         "Fitting a composed distribution" => "tutorials/composed-distributions.md",
+        "Fitting without a sampler" => "tutorials/without-a-sampler.md",
     ],
     "Reference" => [
         "Public API" => "lib/public.md",

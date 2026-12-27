@@ -19,11 +19,11 @@ A separate tutorial shows the [`to_turing`](@ref DistributionsInference.to_turin
 Pkg.add(["Wren", "ForwardDiff", "FlexiChains"])
 ```
 
-Two tutorials need more packages.
-The custom-distribution page finds a maximum-a-posteriori point through `Bijectors` and `Optim`, and the composed-tree page needs `ComposedDistributions`.
+Three tutorials need more packages.
+The custom-distribution page finds a maximum-a-posteriori point through `Bijectors` and `Optim`, the page on fitting without a sampler adds `Pathfinder` to those, and the composed-tree page needs `ComposedDistributions`.
 
 ```julia
-Pkg.add(["Bijectors", "Optim", "ComposedDistributions"])
+Pkg.add(["Bijectors", "Optim", "Pathfinder", "ComposedDistributions"])
 ```
 
 ## Steps of a fit
@@ -50,6 +50,8 @@ A parameter left out of `with_priors` keeps its default prior, and one left out 
 - [Sampling with Turing](@ref turing-sampling) builds the corresponding `DynamicPPL` model and conditions or reads `VarName`-keyed chains.
 - [Fitting a composed distribution](@ref composed-distributions) runs `Wren` against a `ComposedDistributions` tree, partial pooling included.
   Its extension writes the protocol methods.
+
+- [Fitting without a sampler](@ref without-a-sampler) gets an approximate answer in under a millisecond, for screening many data sets or checking a model.
 
 ## Getting help
 

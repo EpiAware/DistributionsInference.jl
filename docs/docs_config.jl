@@ -6,7 +6,7 @@
 # `@example` blocks Documenter runs in-process; heavy ones (live MCMC fits,
 # multi-backend AD, plotting) each run in a fresh subprocess.
 #
-# The three fitting tutorials are light despite sampling: each fits at most
+# The fitting tutorials are light despite sampling: each fits at most
 # five parameters from a handful of records, so they run in seconds and a fast
 # build (`--skip-notebooks`) still executes them, which is where their code is
 # checked. They need no `TUTORIAL_STUBS` entry for the same reason.
@@ -15,6 +15,7 @@ const LIGHT_TUTORIALS = String[
     "wren.jl",
     "turing.jl",
     "composed-distributions.jl",
+    "without-a-sampler.jl",
 ]
 
 const HEAVY_TUTORIALS = String[]
@@ -91,4 +92,5 @@ const TUTORIALS = Pair{String, Any}[
     "Sampling with Wren" => "wren.md",
     "Sampling with Turing" => "turing.md",
     "Fitting a composed distribution" => "composed-distributions.md",
+    "Fitting without a sampler" => "without-a-sampler.md",
 ]
