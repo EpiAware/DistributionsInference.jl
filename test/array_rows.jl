@@ -194,3 +194,14 @@ end
         @test from_inference(walk, chain, mean).z ≈ mean(params.z)
     end
 end
+
+@testitem "rows of any mix join to one vector" begin
+    using DistributionsInference: _flatten
+
+    rows = (1, view([2.0, 3.0], :), 4.0f0, [5.0 7.0; 6.0 8.0])
+    @test @inferred(_flatten(rows)) == 1.0:8.0
+    @test _flatten(collect(Any, rows)) == 1.0:8.0
+    @test @inferred(_flatten((1.0f0, 2.0f0))) isa Vector{Float32}
+    @test @inferred(_flatten(ntuple(float, Val(40)))) == 1.0:40.0
+    @test _flatten(()) == _flatten([]) == Float64[]
+end

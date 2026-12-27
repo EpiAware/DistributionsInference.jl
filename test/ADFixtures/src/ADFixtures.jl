@@ -377,6 +377,21 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "fit-protocol engine logdensity"
     )
 
+    # The rows a part of a larger model draws, joined to one vector.
+    flat(rows) = sum(abs2, DistributionsInference._flatten(rows))
+    scen(
+        x -> flat((x[1], view(x, 2:3), x[4], view(x, 5:6))),
+        collect(1.0:6.0), (), "rows of numbers and arrays in turn"
+    )
+    scen(
+        x -> flat((x[1:2], view(x, 3:6))), collect(1.0:6.0), (),
+        "rows of different kinds of array"
+    )
+    scen(
+        x -> flat(ntuple(i -> x[i], Val(40))), collect(1.0:40.0), (),
+        "forty rows of numbers"
+    )
+
     # The `xlogy` edge case: a shape of 1 sends a nonzero cotangent into the
     # `iszero(x)` branch of `LogExpFunctions.xlogy` inside
     # `Distributions.gammalogpdf`, where Mooncake alone derives `0` instead of

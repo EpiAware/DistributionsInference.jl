@@ -169,8 +169,47 @@ _read_slot(x, r::UnitRange, dims::Dims) = reshape(x[r], dims)
 _write_slot!(x, i::Int, value) = (x[i] = value; x)
 _write_slot!(x, r::UnitRange, value) = copyto!(x, first(r), value, 1, length(r))
 
-# The flat vector of a collection of row values.
-_flatten(values) = vcat(map(v -> v isa AbstractArray ? vec(v) : v, values)...)
+# The flat vector of a collection of row values: a number or an array for each.
+# It is made at its final size and filled, as `vcat` has no gradient under
+# ReverseDiff or Enzyme for some mixes of numbers and arrays, and none under
+# Mooncake for many numbers.
+function _flatten(values)
+    isempty(values) && return Float64[]
+    T = mapreduce(v -> _number_type(typeof(v)), promote_type, values)
+    flat = Vector{T}(undef, sum(length, values))
+    n = 0
+    for value in values
+        n = _fill_row!(flat, n, value)
+    end
+    return flat
+end
+_flatten(::Tuple{}) = Float64[]
+
+# Each row of a tuple has a line of its own, so that the types of the rows are
+# known. A recursion over them takes minutes to compile for a hundred rows.
+@generated function _flatten(values::Tuple)
+    rows = 1:fieldcount(values)
+    numbers = [:(_number_type($V)) for V in unique(fieldtypes(values))]
+    sizes = [:(length(values[$i])) for i in rows]
+    fills = [:(n = _fill_row!(flat, n, values[$i])) for i in rows]
+    return quote
+        flat = Vector{promote_type($(numbers...))}(undef, +($(sizes...)))
+        n = 0
+        $(fills...)
+        return flat
+    end
+end
+
+_number_type(::Type{T}) where {T <: Real} = T
+_number_type(::Type{A}) where {A <: AbstractArray} = eltype(A)
+
+@inline _fill_row!(flat, n, value::Real) = (flat[n + 1] = value; n + 1)
+@inline function _fill_row!(flat, n, value::AbstractArray)
+    for (i, v) in enumerate(value)
+        flat[n + i] = v
+    end
+    return n + length(value)
+end
 
 @doc "
 
