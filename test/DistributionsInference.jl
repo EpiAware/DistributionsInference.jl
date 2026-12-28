@@ -17,11 +17,12 @@ end
     ]
     @test sort(setdiff(all_names, exported)) == [
         :FitLogDensity, :UnconstrainedLogDensity, :WithPriors,
-        :default_prior, :estimated_rows, :extra_logprior,
-        :extra_prior_state, :flat_priors, :from_inference, :logdensity,
-        :observations, :reconstruct_rows, :template, :to_chain,
-        :to_constrained, :to_logdensity, :to_parameter_distribution,
-        :to_parameters, :to_turing, :to_unconstrained, :to_wren,
+        :default_loglik, :default_prior, :estimated_rows,
+        :extra_logprior, :extra_prior_state, :flat_priors,
+        :from_inference, :logdensity, :observations, :reconstruct_rows,
+        :template, :to_chain, :to_constrained, :to_logdensity,
+        :to_parameter_distribution, :to_parameters, :to_turing,
+        :to_unconstrained, :to_wren,
     ]
 end
 

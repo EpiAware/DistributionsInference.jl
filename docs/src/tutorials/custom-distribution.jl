@@ -105,6 +105,8 @@ from_inference(
     template, sample_fit(template, records; loglik = followed_loglik), mean
 )
 
+# A type that always scores its data this way can say so once, with a [`default_loglik`](@ref DistributionsInference.default_loglik) method, and then no `loglik` is needed.
+
 # ## Find the most likely values
 #
 # For a point estimate, [`to_logdensity`](@ref DistributionsInference.to_logdensity) gives a function for an optimiser.

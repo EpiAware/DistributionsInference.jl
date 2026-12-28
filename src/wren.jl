@@ -63,7 +63,8 @@ This method is available only when `Wren` is loaded.
 
 # Keyword Arguments
 - `loglik`: a reducer `(obj, data) -> Real` scoring `data` against the
-  reconstructed object (default: sum of `logpdf(obj, record)`).
+  reconstructed object (default: [`default_loglik`](@ref)`(obj)`, which sums
+  `logpdf(obj, record)` unless `obj` has a likelihood of its own).
 
 # Examples
 ```jldoctest

@@ -10,7 +10,7 @@ module DistributionsInferenceDynamicPPLExt
 using DistributionsInference: DistributionsInference, FitLogDensity,
     to_logdensity, estimated_rows, _require_estimated, _checked_score_law,
     flat_priors, _check_keywords, _dimension, _write_slot!, _part_chain,
-    _part_problem, _template_values, _NearValue, _start_values
+    _part_problem, default_loglik, _template_values, _NearValue, _start_values
 import DistributionsInference: from_inference, to_parameters, to_turing
 using Distributions: Distribution, Gamma, mean
 using DynamicPPL: DynamicPPL, @model, VarName
@@ -149,7 +149,7 @@ end
 
 function to_turing(
         obj, data;
-        prefix::Symbol = :d, loglik = DistributionsInference._default_loglik,
+        prefix::Symbol = :d, loglik = default_loglik(obj),
         kwargs...
     )
     _check_keywords(:to_turing, kwargs, (:prefix, :loglik))

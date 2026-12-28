@@ -2,6 +2,62 @@
 # fit-protocol object (`protocol.jl`) and data, and evaluates its
 # (unnormalised) log-posterior over the estimated flat parameter vector.
 
+@doc "
+
+The likelihood that an object is scored with when none is given.
+
+`default_loglik(obj)` returns a function `(law, data) -> Real`, where `law` is
+what [`reconstruct_rows`](@ref)`(obj, x)` returns.
+It is the default of `loglik` in [`to_logdensity`](@ref), [`to_turing`](@ref)
+and [`to_wren`](@ref).
+Unless an object has a method of its own, the function sums
+`logpdf(law, record)` over the records.
+
+Define it for an object that knows how to score its data, so that a caller need
+not pass `loglik`.
+The method gets `obj` as it is, before any value changes, so it can keep what
+does not depend on the parameters in the function it returns.
+That function is given `data` as the caller passed it.
+
+# Arguments
+- `obj`: the object being fitted.
+
+# Examples
+```jldoctest
+using DistributionsInference, Distributions
+
+# Cases for each day around a mean that is fitted.
+struct DailyCases{T <: Real}
+    mean::T
+    weekend::Float64
+end
+
+DistributionsInference.parameter_rows(d::DailyCases) = [
+    (name = :mean, value = d.mean, prior = LogNormal(2.0, 1.0),
+        support = (0.0, Inf)),
+]
+DistributionsInference.reconstruct_rows(d::DailyCases, x::AbstractVector) =
+    DailyCases(x[1], d.weekend)
+
+function DistributionsInference.default_loglik(model::DailyCases)
+    effects = [day in (6, 7) ? model.weekend : 1.0 for day in 1:7]
+    return (law, cases) -> sum(logpdf.(Poisson.(law.mean .* effects), cases))
+end
+
+model = DailyCases(10.0, 0.5)
+problem = DistributionsInference.to_logdensity(model, [9, 12, 8, 11, 10, 4, 6])
+round(DistributionsInference.logdensity(problem, [10.0]); digits = 3)
+
+# output
+
+-17.801
+```
+
+# See also
+- [`default_prior`](@ref): the prior of a parameter that has none.
+"
+default_loglik(obj) = _default_loglik
+
 function _default_loglik(obj, data)
     return sum(record -> Distributions.logpdf(obj, record), data)
 end
@@ -438,7 +494,8 @@ log-Jacobian) is a `Bijectors` extension concern, reached with
 
 # Keyword Arguments
 - `loglik`: a reducer `(obj, data) -> Real` scoring `data` against the
-  reconstructed object (default: sum of `logpdf(obj, record)`).
+  reconstructed object (default: [`default_loglik`](@ref)`(obj)`, which sums
+  `logpdf(obj, record)` unless `obj` has a likelihood of its own).
 - `unconstrained`: when `true`, return an [`UnconstrainedLogDensity`](@ref)
   whose flat vector lives on the unconstrained scale and whose
   [`logdensity`](@ref) carries the transform's log-Jacobian, ready for an
@@ -511,7 +568,7 @@ true
   reads.
 "
 function to_logdensity(
-        obj, data; loglik = _default_loglik, unconstrained::Bool = false,
+        obj, data; loglik = default_loglik(obj), unconstrained::Bool = false,
         kwargs...
     )
     _check_keywords(
@@ -723,11 +780,18 @@ _checked_score_law(args...) = _score_law(args...)
 # priors needs runtime activity under Enzyme, a plain loop does not; and a loop
 # over one concrete prior type infers its term, which a loop over the abstract
 # `flat_priors` vector does not.
-function _logprior_sum(groups::Tuple, x::AbstractVector)
-    return foldl(
-        (acc, group) -> acc + _group_logprior(group, x), groups;
-        init = zero(float(eltype(x)))
-    )
+#
+# Each group has a line of its own. Julia gives up on the type of a `foldl` over
+# groups where the density of a prior, such as a `Dirichlet`, is itself a fold.
+@generated function _logprior_sum(groups::Tuple, x::AbstractVector)
+    terms = [
+        :(lp += _group_logprior(groups[$i], x)) for i in 1:fieldcount(groups)
+    ]
+    return quote
+        lp = zero(float(eltype(x)))
+        $(terms...)
+        return lp
+    end
 end
 
 function _group_logprior(group::PriorGroup, x::AbstractVector)

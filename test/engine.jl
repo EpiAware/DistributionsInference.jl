@@ -373,6 +373,21 @@ end
     )
 end
 
+@testitem "a prior that folds over its own values is inferred" setup = [
+    Fits,
+] begin
+    # The density of a `Dirichlet` is itself a fold.
+    whole = Dirichlet([1.0, 2.0])
+    rows = [
+        row(:whole, [0.4, 0.6], whole), row(:shape, 1.0, shape_prior),
+        row(:x, 0.0, Normal(), (-Inf, Inf)),
+    ]
+    x = [0.4, 0.6, 1.5, 0.2]
+    prob = to_logdensity(rows, data; loglik = no_data)
+    @test @inferred(logdensity(prob, x)) ≈ logpdf(whole, x[1:2]) +
+        logpdf(shape_prior, x[3]) + logpdf(Normal(), x[4])
+end
+
 @testitem "no data gives the prior" setup = [Fits] begin
     using Bijectors, ForwardDiff
 
@@ -429,4 +444,48 @@ end
     for obj in (mixture, truncated(mixture; lower = 0.0))
         @test_throws "a mixture cannot be fitted" to_logdensity(obj, data)
     end
+end
+
+@testitem "an object can bring its own likelihood" setup = [Fits] begin
+    using DistributionsInference: default_loglik
+    using DynamicPPL, Wren
+
+    # Rebuilding gives the values, and the data are scored by the object.
+    struct ScoredSeries
+        start::Vector{Float64}
+        weight::Float64
+    end
+    DistributionsInference.parameter_rows(d::ScoredSeries) = [
+        row(:x, d.start, product_distribution(fill(LogNormal(), 2))),
+    ]
+    DistributionsInference.reconstruct_rows(::ScoredSeries, x::AbstractVector) =
+        (; x)
+    DistributionsInference.default_loglik(d::ScoredSeries) =
+        (values, ys) -> -d.weight * sum(abs2, values.x .- ys)
+
+    d, ys, x = ScoredSeries([1.0, 2.0], 0.5), [1.5, 1.0], [1.2, 0.7]
+    prior = sum(logpdf.(LogNormal(), x))
+    expected = prior - 0.5 * sum(abs2, x .- ys)
+    flat = (values, ys) -> 0.0
+    values = Wren.@vnt begin
+        θ.x := x
+    end
+    turing_score(model) = LogDensityProblems.logdensity(
+        DynamicPPL.LogDensityFunction(model), x
+    )
+    wider = with_priors(
+        d; x = product_distribution(fill(LogNormal(0.0, 2.0), 2))
+    )
+    shift = sum(logpdf.(LogNormal(0.0, 2.0), x)) - prior
+    for (obj, total) in ((d, expected), (wider, expected + shift))
+        @test @inferred(default_loglik(obj)) isa Function
+        @test logdensity(to_logdensity(obj, ys), x) ≈ total
+        @test Wren.logjoint(to_wren(obj, ys), values) ≈ total
+        @test turing_score(to_turing(obj, ys)) ≈ total
+    end
+    # One that is passed wins.
+    @test logdensity(to_logdensity(d, ys; loglik = flat), x) ≈ prior
+    @test Wren.logjoint(to_wren(d, ys; loglik = flat), values) ≈ prior
+    @test turing_score(to_turing(d, ys; loglik = flat)) ≈ prior
+    @test default_loglik(leaf) === default_loglik(two_leaf)
 end

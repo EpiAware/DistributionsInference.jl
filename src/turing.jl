@@ -78,8 +78,8 @@ This method is available only when `DynamicPPL` is loaded.
 - `prefix`: the outer submodel variable name the sites are namespaced under
   (default `:d`).
 - `loglik`: a reducer `(obj, data) -> Real` scoring `data` against the
-  reconstructed object (default: sum of `logpdf(obj, record)`), the same
-  default [`to_logdensity`](@ref) uses.
+  reconstructed object (default: [`default_loglik`](@ref)`(obj)`, which sums
+  `logpdf(obj, record)` unless `obj` has a likelihood of its own).
 
 # Examples
 ```julia
