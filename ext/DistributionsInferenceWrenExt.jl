@@ -9,7 +9,7 @@ module DistributionsInferenceWrenExt
 using DistributionsInference: DistributionsInference, FitLogDensity,
     flat_priors, estimated_rows, to_logdensity, _checked_score_law,
     _require_estimated, _check_keywords, _flatten, _part_chain, _part_problem,
-    _template_values, _usable_law
+    _template_values, _NearValue, _start_values
 import DistributionsInference: to_wren,
     from_inference, to_parameters
 using Distributions: Distributions
@@ -24,13 +24,15 @@ const VarNames = parentmodule(VarName)
 
 # Wren takes any type as a submodel that has these methods. A `@wren` function
 # cannot name its variables at run time, so the rows are drawn here.
-struct _WrenPart{O, D, L, P, N, V, B, E, C}
+struct _WrenPart{O, D, L, P, S, N, V, B, E, C}
     obj::O
     data::D
     loglik::L
     priors::P
+    # See `_start_values`.
+    starts::S
     names::N
-    # What to rebuild where the parameters give no law; see `_usable_law`.
+    # What to rebuild where the parameters give no law; see `_score_law`.
     values::V
     bounds::B
     extra_state::E
@@ -42,7 +44,8 @@ function _WrenPart(prob::FitLogDensity, values)
     names = Tuple(_row_varname(row.name) for row in estimated_rows(prob.obj))
     return _WrenPart(
         prob.obj, prob.scored_data, prob.loglik, Tuple(flat_priors(prob)),
-        names, values, prob.bounds, prob.extra_state, prob.concrete_fields, (;)
+        _start_values(prob.obj), names, values, prob.bounds, prob.extra_state,
+        prob.concrete_fields, (;)
     )
 end
 Base.show(io::IO, part::_WrenPart) = print(io, "to_wren(", part.obj, ")")
@@ -94,30 +97,32 @@ function WrenCore.evaluate_submodel(
         part, source, space, accs, conditioned, vn
     )
     draws, accs = _draw_rows(
-        source, space, accs, conditioned, part.priors, part.names
+        source, space, accs, conditioned, part.priors, part.starts, part.names
     )
     x = _flatten(draws)
     law, score = _checked_score_law(
         part.obj, part.data, part.loglik, part.bounds, part.extra_state,
-        part.concrete_fields, x
+        part.concrete_fields, x, part.values
     )
     accs = WrenCore.accumulate_addloglikelihood!!(
         accs, score, Val(:loglik)
     )
-    return _usable_law(law, part.obj, part.values, x),
+    return law,
         _collected(collect_params, part.names, draws), accs
 end
 
 # Each row has lines of its own, as a recursion over more than 32 rows loses
 # their types, and with them the gradient under Enzyme.
 @generated function _draw_rows(
-        source, space, accs, conditioned, priors::Tuple, names::Tuple
+        source, space, accs, conditioned, priors::Tuple, starts::Tuple,
+        names::Tuple
     )
     draws = [Symbol(:draw, i) for i in 1:fieldcount(priors)]
     steps = map(enumerate(draws)) do (i, draw)
         :(
             ($draw, accs) = _draw_row(
-                source, space, accs, conditioned, priors[$i], names[$i]
+                source, space, accs, conditioned, priors[$i], starts[$i],
+                names[$i]
             )
         )
     end
@@ -128,7 +133,9 @@ end
 end
 
 # A row is a site of its own, as `~` writes one.
-@inline function _draw_row(source, space, accs, conditioned, prior, vn)
+@inline function _draw_row(
+        source, space, accs, conditioned, prior, start, vn
+    )
     site = Val(VarNames.getsym(vn))
     if VarNames.hasvalue(conditioned, vn)
         draw = VarNames.getvalue(conditioned, vn)
@@ -136,7 +143,8 @@ end
                 accs, draw, vn, prior, VarNames.NoTemplate(), site
             )
     end
-    latent = WrenCore.get_latent(source, vn, prior, site)
+    from = _starts_near(source, start) ? _NearValue(prior, start) : prior
+    latent = WrenCore.get_latent(source, vn, from, site)
     draw, transformed, logjac = WrenCore.apply_parameter_space(
         space, latent, vn, prior
     )
@@ -145,6 +153,12 @@ end
     )
     return draw, accs
 end
+
+# Whether the value may come from a draw of the prior, for a row that has none.
+_starts_near(source, start) = false
+_starts_near(::WrenCore.FromPrior, start) = start !== nothing
+_starts_near(source::WrenCore.FromValues, start) =
+    _starts_near(source.fallback, start)
 
 # The draws by name, for a model that reads `effect` as well as what it returns.
 _collected(::WrenCore.DiscardSubmodelParams, names, draws) =

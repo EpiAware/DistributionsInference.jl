@@ -207,3 +207,80 @@ end
     @test @inferred(_flatten(ntuple(float, Val(40)))) == 1.0:40.0
     @test _flatten(()) == _flatten([]) == Float64[]
 end
+
+# Wren and Turing transform an array of one law much faster when the type says
+# that it is one.
+@testitem "an array of one law is held once" setup = [Fits] begin
+    function held(rows)
+        prob = to_logdensity(rows, nothing; loglik = no_data)
+        return only(prob.flat_priors)
+    end
+    laws(prior) = hasproperty(prior, :dists) ? prior.dists : prior.v
+    one_law(prior) = !(laws(prior) isa Array)
+
+    for size in ((3,), (2, 3)), law in (LogNormal(), Uniform(0.0, 4.0))
+        prior = product_distribution(fill(law, size))
+        kept = held([row(:A, ones(size), prior)])
+        @test one_law(kept)
+        @test size == Base.size(kept)
+        x = rand(3)
+        size == (3,) && @test logpdf(kept, x) ≈ logpdf(prior, x)
+    end
+    apart = product_distribution([LogNormal(), LogNormal(0.1, 1.0)])
+    @test held([row(:A, ones(2), apart)]) === apart
+end
+
+@testitem "a row with no prior starts near its value" setup = [Fits] begin
+    using DynamicPPL, Random, Wren
+    using FlexiChains: FlexiChains
+
+    # Every parameter is estimated, with or without a prior.
+    struct Held{R}
+        rows::R
+    end
+    DistributionsInference.parameter_rows(d::Held) = d.rows
+    DistributionsInference.estimated_rows(d::Held) = d.rows
+    DistributionsInference.reconstruct_rows(d::Held, x::AbstractVector) =
+        copy(x)
+
+    series = 230 .* exp.(0.3 .* sin.((1:200) ./ 12))
+    held = Held(
+        [
+            row(:series, series), row(:real, -40.0, nothing, (-Inf, Inf)),
+            row(:share, 0.98, nothing, (0.0, 1.0)),
+            row(:below, 2.5, nothing, (-Inf, 3.0)),
+            row(:edge, 0.0), row(:own, 5.0, Normal(100.0, 1.0), (-Inf, Inf)),
+        ]
+    )
+    Wren.@wren function outer(part)
+        law = inner ~ part
+        return law
+    end
+    @model function larger(part)
+        law ~ to_submodel(part)
+        return law
+    end
+    no_score(law, data) = 0.0
+    wren = to_wren(held, nothing; loglik = no_score)
+    turing = to_turing(held, nothing; loglik = no_score)
+    simulated(model, rng) = Wren.simulate(model, rng).return_value
+    draws = (
+        rng -> simulated(wren, rng),
+        rng -> simulated(outer(to_wren(held)), rng),
+        rng -> turing(rng), rng -> larger(to_turing(held))(rng),
+    )
+    for draw in draws
+        x, again = draw(Xoshiro(1)), draw(Xoshiro(2))
+        @test x != again
+        near, real, share, below, edge, own = x[1:200], x[201:205]...
+        @test all(abs.(log.(near ./ series)) .< 0.5)
+        @test maximum(abs, log.(near ./ series)) > 0.1
+        @test abs(real + 40) < 0.5
+        @test 0.96 < share < 0.99
+        @test 2 < below < 3
+        # There is no near on the edge of the support.
+        @test edge > 0
+        # A prior is drawn from.
+        @test abs(own - 100) < 6
+    end
+end

@@ -49,7 +49,12 @@ one at the values in `obj`, so a larger model needs no check of its own.
 
 An estimated row with no prior of its own (`prior === nothing`, scored through
 [`extra_logprior`](@ref)) is a `~` site with a flat density on its `support`.
-Drawing such a site from the prior alone gives a start point, not a prior draw.
+It has no prior to draw from, so a simulated draw of it is a value near the one
+in `obj`: that value on the unconstrained scale plus a tenth of a standard
+normal.
+Pass `initial_params = InitFromPrior()` to start a chain there.
+By default `NUTS` starts every parameter between -2 and 2 on the unconstrained
+scale, wherever `obj` is.
 An object that estimates nothing is an `ArgumentError`.
 An unknown keyword is an `ArgumentError` naming it and the valid set.
 

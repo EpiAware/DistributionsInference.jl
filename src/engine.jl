@@ -167,9 +167,8 @@ function Distributions.logpdf(d::SupportFlat, x::Real)
     return Distributions.insupport(d, x) ? lp : oftype(lp, -Inf)
 end
 
-# Both model backends draw every site once to find a start point, so this
-# returns a point inside the support. It is not a draw from the parameter's
-# prior.
+# A point inside the support, for where the object holds no value to start from.
+# It is not a draw from the parameter's prior.
 function Base.rand(rng::Random.AbstractRNG, d::SupportFlat)
     lower, upper = isfinite(d.lower), isfinite(d.upper)
     lower && upper && return d.lower + (d.upper - d.lower) * rand(rng)
@@ -184,11 +183,11 @@ function _flat_prior(row)
         isnothing(row.support) && _throw_no_range(row.name)
         flat = SupportFlat(row.support...)
         return isempty(dims) ? flat :
-            Distributions.product_distribution(fill(flat, dims))
+            Distributions.product_distribution(Fill(flat, dims))
     end
     _check_prior(row.name, row.prior)
     size(row.prior) == dims || _throw_prior_size(row, dims)
-    return row.prior
+    return _repeated(row.prior)
 end
 
 @noinline function _throw_prior_size(row, dims)
@@ -232,6 +231,17 @@ _terms(prior, slot) = [(prior, slot)]
 _terms(prior::_Independent, slot) = vec(collect(zip(_elements(prior), slot)))
 _elements(d::Distributions.Product) = d.v
 _elements(d::Distributions.ProductDistribution) = d.dists
+
+# One law for every element of an array. Wren and Turing transform an array much
+# faster when its type says that. `===` needs no idea of equality from the law.
+_repeated(prior) = prior
+function _repeated(prior::_Independent)
+    laws = _elements(prior)
+    laws isa Array && !isempty(laws) || return prior
+    law = first(laws)
+    return all(d -> d === law, laws) ?
+        Distributions.product_distribution(Fill(law, size(laws))) : prior
+end
 
 _group_read(group, k, x) =
     _read_slot(x, group.slots[k], size(group.priors[k]))
@@ -644,35 +654,69 @@ function _score(prob::FitLogDensity, x::AbstractVector)
     return lp + score
 end
 
-# The law at `x`, or `nothing` where there is none, and its score: the extra
-# prior and the likelihood, without the priors of the rows. The Turing and Wren
-# models score those themselves and call `_checked_score_law` for the rest.
-# Inlined, because Enzyme cannot follow the union it returns through a call.
+# The law at `x` and its score: the extra prior and the likelihood, without the
+# priors of the rows. The Turing and Wren models score those themselves and call
+# `_checked_score_law` for the rest. They return the law, for a larger model to
+# use, so where the parameters give none the one at `values`, those of the
+# template, stands in. Without `values` it is `nothing`.
+# Inlined, because Enzyme cannot follow the union it then returns through a
+# call.
 @inline function _score_law(
-        template, scored_data, loglik, bounds, extra_state, concrete_fields, x
+        template, scored_data, loglik, bounds, extra_state, concrete_fields, x,
+        values = nothing
     )
     none = convert(float(eltype(x)), -Inf)
-    _out_of_range(bounds, x) && return nothing, none
+    _out_of_range(bounds, x) && return _stand_in(template, values, x), none
     _check_generic_fields(typeof(template), concrete_fields, x)
     law = reconstruct_rows(template, x)
-    _is_law(law) || return nothing, none
+    _is_law(law) || return _stand_in(template, values, x), none
     extra = extra_logprior(template, law, x, extra_state)
-    extra == -Inf && return nothing, oftype(none, extra)
+    extra == -Inf && return _stand_in(template, values, x), oftype(none, extra)
     score = extra + loglik(law, scored_data)
     return law, _score_at_end(score, bounds, x)
 end
 
-# A model returns its law, for a larger one to use. Where the parameters give
-# none, the law at the values of the template stands in and the score is `-Inf`,
-# as a `nothing` in its place is slow under Enzyme.
+_stand_in(template, ::Nothing, x) = nothing
+_stand_in(template, values, x) =
+    reconstruct_rows(template, convert(Vector{eltype(x)}, values))
+
 _part_problem(obj) = FitLogDensity(obj, nothing, _no_loglik)
 _no_loglik(law, data) = false
 _template_values(obj) =
     float(_flatten([row.value for row in estimated_rows(obj)]))
-function _usable_law(law, obj, values, x)
-    law === nothing || return law
-    return reconstruct_rows(obj, convert(Vector{eltype(x)}, values))
+
+# Where a model starts a row with no prior: near the value in the object. `rand`
+# moves it by a tenth of a standard normal on the unconstrained scale, so that
+# chains differ.
+struct _NearValue{F, S, D <: Distributions.Distribution{F, S}, V} <:
+    Distributions.Distribution{F, S}
+    flat::D
+    value::V
 end
+Base.rand(rng::Random.AbstractRNG, d::_NearValue) =
+    _near(rng, d.flat, d.value)
+_near(rng, flat, value) = map(v -> _near(rng, first(_elements(flat)), v), value)
+function _near(rng, flat::SupportFlat, value)
+    lower, upper = flat.lower, flat.upper
+    step = randn(rng) / 10
+    near = if isfinite(lower) && isfinite(upper)
+        odds = (value - lower) / (upper - value) * exp(step)
+        lower + (upper - lower) * odds / (1 + odds)
+    elseif isfinite(lower)
+        lower + (value - lower) * exp(step)
+    elseif isfinite(upper)
+        upper - (upper - value) * exp(step)
+    else
+        value + step
+    end
+    # A value on the edge of its support stays there, or gives no number.
+    return isfinite(near) && lower < near < upper ? near : rand(rng, flat)
+end
+
+# The values to start from, and `nothing` for a row that has a prior.
+_start_values(obj) = Tuple(
+    row.prior === nothing ? row.value : nothing for row in estimated_rows(obj)
+)
 
 # A compiled ReverseDiff tape keeps the side of a branch it was recorded on, so
 # the ReverseDiff extension checks the score of each replay. `logdensity` has

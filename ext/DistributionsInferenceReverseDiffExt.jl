@@ -100,12 +100,12 @@ end
 # a tape recorded there holds what a larger model does with the law.
 function DistributionsInference._checked_score_law(
         template, scored_data, loglik, bounds, extra_state, concrete_fields,
-        x::_TrackedVector
+        x::_TrackedVector, values = nothing
     )
     return _checked_pair(x, () -> _template_values(template)) do y
         _score_law(
             template, scored_data, loglik, bounds, extra_state,
-            concrete_fields, y
+            concrete_fields, y, values
         )
     end
 end
