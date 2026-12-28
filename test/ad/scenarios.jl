@@ -23,25 +23,39 @@
         )
     end
 
+    @wren function many_model(part)
+        values = many ~ part
+        @addloglikelihood ADFixtures.score_many(values)
+    end
+
     # A model compiles its tape once, and is used at more than one point.
     function test_wren_parts(name)
         effects, delay, counts, records = ADFixtures.part_data()
         model = parts_model(
             to_wren(effects), to_wren(delay), counts, stack(records)
         )
-        backend = only(b.backend for b in REG.backends() if b.name == name)
-        taken = Wren.VecModel(model, backend)
-        reference = Wren.VecModel(model, AutoForwardDiff())
         points = (
             [0.3, -0.2, -0.4, 0.7, 0.1, 0.4, -0.2, 0.4],
             [-1.0, 0.5, 0.2, -0.3, 0.6, -0.1, 0.3, -0.9],
         )
+        test_wren_gradient(name, model, points)
+        numbers = many_model(to_wren(ADFixtures.ManyNumbers(40)))
+        points = (collect(0.05 .* (1:40)), collect(1.0 .- 0.1 .* (1:40)))
+        test_wren_gradient(name, numbers, points)
+        return nothing
+    end
+
+    function test_wren_gradient(name, model, points)
+        backend = only(b.backend for b in REG.backends() if b.name == name)
+        taken = Wren.VecModel(model, backend)
+        reference = Wren.VecModel(model, AutoForwardDiff())
         for x in points
             value, gradient = Wren.lp_and_grad(taken, x)
             expected = Wren.lp_and_grad(reference, x)
             @test value ≈ expected[1]
             @test gradient ≈ expected[2]
         end
+        return nothing
     end
 
     function test_gradients(name; dynamicppl = name)
