@@ -209,6 +209,15 @@ end
     result = Wren.simulate(wren_larger(to_wren(law)), Wren.FromPrior())
     @test Wren.logjoint(result) == -Inf
 
+    # A model with data returns a law there as well.
+    model = to_wren(law, [2.0])
+    result = Wren.simulate(model, Wren.FromPrior())
+    @test Wren.logjoint(result) == -Inf
+    @test Wren.return_value(result) isa Uniform
+    model = to_turing(law, [2.0])
+    @test DynamicPPL.logjoint(model, VarInfo(model)) == -Inf
+    @test model() isa Uniform
+
     @test_throws "takes none here" to_wren(law; loglik = no_data)
     @test_throws "takes none here" to_turing(law; prefix = :d)
     for verb in (to_wren, to_turing)

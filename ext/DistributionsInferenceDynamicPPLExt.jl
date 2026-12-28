@@ -125,24 +125,21 @@ function to_turing(
     _check_keywords(:to_turing, kwargs, (:prefix, :loglik))
     _require_estimated(:to_turing, obj)
     prob = to_logdensity(obj, data; loglik = loglik)
-    return _turing_model(
-        prob, name -> _row_varname(Symbol(prefix, ".", name)), nothing
-    )
+    return _turing_model(prob, name -> _row_varname(Symbol(prefix, ".", name)))
 end
 
 # With no data the model is a part of a larger one.
 function to_turing(obj; kwargs...)
     _check_keywords(:to_turing, kwargs, ())
     _require_estimated(:to_turing, obj)
-    return _turing_model(
-        _part_problem(obj), _row_varname, _template_values(obj)
-    )
+    return _turing_model(_part_problem(obj), _row_varname)
 end
 
-function _turing_model(prob, varname, values)
+function _turing_model(prob, varname)
     vns = map(row -> varname(row.name), estimated_rows(prob.obj))
     return _fit_turing_model(
-        prob, Tuple(flat_priors(prob)), Tuple(vns), Tuple(prob.slots), values
+        prob, Tuple(flat_priors(prob)), Tuple(vns), Tuple(prob.slots),
+        _template_values(prob.obj)
     )
 end
 

@@ -662,14 +662,13 @@ end
     return law, _score_at_end(score, bounds, x)
 end
 
-# A part of a larger model has no data of its own, and the model goes on to use
-# its law. Where the parameters give none, the law at the values of the template
-# stands in, and the score is `-Inf`.
+# A model returns its law, for a larger one to use. Where the parameters give
+# none, the law at the values of the template stands in and the score is `-Inf`,
+# as a `nothing` in its place is slow under Enzyme.
 _part_problem(obj) = FitLogDensity(obj, nothing, _no_loglik)
 _no_loglik(law, data) = false
 _template_values(obj) =
     float(_flatten([row.value for row in estimated_rows(obj)]))
-_usable_law(law, obj, ::Nothing, x) = law
 function _usable_law(law, obj, values, x)
     law === nothing || return law
     return reconstruct_rows(obj, convert(Vector{eltype(x)}, values))

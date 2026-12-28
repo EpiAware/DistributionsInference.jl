@@ -25,15 +25,14 @@ explicitly unless that backend is loaded.
 (with `Bijectors`) [`to_parameter_distribution`](@ref) accept the
 `VNChain` directly.
 
-The model returns the law built from its parameters, or `nothing` where they
-give no law and the log-density is `-Inf`, as [`to_turing`](@ref) does.
+The model returns the law built from its parameters.
+Where they give no law the log-density is `-Inf` and the law is the one at the
+values in `obj`, as for [`to_turing`](@ref).
 
 `to_wren(obj)`, with no data, is a part of a larger model.
 With `part = to_wren(obj)` and `law = delay ~ part` in that model, the
 parameters are drawn from their priors as `delay.shape`, no likelihood is
 added, and `law` is what [`reconstruct_rows`](@ref) returns.
-Where the parameters give no law the log-density is `-Inf` and `law` is the one
-at the values in `obj`, so the larger model needs no check of its own.
 Build the part once, outside the larger model, and pass it in.
 Building it in the body repeats that work at every evaluation, and Enzyme
 reverse cannot differentiate it.

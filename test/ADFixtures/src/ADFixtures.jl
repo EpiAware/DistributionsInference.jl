@@ -1034,7 +1034,6 @@ end
 
 DynamicPPL.@model function _counts_model(fit, days, counts)
     law ~ DynamicPPL.to_submodel(fit, false)
-    law === nothing && return nothing
     for (day, count) in zip(days, counts)
         DynamicPPL.@addlogprob! logpdf(Poisson(day * mean(law)), count)
     end

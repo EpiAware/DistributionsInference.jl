@@ -61,7 +61,7 @@ function to_wren(
     _check_keywords(:to_wren, kwargs, (:loglik,))
     _require_estimated(:to_wren, obj)
     return _fit_wren_model(
-        _WrenPart(to_logdensity(obj, data; loglik), nothing)
+        _WrenPart(to_logdensity(obj, data; loglik), _template_values(obj))
     )
 end
 
