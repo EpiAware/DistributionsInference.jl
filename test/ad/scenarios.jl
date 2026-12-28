@@ -120,7 +120,7 @@ end
 end
 
 # A garbage collection inside a gradient can crash Julia, for the reason at
-# `_unknown_to_compiler`. Nearly every run of this many gradients meets one.
+# `_new_vector`. Nearly every run of this many gradients meets one.
 @testitem "Enzyme forward gradients outlast garbage collections" tags = [
     :ad, :enzyme, :enzyme_forward,
 ] setup = [ADHelpers, BackendGradients] begin
