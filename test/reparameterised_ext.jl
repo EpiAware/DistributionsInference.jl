@@ -63,7 +63,9 @@ end
         @varname(d.mean) => x[2]
     )
     @test DynamicPPL.logjoint(model, DynamicPPL.VarInfo(model)) ≈ expected
-    θ = (dispersion = x[1], mean = x[2])
-    θ = Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
-    @test Wren.logjoint(to_wren(template, few), θ) ≈ expected
+    values = Wren.@vnt begin
+        θ.dispersion := x[1]
+        θ.mean := x[2]
+    end
+    @test Wren.logjoint(to_wren(template, few), values) ≈ expected
 end

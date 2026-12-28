@@ -109,12 +109,13 @@ end
     expected = logdensity(prob, x)
     wrapped = with_priors(centred_tree)
     @test estimated_rows(wrapped) == rows
-    θ = NamedTuple{Tuple(names_of(rows))}(x)
+    values = Wren.@vnt begin
+        θ.north.alpha := x[1]
+        θ.south.alpha := x[2]
+    end
     for obj in (centred_tree, wrapped)
         @test logdensity(to_logdensity(obj, data), x) ≈ expected
-        @test Wren.logjoint(
-            to_wren(obj, data), Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
-        ) ≈ expected
+        @test Wren.logjoint(to_wren(obj, data), values) ≈ expected
         turing = DynamicPPL.LogDensityFunction(to_turing(obj, data))
         @test LogDensityProblems.logdensity(turing, x) ≈ expected
     end

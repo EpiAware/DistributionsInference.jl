@@ -27,8 +27,11 @@ delays = rand(Xoshiro(1), Weibull(2.0, 4.0), 100)
 model = to_wren(template, delays)
 chain = Wren.nuts(
     Xoshiro(1), model, 500, 1;
-    adtype = Wren.AutoForwardDiff(), progress = false
+    adtype = Wren.AutoForwardDiff(), init = Xoshiro(1), progress = false
 );
+
+# `init = Xoshiro(1)` draws each chain's start from the priors until it finds one that the data allow.
+# The chain holds a parameter for each one estimated, here `θ.alpha` and `θ.theta`.
 
 # ## Get distributions back
 #
@@ -103,6 +106,27 @@ from_inference(template, larger_chain, mean; prefix = :young)
 #
 
 from_inference(template, larger_chain, mean; prefix = :old)
+
+# ## Why does my fit stop before it starts?
+#
+# Without `init`, Wren starts each chain from a single draw of the priors.
+# If the data are impossible there, such as a delay longer than the longest one allowed, the fit stops with "Starting point has non-finite density".
+# Pass `init = Xoshiro(1)`, which tries up to 100 draws for each chain.
+#
+# To choose the start yourself, give the value of every parameter:
+
+start = Wren.@vnt begin
+    θ.alpha := 1.8
+    θ.theta := 4.5
+end
+own_start = Wren.nuts(
+    Xoshiro(1), model, 100, 1;
+    adtype = Wren.AutoForwardDiff(), init = start, progress = false
+);
+
+# A fit also stops, at its start or later, if your likelihood builds a distribution that refuses its parameters.
+# A sampler tries extreme values, and the probability of a `NegativeBinomial` with a very large mean rounds to 0, which is an error.
+# `NegativeBinomial(r, p; check_args = false)` gives a density of 0 there, and the sampler moves on.
 
 # ## Next
 #

@@ -1,48 +1,57 @@
 module DistributionsInferenceWrenExt
 
-# DistributionsInference x Wren: wraps the PPL-neutral fit protocol as a
-# `WrenCore.Model` and reads the `VNChain` `Wren.nuts` returns back through
-# `from_inference` and `to_parameters`, preserving all
-# `FlexiChains.Extra` entries. The model's one parameter block is always `θ`,
-# as `@wren` fixes the name at macro expansion. With no data it is a part of a
-# larger model, whose rows are drawn under names of their own.
+# DistributionsInference x Wren: a submodel over the estimated parameters of an
+# object, on its own with data as a `WrenCore.Model` or as a part of a larger
+# one, and the chain `Wren.nuts` returns read back through `from_inference` and
+# `to_parameters`.
 # Docstrings live on the stubs in `src/wren.jl` and `src/inference.jl`.
 
-using DistributionsInference: DistributionsInference, template, flat_priors,
-    estimated_rows, to_logdensity, _checked_score_law, _require_estimated,
-    _check_keywords, _flatten, _part_chain, _part_problem, _template_values,
-    _usable_law, _no_loglik
+using DistributionsInference: DistributionsInference, FitLogDensity,
+    flat_priors, estimated_rows, to_logdensity, _checked_score_law,
+    _require_estimated, _check_keywords, _flatten, _part_chain, _part_problem,
+    _template_values, _usable_law
 import DistributionsInference: to_wren,
     from_inference, to_parameters
 using Distributions: Distributions
 using FlexiChains: FlexiChains
 using PrecompileTools: @compile_workload, @setup_workload
-using Wren: Wren, @addloglikelihood, @vn, @wren, VarName
+using Wren: Wren, @wren, VarName
 
 const WrenCore = parentmodule(Wren.VecModel)
 const VarNames = parentmodule(VarName)
 
-# Build the named product prior as a concrete `ProductNamedTupleDistribution`.
-function _wren_product_prior(rows, priors)
-    names = Tuple(row.name for row in rows)
-    return Distributions.product_distribution(NamedTuple{names}(Tuple(priors)))
-end
+# --- The model ---------------------------------------------------------------
 
-# Pass unwrapped concrete components of `FitLogDensity` rather than `prob`
-# directly so `prob.flat_priors`'s abstract `Vector` field never enters the
-# `@wren` body and AD backends infer concrete parameter types cleanly.
-@wren function _fit_wren_model(
-        obj_template, scored_data, loglik, bounds, extra_state, concrete_fields,
-        nt_dist
+# Wren takes any type as a submodel that has these methods. A `@wren` function
+# cannot name its variables at run time, so the rows are drawn here.
+struct _WrenPart{O, D, L, P, N, V, B, E, C}
+    obj::O
+    data::D
+    loglik::L
+    priors::P
+    names::N
+    # What to rebuild where the parameters give no law; see `_usable_law`.
+    values::V
+    bounds::B
+    extra_state::E
+    concrete_fields::C
+    # Wren reads this to scope what a larger model conditions on.
+    conditioned::@NamedTuple{}
+end
+function _WrenPart(prob::FitLogDensity, values)
+    names = Tuple(_row_varname(row.name) for row in estimated_rows(prob.obj))
+    return _WrenPart(
+        prob.obj, prob.scored_data, prob.loglik, Tuple(flat_priors(prob)),
+        names, values, prob.bounds, prob.extra_state, prob.concrete_fields, (;)
     )
-    θ ~ nt_dist
-    x = _flatten(values(θ))
-    law, score = _checked_score_law(
-        obj_template, scored_data, loglik, bounds, extra_state,
-        concrete_fields, x
-    )
-    @addloglikelihood score
-    return law
+end
+Base.show(io::IO, part::_WrenPart) = print(io, "to_wren(", part.obj, ")")
+
+# With no data the model is a part of a larger one.
+function to_wren(obj; kwargs...)
+    _check_keywords(:to_wren, kwargs, ())
+    _require_estimated(:to_wren, obj)
+    return _WrenPart(_part_problem(obj), _template_values(obj))
 end
 
 function to_wren(
@@ -51,42 +60,14 @@ function to_wren(
     )
     _check_keywords(:to_wren, kwargs, (:loglik,))
     _require_estimated(:to_wren, obj)
-    rows = estimated_rows(obj)
-    prob = to_logdensity(obj, data; loglik = loglik)
-    nt_dist = _wren_product_prior(rows, flat_priors(prob))
     return _fit_wren_model(
-        template(prob), prob.scored_data, prob.loglik, prob.bounds,
-        prob.extra_state, prob.concrete_fields, nt_dist
+        _WrenPart(to_logdensity(obj, data; loglik), _template_values(obj))
     )
 end
 
-# --- A part of a larger model -------------------------------------------------
-
-# Wren takes any type as a submodel that has these methods. A `@wren` function
-# cannot name its variables at run time, so the rows are drawn here.
-struct _WrenPart{O, P, N, V, B, E, C}
-    obj::O
-    priors::P
-    names::N
-    values::V
-    bounds::B
-    extra_state::E
-    concrete_fields::C
-    # Wren reads this to scope what a larger model conditions on.
-    conditioned::@NamedTuple{}
-end
-Base.show(io::IO, part::_WrenPart) = print(io, "to_wren(", part.obj, ")")
-
-function to_wren(obj; kwargs...)
-    _check_keywords(:to_wren, kwargs, ())
-    _require_estimated(:to_wren, obj)
-    prob = _part_problem(obj)
-    return _WrenPart(
-        obj, Tuple(flat_priors(prob)),
-        Tuple(_row_varname(row.name) for row in estimated_rows(obj)),
-        _template_values(obj), prob.bounds, prob.extra_state,
-        prob.concrete_fields, (;)
-    )
+@wren function _fit_wren_model(part)
+    law = θ ~ part
+    return law
 end
 
 function _row_varname(name::Symbol)
@@ -117,11 +98,11 @@ function WrenCore.evaluate_submodel(
     )
     x = _flatten(draws)
     law, score = _checked_score_law(
-        part.obj, nothing, _no_loglik, part.bounds, part.extra_state,
+        part.obj, part.data, part.loglik, part.bounds, part.extra_state,
         part.concrete_fields, x
     )
     accs = WrenCore.accumulate_addloglikelihood!!(
-        accs, score, Val(:extra_logprior)
+        accs, score, Val(:loglik)
     )
     return _usable_law(law, part.obj, part.values, x),
         _collected(collect_params, part.names, draws), accs
@@ -178,31 +159,12 @@ end
 
 # --- Reading a chain back ----------------------------------------------------
 
-# A block `θ` holds its rows as the fields of a `NamedTuple`, and a part of a
-# larger model has a parameter for each. Both are named by row, without `θ`.
-function _wren_to_symbol_chain(obj, chain, prefix)
-    columns = Dict{String, Any}()
-    for vn in FlexiChains.parameters(chain)
-        name = string(vn)
-        columns[name] = () -> Matrix(chain[vn])
-        name == "θ" || endswith(name, ".θ") || continue
-        block = Matrix(chain[vn])
-        eltype(block) <: NamedTuple || continue
-        outer = chopsuffix(chopsuffix(name, "θ"), ".")
-        for field in fieldnames(eltype(block))
-            columns[isempty(outer) ? string(field) : "$outer.$field"] =
-                () -> getproperty.(block, field)
-        end
-    end
-    return _part_chain(obj, chain, columns, prefix)
-end
-
 function from_inference(
         obj, chain::FlexiChains.FlexiChain{<:VarName}, reduction = nothing;
         prefix = nothing, kwargs...
     )
     return from_inference(
-        obj, _wren_to_symbol_chain(obj, chain, prefix), reduction; kwargs...
+        obj, _part_chain(obj, chain, prefix), reduction; kwargs...
     )
 end
 
@@ -211,7 +173,7 @@ function to_parameters(
         prefix = nothing, kwargs...
     )
     return to_parameters(
-        obj, _wren_to_symbol_chain(obj, chain, prefix); kwargs...
+        obj, _part_chain(obj, chain, prefix); kwargs...
     )
 end
 
@@ -220,9 +182,11 @@ end
 # COV_EXCL_START
 @setup_workload begin
     template = Distributions.Gamma(2.0, 1.0)
-    draws = [(alpha = 2.0, theta = 1.0); (alpha = 2.1, theta = 1.1);;]
     chain = FlexiChains.FlexiChain{VarName}(
-        2, 1, Dict(FlexiChains.Parameter(@vn(θ)) => draws)
+        2, 1, Dict(
+            FlexiChains.Parameter(_row_varname(name)) => [2.0; 2.1;;]
+                for name in (Symbol("θ.alpha"), Symbol("θ.theta"))
+        )
     )
     @compile_workload begin
         to_wren(template, [1.5, 2.0, 3.2])

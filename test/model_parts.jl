@@ -155,7 +155,7 @@ end
     @test from_inference(effects, chain; each = true) == rates
     @test length(to_parameters(delay, chain; prefix = :delay)) == 4
 
-    # A block with data of its own, as a part, is found under its name too.
+    # A model with data of its own can be a part too.
     @wren function around(inner)
         g ~ inner
     end
@@ -163,7 +163,7 @@ end
         Xoshiro(1), around(to_wren(leaf, data)), 10, 1;
         adtype = Wren.AutoForwardDiff(), progress = false
     )
-    @test from_inference(leaf, chain; prefix = :g, each = true) ==
+    @test from_inference(leaf, chain; prefix = Symbol("g.θ"), each = true) ==
         from_inference(leaf, chain; each = true)
 end
 
@@ -208,6 +208,15 @@ end
     end
     result = Wren.simulate(wren_larger(to_wren(law)), Wren.FromPrior())
     @test Wren.logjoint(result) == -Inf
+
+    # A model with data returns a law there as well.
+    model = to_wren(law, [2.0])
+    result = Wren.simulate(model, Wren.FromPrior())
+    @test Wren.logjoint(result) == -Inf
+    @test Wren.return_value(result) isa Uniform
+    model = to_turing(law, [2.0])
+    @test DynamicPPL.logjoint(model, VarInfo(model)) == -Inf
+    @test model() isa Uniform
 
     @test_throws "takes none here" to_wren(law; loglik = no_data)
     @test_throws "takes none here" to_turing(law; prefix = :d)

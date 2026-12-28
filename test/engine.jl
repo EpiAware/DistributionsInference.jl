@@ -290,10 +290,10 @@ end
             turing = DynamicPPL.LogDensityFunction(to_turing(chain_tree, data))
             @test LogDensityProblems.logdensity(turing, x) ≈ expected(x)
             wren = to_wren(chain_tree, data)
-            names = Tuple(names_of(estimated_rows(chain_tree)))
             function wren_score(x)
-                θ = NamedTuple{names}(Tuple(x))
-                values = Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
+                values = Wren.@vnt begin
+                    θ.onset_admit.alpha := only(x)
+                end
                 return Wren.logjoint(wren, values)
             end
             @test wren_score(x) ≈ expected(x)
@@ -318,10 +318,11 @@ end
         @test isfinite(score) == (x[1] > 0)
         @test x[1] > 0 || score == -Inf
         @test LogDensityProblems.logdensity(turing, x) ≈ score
-        θ = (alpha = x[1], theta = x[2])
-        @test Wren.logjoint(
-            wren, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
-        ) ≈ score
+        values = Wren.@vnt begin
+            θ.alpha := x[1]
+            θ.theta := x[2]
+        end
+        @test Wren.logjoint(wren, values) ≈ score
     end
     @test iszero(ForwardDiff.gradient(x -> logdensity(prob, x), [-0.5, 2.0]))
     # A value that is not a number is not hidden.
@@ -350,8 +351,11 @@ end
     @test logdensity(prob, [2.0, 1.0]) == -Inf
     turing = DynamicPPL.LogDensityFunction(to_turing(uniform, data))
     @test LogDensityProblems.logdensity(turing, [2.0, 1.0]) == -Inf
-    θ = Wren.VarNamedTuple(Dict(Wren.@vn(θ) => (a = 2.0, b = 1.0)))
-    @test Wren.logjoint(to_wren(uniform, data), θ) == -Inf
+    values = Wren.@vnt begin
+        θ.a := 2.0
+        θ.b := 1.0
+    end
+    @test Wren.logjoint(to_wren(uniform, data), values) == -Inf
 
     leaf = uncertain(uniform; a = Normal(0.0, 2.0), b = Normal(5.0, 2.0))
     tree = sequential(:x => leaf, :y => LogNormal(0.0, 1.0))

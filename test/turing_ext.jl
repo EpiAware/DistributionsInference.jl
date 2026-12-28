@@ -51,7 +51,6 @@ end
 
     @model function shifted(inner)
         law ~ to_submodel(inner, false)
-        law === nothing && return nothing
         DynamicPPL.@addlogprob! -abs2(mean(law) - 3)
         return law
     end

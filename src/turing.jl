@@ -36,8 +36,6 @@ through [`from_inference`](@ref) and
 With `part = to_turing(obj)` and `law ~ to_submodel(part)` in that model, the
 parameters are drawn from their priors as `law.shape`, no likelihood is added,
 and `law` is what [`reconstruct_rows`](@ref) returns.
-Where the parameters give no law the log-density is `-Inf` and `law` is the one
-at the values in `obj`, so the larger model needs no check of its own.
 Build the part once, outside the larger model, and pass it in.
 Building it in the body repeats that work at every evaluation, and Enzyme
 reverse cannot differentiate it.
@@ -46,10 +44,8 @@ It takes any `obj` with [`parameter_rows`](@ref) and
 
 A model with data also returns the law built from its parameters, so a larger
 model can take it in as a submodel and use the law.
-Where the parameters give no law, it returns `nothing` and the log-density is
-`-Inf`.
-Under ReverseDiff it returns the law at the values in `obj` there instead,
-so that a compiled tape can be used again at other parameters.
+Where the parameters give no law the log-density is `-Inf` and the law is the
+one at the values in `obj`, so a larger model needs no check of its own.
 
 An estimated row with no prior of its own (`prior === nothing`, scored through
 [`extra_logprior`](@ref)) is a `~` site with a flat density on its `support`.
