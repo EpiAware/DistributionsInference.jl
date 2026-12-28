@@ -179,8 +179,10 @@ end
     )
 
     model = to_wren(walk, counts; loglik = walk_loglik)
-    θ = (sigma = walk_x[1], z = z)
-    point = Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
+    point = Wren.@vnt begin
+        θ.sigma := walk_x[1]
+        θ.z := z
+    end
     @test Wren.logjoint(model, point) ≈ expected
     wren_chain = Wren.nuts(
         Xoshiro(1), model, 20, 1;

@@ -6,11 +6,11 @@
 
 A `Wren` model over a fittable object's estimated parameters.
 
-`to_wren(obj, data; loglik)` returns a `WrenCore.Model` whose sole
-stochastic parameter block `θ` draws one coordinate per
-[`estimated_rows`](@ref)`(obj)` row from a `NamedTuple` product prior,
-reconstructs `obj`, and adds [`extra_logprior`](@ref) plus `loglik` via
-`Wren.@addloglikelihood`.
+`to_wren(obj, data; loglik)` returns a `WrenCore.Model` with one variable per
+[`estimated_rows`](@ref)`(obj)` row, drawn from its own `prior`.
+The variables are named after the rows under `θ`, as `θ.shape`.
+The model rebuilds `obj` from them, and adds [`extra_logprior`](@ref) and
+`loglik` to the log-density.
 Its total `logjoint` matches
 [`logdensity`](@ref)`(to_logdensity(obj, data), x)` at the
 corresponding constrained `x`.
@@ -23,8 +23,7 @@ explicitly unless that backend is loaded.
 
 [`from_inference`](@ref), [`to_parameters`](@ref) and
 (with `Bijectors`) [`to_parameter_distribution`](@ref) accept the
-`VNChain` directly by mapping `θ`'s named fields back onto `obj`'s dotted
-names.
+`VNChain` directly.
 
 The model returns the law built from its parameters, or `nothing` where they
 give no law and the log-density is `-Inf`, as [`to_turing`](@ref) does.
@@ -51,7 +50,7 @@ Because `Wren.nuts` evaluates `reconstruct_rows` under automatic
 differentiation, each estimated field of `obj`'s type must be generically typed
 (`<: Real`).
 
-The parameter block of a model with data is always named `θ`, so unlike
+The parameters of a model with data are always under `θ`, so unlike
 [`to_turing`](@ref) there is no `prefix` keyword.
 This method is available only when `Wren` is loaded.
 

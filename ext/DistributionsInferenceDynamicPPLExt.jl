@@ -148,21 +148,11 @@ end
 
 # --- Reading a chain back ----------------------------------------------------
 
-function _to_symbol_chain(
-        obj, chain::FlexiChains.FlexiChain{<:VarName}, prefix
-    )
-    columns = Dict{String, Any}(
-        string(vn) => () -> Matrix(chain[vn])
-            for vn in FlexiChains.parameters(chain)
-    )
-    return _part_chain(obj, chain, columns, prefix)
-end
-
 function from_inference(
         obj, chain::FlexiChains.FlexiChain{<:VarName}, reduction = nothing;
         prefix = nothing, kwargs...
     )
-    symbol_chain = _to_symbol_chain(obj, chain, prefix)
+    symbol_chain = _part_chain(obj, chain, prefix)
     return from_inference(obj, symbol_chain, reduction; kwargs...)
 end
 
@@ -170,7 +160,7 @@ function to_parameters(
         obj, chain::FlexiChains.FlexiChain{<:VarName};
         prefix = nothing, kwargs...
     )
-    symbol_chain = _to_symbol_chain(obj, chain, prefix)
+    symbol_chain = _part_chain(obj, chain, prefix)
     return to_parameters(obj, symbol_chain; kwargs...)
 end
 

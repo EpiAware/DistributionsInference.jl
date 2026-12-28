@@ -92,16 +92,16 @@ function _malformed_draws(draws)
     )
 end
 
-# A chain of a larger model holds the parameters of each part under a name, as
-# `effect.shape`. `columns` maps each name in the chain, written with dots, to a
-# function that gives its draws, and this keeps those of `obj` by row name.
-function _part_chain(obj, chain::FlexiChains.FlexiChain, columns, prefix)
+# A chain of a model holds the parameters of each part under a name, as
+# `effect.shape`. This keeps those of `obj`, by row name.
+function _part_chain(obj, chain::FlexiChains.FlexiChain, prefix)
     rows = estimated_rows(obj)
     _require_estimated(:from_inference, obj)
+    columns = Dict(string(vn) => vn for vn in FlexiChains.parameters(chain))
     outer = _part_name(obj, rows, keys(columns), prefix)
     dict = Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}(
         FlexiChains.Parameter(row.name) =>
-            columns[_join_name(outer, row.name)]() for row in rows
+            Matrix(chain[columns[_join_name(outer, row.name)]]) for row in rows
     )
     for extra in FlexiChains.extras(chain)
         dict[extra] = Matrix(chain[extra])

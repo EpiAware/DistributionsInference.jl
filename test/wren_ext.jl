@@ -1,21 +1,26 @@
-# `to_wren` builds a Wren model with one site, a named tuple of the estimated
-# rows.
+# `to_wren` builds a Wren model with a variable for each estimated row.
 
 @testitem "a Wren model scores what logdensity does" setup = [Fits] begin
     using Wren
 
     weighted(obj, records) = sum(w * logpdf(obj, y) for (y, w) in records)
     records = [(1.5, 2.0), (2.0, 5.0), (3.2, 1.0)]
-    for (obj, data, x, kwargs) in (
-            (leaf, data, [2.5], (;)),
-            (NoPriorLeaf(2.0, 1.0), data, [2.5], (;)),
-            (two_leaf, data, [2.1, 1.3], (;)),
-            (leaf, records, [2.4], (; loglik = weighted)),
+    one = Wren.@vnt begin
+        θ.shape := 2.5
+    end
+    two = Wren.@vnt begin
+        θ.leaf.shape := 2.1
+        θ.leaf.scale := 1.3
+    end
+    for (obj, data, values, x, kwargs) in (
+            (leaf, data, one, [2.5], (;)),
+            (NoPriorLeaf(2.0, 1.0), data, one, [2.5], (;)),
+            (two_leaf, data, two, [2.1, 1.3], (;)),
+            (leaf, records, one, [2.5], (; loglik = weighted)),
         )
         model = to_wren(obj, data; kwargs...)
         @test model isa Wren.WrenCore.Model
-        θ = NamedTuple{Tuple(names_of(estimated_rows(obj)))}(x)
-        @test Wren.logjoint(model, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))) ≈
+        @test Wren.logjoint(model, values) ≈
             logdensity(to_logdensity(obj, data; kwargs...), x)
     end
 end
