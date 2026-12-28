@@ -193,12 +193,17 @@ _flatten(::Tuple{}) = Float64[]
     sizes = [:(length(values[$i])) for i in rows]
     fills = [:(n = _fill_row!(flat, n, values[$i])) for i in rows]
     return quote
-        flat = Vector{promote_type($(numbers...))}(undef, +($(sizes...)))
+        flat = _new_vector(promote_type($(numbers...)), +($(sizes...)))
         n = 0
         $(fills...)
         return flat
     end
 end
+
+# Enzyme forward can crash Julia where the compiler knows the length of a new
+# array, as the garbage collector then sees its shadow before that is set up.
+# This can go when Enzyme sets the shadow up first.
+@noinline _new_vector(::Type{T}, n) where {T} = Vector{T}(undef, n)
 
 _number_type(::Type{T}) where {T <: Real} = T
 _number_type(::Type{A}) where {A <: AbstractArray} = eltype(A)
