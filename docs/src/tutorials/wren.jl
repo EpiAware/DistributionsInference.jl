@@ -110,6 +110,7 @@ from_inference(template, larger_chain, mean; prefix = :old)
 # ## Why does my fit stop before it starts?
 #
 # Without `init`, Wren starts each chain from a single draw of the priors.
+# A parameter without a prior of its own starts near its value in the template.
 # If the data are impossible there, such as a delay longer than the longest one allowed, the fit stops with "Starting point has non-finite density".
 # Pass `init = Xoshiro(1)`, which tries up to 100 draws for each chain.
 #

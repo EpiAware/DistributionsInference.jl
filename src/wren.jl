@@ -41,7 +41,10 @@ It takes any `obj` with [`parameter_rows`](@ref) and
 
 An estimated row with no prior of its own (`prior === nothing`, scored through
 [`extra_logprior`](@ref)) has a flat density on its `support`.
-Drawing it from the prior alone gives a start point, not a prior draw.
+It has no prior to draw from, so a simulated draw of it is a value near the one
+in `obj`: that value on the unconstrained scale plus a tenth of a standard
+normal.
+`Wren.nuts` starts each chain from such a draw by default.
 An object that estimates nothing is an `ArgumentError`.
 An unknown keyword is an `ArgumentError` naming it and the valid set.
 

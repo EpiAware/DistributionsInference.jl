@@ -10,12 +10,13 @@ module DistributionsInferenceDynamicPPLExt
 using DistributionsInference: DistributionsInference, FitLogDensity,
     to_logdensity, estimated_rows, _require_estimated, _checked_score_law,
     flat_priors, _check_keywords, _dimension, _write_slot!, _part_chain,
-    _part_problem, _template_values, _usable_law
+    _part_problem, _template_values, _NearValue, _start_values
 import DistributionsInference: from_inference, to_parameters, to_turing
-using Distributions: Gamma, mean
+using Distributions: Distribution, Gamma, mean
 using DynamicPPL: DynamicPPL, @model, VarName
 using FlexiChains: FlexiChains
 using PrecompileTools: @compile_workload, @setup_workload
+using Random: AbstractRNG
 
 # There is no public constructor for a runtime dotted optic, so the two
 # primitives `@varname` lowers to are reached through `AbstractPPL` itself:
@@ -35,14 +36,14 @@ end
 # tilde pipeline, mirroring `DynamicPPL.compiler.jl`. Handling
 # `contextual_isfixed` and `contextual_isassumption` preserves `DynamicPPL.fix`
 # and `DynamicPPL.condition` semantics alongside ordinary sampling.
-function _assume_or_observe!!(context, dist, vn, vi)
+function _assume_or_observe!!(context, dist, start, vn, vi)
     # The context knows a parameter by its name in the whole model.
     whole = DynamicPPL.prefix(context, vn)
     if DynamicPPL.contextual_isfixed(context, whole)
         return DynamicPPL.getfixed_nested(context, whole), vi
     elseif DynamicPPL.contextual_isassumption(context, whole)
         return DynamicPPL.tilde_assume!!(
-            context, DynamicPPL.check_tilde_rhs(dist), vn,
+            _starting(context, start), DynamicPPL.check_tilde_rhs(dist), vn,
             DynamicPPL.NoTemplate(), vi
         )
     else
@@ -53,6 +54,33 @@ function _assume_or_observe!!(context, dist, vn, vi)
         )
     end
 end
+
+# A row with no prior starts near the value in the object where the model would
+# draw from the prior.
+struct _FromValue{S, V} <: DynamicPPL.AbstractInitStrategy
+    strategy::S
+    value::V
+end
+function DynamicPPL.init(
+        rng::AbstractRNG, vn::VarName, dist::Distribution, s::_FromValue
+    )
+    return DynamicPPL.init(rng, vn, _NearValue(dist, s.value), s.strategy)
+end
+
+_starting(context, ::Nothing) = context
+function _starting(context, value)
+    leaf = DynamicPPL.leafcontext(context)
+    leaf isa DynamicPPL.InitContext && _starts_near(leaf.strategy) ||
+        return context
+    strategy = _FromValue(leaf.strategy, value)
+    return DynamicPPL.setleafcontext(
+        context,
+        DynamicPPL.InitContext(leaf.rng, strategy, leaf.transform_strategy)
+    )
+end
+_starts_near(strategy) = false
+_starts_near(::DynamicPPL.InitFromPrior) = true
+_starts_near(s::DynamicPPL.InitFromParams) = _starts_near(s.fallback)
 
 # Priors go through DynamicPPL's tilde pipeline at the readback `VarName` and
 # everything else through `@addlogprob!`, so there is no double counting and
@@ -74,11 +102,13 @@ end
 # type, so the steps are written out: a loop over vectors of them infers `Any`,
 # and the log density of the whole model with it.
 @generated function _draw_rows(
-        context, priors::Tuple, vns::Tuple, slots::Tuple, θ, vi
+        context, priors::Tuple, starts::Tuple, vns::Tuple, slots::Tuple, θ, vi
     )
     steps = map(2:fieldcount(priors)) do i
         quote
-            param, vi = _assume_or_observe!!(context, priors[$i], vns[$i], vi)
+            param, vi = _assume_or_observe!!(
+                context, priors[$i], starts[$i], vns[$i], vi
+            )
             θ = _store(θ, slots[$i], param)
         end
     end
@@ -92,26 +122,26 @@ end
 # small enough to be inlined. A call to that copies the model, with the data
 # beside the parameters, which Enzyme reverse refuses without runtime activity.
 @noinline function _draw_and_score(
-        context, vi, prob, priors, vns, slots, values
+        context, vi, prob, priors, starts, vns, slots, values
     )
     first_param, vi = _assume_or_observe!!(
-        context, first(priors), first(vns), vi
+        context, first(priors), first(starts), first(vns), vi
     )
     θ = Vector{eltype(first_param)}(undef, _dimension(prob))
     θ = _write_slot!(θ, first(slots), first_param)
-    θ, vi = _draw_rows(context, priors, vns, slots, θ, vi)
+    θ, vi = _draw_rows(context, priors, starts, vns, slots, θ, vi)
     law, score = _checked_score_law(
         prob.obj, prob.scored_data, prob.loglik, prob.bounds, prob.extra_state,
-        prob.concrete_fields, θ
+        prob.concrete_fields, θ, values
     )
-    return _usable_law(law, prob.obj, values, θ), score, vi
+    return law, score, vi
 end
 
 @model function _fit_turing_model(
-        prob::FitLogDensity, priors, vns, slots, values
+        prob::FitLogDensity, priors, starts, vns, slots, values
     )
     law, score, __varinfo__ = _draw_and_score(
-        __model__.context, __varinfo__, prob, priors, vns, slots, values
+        __model__.context, __varinfo__, prob, priors, starts, vns, slots, values
     )
     DynamicPPL.@addlogprob! score
     return law
@@ -138,7 +168,8 @@ end
 function _turing_model(prob, varname)
     vns = map(row -> varname(row.name), estimated_rows(prob.obj))
     return _fit_turing_model(
-        prob, Tuple(flat_priors(prob)), Tuple(vns), Tuple(prob.slots),
+        prob, Tuple(flat_priors(prob)), _start_values(prob.obj), Tuple(vns),
+        Tuple(prob.slots),
         _template_values(prob.obj)
     )
 end

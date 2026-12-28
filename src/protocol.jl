@@ -17,9 +17,10 @@ each a `NamedTuple` with fields:
   parameter, e.g. `Symbol(\"onset.shape\")`).
 - `value`: the parameter's current value, a number or an array of any shape.
 - `prior`: the attached prior if the parameter is estimated, or `nothing` if it
-  is fixed at `value`. It is a distribution of the same size as `value`: a
-  univariate one for a number, and one distribution over the whole array for an
-  array. `product_distribution(priors)` gives each element its own prior.
+  is fixed at `value`. A number takes a univariate distribution. An array takes
+  a univariate one too, as the prior of every element, or one distribution over
+  the whole array, of the same size, such as an `MvNormal` or
+  `product_distribution(priors)` with a prior for each element.
 - `support`: the `(lower, upper)` bounds of the parameter's admissible domain,
   or of every element of an array. It is `nothing` when they are not known.
   An estimated value outside them scores `-Inf`.
@@ -56,6 +57,26 @@ parameter_rows(rows) === rows
 # output
 
 true
+```
+
+One prior for every element of an array, and a prior for each:
+
+```jldoctest
+using DistributionsInference, Distributions
+using DistributionsInference: logdensity, to_logdensity
+
+score(prior) = logdensity(
+    to_logdensity(
+        [(name = :effects, value = zeros(2), prior = prior,
+            support = (-Inf, Inf))], nothing; loglik = (law, data) -> 0.0
+    ), [0.5, -0.5]
+)
+each = product_distribution([Normal(0, 1), Normal(0, 2)])
+round.((score(Normal(0, 1)), score(each)); digits = 3)
+
+# output
+
+(-2.088, -2.687)
 ```
 
 # See also
@@ -123,7 +144,9 @@ length(DistributionsInference.estimated_rows(rows))
 function estimated_rows(obj)
     inner = _inner(obj)
     inner === nothing || return estimated_rows(inner)
-    return filter(row -> row.prior !== nothing, collect(parameter_rows(obj)))
+    # Not `filter` on a copy of the rows: there Enzyme reverse can lose the
+    # derivative of a number inside a prior, without an error.
+    return [row for row in parameter_rows(obj) if row.prior !== nothing]
 end
 
 # The length of the flat vector of `obj`: one entry for each estimated number

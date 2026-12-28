@@ -226,6 +226,25 @@ function DistributionsInference.reconstruct_rows(
     return ArrayFit(x[1], x[2:3], reshape(x[4:7], 2, 2))
 end
 
+# A series with no prior of its own, scored in a loop.
+struct Series{V <: AbstractVector}
+    values::V
+end
+DistributionsInference.parameter_rows(d::Series) = [
+    (name = :values, value = d.values, prior = nothing, support = (0.0, Inf)),
+]
+DistributionsInference.estimated_rows(d::Series) =
+    DistributionsInference.parameter_rows(d)
+DistributionsInference.reconstruct_rows(::Series, x::AbstractVector) =
+    Series(collect(x))
+function _series_loglik(d::Series, ys)
+    total = zero(eltype(d.values))
+    for i in eachindex(ys)
+        total -= (d.values[i] - ys[i])^2 / 2
+    end
+    return total
+end
+
 # --- Scenario construction -------------------------------------------------
 
 # ForwardDiff reference gradient for a scenario function.
@@ -956,6 +975,20 @@ function _dynamicppl_scenarios(; with_reference::Bool)
         _scenario(
             _turing_target, collect(0.05 .* (1:40)), (Constant(many_ldf),),
             "to_turing part of forty numbers"; with_reference = with_reference
+        )
+    )
+    series_ldf = DynamicPPL.LogDensityFunction(
+        DistributionsInference.to_turing(
+            Series(fill(2.0, 5)), [1.0, 2.0, 3.0, 2.0, 1.0];
+            loglik = _series_loglik
+        )
+    )
+    push!(
+        out,
+        _scenario(
+            _turing_target, [0.8, 1.9, 2.7, 2.2, 1.1], (Constant(series_ldf),),
+            "to_turing array with no prior, scored in a loop";
+            with_reference = with_reference
         )
     )
     return out
