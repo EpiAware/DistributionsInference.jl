@@ -2,11 +2,11 @@
 #
 # QA configuration values the managed `quality.jl` testset reads.
 
-using DistributionsInference
+using InferenceAdapters
 
 const QA_CONFIG = (
     # The module under test.
-    mod = DistributionsInference,
+    mod = InferenceAdapters,
 
     # Path to the isolated JET environment (see test/jet/Project.toml).
     jet_env = joinpath(@__DIR__, "..", "jet"),
@@ -48,39 +48,39 @@ const QA_CONFIG = (
     # the core module's own methods.
     extensions = (
         (;
-            name = :DistributionsInferenceDynamicPPLExt,
+            name = :InferenceAdaptersDynamicPPLExt,
             triggers = ("DynamicPPL",),
-            prefixes = ("DistributionsInference", "DynamicPPL", "FlexiChains"),
+            prefixes = ("InferenceAdapters", "DynamicPPL", "FlexiChains"),
         ),
         (;
-            name = :DistributionsInferenceBijectorsExt,
+            name = :InferenceAdaptersBijectorsExt,
             triggers = ("Bijectors",),
-            prefixes = ("DistributionsInference", "Bijectors"),
+            prefixes = ("InferenceAdapters", "Bijectors"),
         ),
         (;
-            name = :DistributionsInferenceModifiedDistributionsExt,
+            name = :InferenceAdaptersModifiedDistributionsExt,
             triggers = ("ModifiedDistributions",),
-            prefixes = ("DistributionsInference", "ModifiedDistributions"),
+            prefixes = ("InferenceAdapters", "ModifiedDistributions"),
         ),
         (;
-            name = :DistributionsInferenceCensoredDistributionsExt,
+            name = :InferenceAdaptersCensoredDistributionsExt,
             triggers = ("CensoredDistributions",),
-            prefixes = ("DistributionsInference", "CensoredDistributions"),
+            prefixes = ("InferenceAdapters", "CensoredDistributions"),
         ),
         (;
-            name = :DistributionsInferenceConvolvedDistributionsExt,
+            name = :InferenceAdaptersConvolvedDistributionsExt,
             triggers = ("ConvolvedDistributions",),
-            prefixes = ("DistributionsInference", "ConvolvedDistributions"),
+            prefixes = ("InferenceAdapters", "ConvolvedDistributions"),
         ),
         (;
-            name = :DistributionsInferenceLoweredDistributionsExt,
+            name = :InferenceAdaptersLoweredDistributionsExt,
             triggers = ("LoweredDistributions",),
-            prefixes = ("DistributionsInference", "LoweredDistributions"),
+            prefixes = ("InferenceAdapters", "LoweredDistributions"),
         ),
         (;
-            name = :DistributionsInferenceWrenExt,
+            name = :InferenceAdaptersWrenExt,
             triggers = ("Wren",),
-            prefixes = ("DistributionsInference", "Wren"),
+            prefixes = ("InferenceAdapters", "Wren"),
         ),
     ),
 )

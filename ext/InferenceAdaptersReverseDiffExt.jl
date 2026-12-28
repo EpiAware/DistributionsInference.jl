@@ -1,10 +1,10 @@
-# DistributionsInference x ReverseDiff: a check on every score a tape gives. A
+# InferenceAdapters x ReverseDiff: a check on every score a tape gives. A
 # compiled tape is recorded once and used at other points, where it repeats the
 # branches of the recording: the end of a parameter's range, the support of a
 # law, or the steps of a method that depends on the parameters.
-module DistributionsInferenceReverseDiffExt
+module InferenceAdaptersReverseDiffExt
 
-using DistributionsInference: DistributionsInference, FitLogDensity,
+using InferenceAdapters: InferenceAdapters, FitLogDensity,
     UnconstrainedLogDensity, _on_an_end, _out_of_range, _score, _score_law,
     _template_values, template, to_unconstrained
 using EpiAwareADTools: primal
@@ -85,12 +85,12 @@ function _start_point(prob::UnconstrainedLogDensity)
     return outside ? nothing : to_unconstrained(prob, values)
 end
 
-function DistributionsInference.logdensity(
+function InferenceAdapters.logdensity(
         prob::FitLogDensity, x::_TrackedVector
     )
     return _checked(y -> _score(prob, y), x, () -> _start_point(prob))
 end
-function DistributionsInference.logdensity(
+function InferenceAdapters.logdensity(
         prob::UnconstrainedLogDensity, z::_TrackedVector
     )
     return _checked(y -> _score(prob, y), z, () -> _start_point(prob))
@@ -98,7 +98,7 @@ end
 
 # Where the parameters give no law, this is the law at the start values, so that
 # a tape recorded there holds what a larger model does with the law.
-function DistributionsInference._checked_score_law(
+function InferenceAdapters._checked_score_law(
         template, scored_data, loglik, bounds, extra_state, concrete_fields,
         x::_TrackedVector, values = nothing
     )
@@ -110,4 +110,4 @@ function DistributionsInference._checked_score_law(
     end
 end
 
-end # module DistributionsInferenceReverseDiffExt
+end # module InferenceAdaptersReverseDiffExt

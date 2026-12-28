@@ -1,16 +1,16 @@
-# DistributionsInference x ConvolvedDistributions: the fit protocol for a plain
+# InferenceAdapters x ConvolvedDistributions: the fit protocol for a plain
 # `Convolved` (sum of independent components) and `Difference` (`X - Y`).
 
 @testitem "the ConvolvedDistributions extension loads" begin
-    using DistributionsInference, ConvolvedDistributions
+    using InferenceAdapters, ConvolvedDistributions
     ext = Base.get_extension(
-        DistributionsInference, :DistributionsInferenceConvolvedDistributionsExt
+        InferenceAdapters, :InferenceAdaptersConvolvedDistributionsExt
     )
     @test ext isa Module
 end
 
 @testitem "Convolved rows are the components' rows, prefixed by position" begin
-    using DistributionsInference, ConvolvedDistributions, Distributions
+    using InferenceAdapters, ConvolvedDistributions, Distributions
     d = convolved(Gamma(2.0, 1.5), LogNormal(0.5, 0.4))
     rows = parameter_rows(d)
     @test [row.name for row in rows] ==
@@ -20,39 +20,39 @@ end
     ]
     @test [row.value for row in rows] == [2.0, 1.5, 0.5, 0.4]
     @test all(row -> row.prior isa Distribution, rows)
-    @test DistributionsInference._flat_length(d) == 4
+    @test InferenceAdapters._flat_length(d) == 4
 end
 
 @testitem "Convolved reconstruct_rows rebuilds each component and keeps the solver" begin
-    using DistributionsInference, ConvolvedDistributions, Distributions
+    using InferenceAdapters, ConvolvedDistributions, Distributions
     d = convolved(
         Gamma(2.0, 1.5), LogNormal(0.5, 0.4); method = NumericSolver()
     )
     x = [3.0, 1.0, 0.2, 0.7]
-    rebuilt = DistributionsInference.reconstruct_rows(d, x)
+    rebuilt = InferenceAdapters.reconstruct_rows(d, x)
     @test rebuilt isa ConvolvedDistributions.Convolved
     @test rebuilt.components[1] == Gamma(3.0, 1.0)
     @test rebuilt.components[2] == LogNormal(0.2, 0.7)
     @test rebuilt.method isa NumericSolver
-    @test_throws DimensionMismatch DistributionsInference.reconstruct_rows(
+    @test_throws DimensionMismatch InferenceAdapters.reconstruct_rows(
         d, x[1:3]
     )
 end
 
 @testitem "Convolved with three components and a repeated family keeps names distinct" begin
-    using DistributionsInference, ConvolvedDistributions, Distributions
+    using InferenceAdapters, ConvolvedDistributions, Distributions
     d = convolved(Gamma(2.0, 1.0), Gamma(3.0, 0.5), Exponential(2.0))
     names = [row.name for row in parameter_rows(d)]
     @test length(unique(names)) == length(names) == 5
     @test Symbol("c3.theta") in names
-    rebuilt = DistributionsInference.reconstruct_rows(
+    rebuilt = InferenceAdapters.reconstruct_rows(
         d, [2.5, 1.0, 3.5, 0.6, 1.8]
     )
     @test rebuilt.components[3] == Exponential(1.8)
 end
 
 @testitem "Difference rows are prefixed x and y, and reconstruct_rows rebuilds both" begin
-    using DistributionsInference, ConvolvedDistributions, Distributions
+    using InferenceAdapters, ConvolvedDistributions, Distributions
     d = difference(Gamma(2.0, 1.5), Gamma(3.0, 0.5))
     rows = parameter_rows(d)
     @test [row.name for row in rows] ==
@@ -60,27 +60,27 @@ end
         Symbol("x.alpha"), Symbol("x.theta"), Symbol("y.alpha"),
         Symbol("y.theta"),
     ]
-    rebuilt = DistributionsInference.reconstruct_rows(d, [2.2, 1.4, 3.3, 0.4])
+    rebuilt = InferenceAdapters.reconstruct_rows(d, [2.2, 1.4, 3.3, 0.4])
     @test rebuilt isa ConvolvedDistributions.Difference
     @test rebuilt.x == Gamma(2.2, 1.4)
     @test rebuilt.y == Gamma(3.3, 0.4)
 end
 
 @testitem "Convolved inside a Difference nests the prefixes" begin
-    using DistributionsInference, ConvolvedDistributions, Distributions
+    using InferenceAdapters, ConvolvedDistributions, Distributions
     inner = convolved(Gamma(2.0, 1.0), Gamma(3.0, 0.5))
     d = difference(inner, Gamma(2.0, 1.0))
     names = [row.name for row in parameter_rows(d)]
     @test Symbol("x.c1.alpha") in names
     @test Symbol("x.c2.theta") in names
     @test Symbol("y.alpha") in names
-    rebuilt = DistributionsInference.reconstruct_rows(d, fill(1.5, 6))
+    rebuilt = InferenceAdapters.reconstruct_rows(d, fill(1.5, 6))
     @test rebuilt.x isa ConvolvedDistributions.Convolved
 end
 
 @testitem "a Convolved fits end to end: log density is finite and an optimiser improves it" begin
-    using DistributionsInference, ConvolvedDistributions, Distributions
-    using DistributionsInference: from_inference, to_logdensity
+    using InferenceAdapters, ConvolvedDistributions, Distributions
+    using InferenceAdapters: from_inference, to_logdensity
     using Bijectors, Optim, Random, LogDensityProblems
 
     truth = convolved(Gamma(3.0, 1.0), Gamma(2.0, 0.5))
@@ -88,7 +88,7 @@ end
     template = convolved(Gamma(2.0, 1.2), Gamma(2.0, 0.7))
 
     prob = to_logdensity(template, data; unconstrained = true)
-    z0 = DistributionsInference.to_unconstrained(prob)
+    z0 = InferenceAdapters.to_unconstrained(prob)
     @test length(z0) == 4
     f(z) = -LogDensityProblems.logdensity(prob, z)
     @test isfinite(f(z0))
@@ -101,7 +101,7 @@ end
 end
 
 @testitem "a shared component is one parameter set across nesting levels" begin
-    using DistributionsInference, ConvolvedDistributions
+    using InferenceAdapters, ConvolvedDistributions
     using ComposedDistributions, Distributions
     inc = shared(:inc, LogNormal(1.6, 0.5))
     si = convolved(Gamma(2.0, 2.0), difference(inc, inc))
@@ -112,20 +112,20 @@ end
             "inc.sigma"
         ),
     ]
-    @test DistributionsInference._flat_length(si) == 4
+    @test InferenceAdapters._flat_length(si) == 4
 
-    rebuilt = DistributionsInference.reconstruct_rows(si, [2.5, 1.5, 1.2, 0.4])
+    rebuilt = InferenceAdapters.reconstruct_rows(si, [2.5, 1.5, 1.2, 0.4])
     @test rebuilt.components[1] == Gamma(2.5, 1.5)
     diff = rebuilt.components[2]
     @test diff.x == diff.y
     @test diff.x == shared(:inc, LogNormal(1.2, 0.4))
-    @test_throws DimensionMismatch DistributionsInference.reconstruct_rows(
+    @test_throws DimensionMismatch InferenceAdapters.reconstruct_rows(
         si, [2.5, 1.5, 1.2]
     )
 end
 
 @testitem "two different tags are two parameter sets, an untagged repeat is not merged" begin
-    using DistributionsInference, ConvolvedDistributions
+    using InferenceAdapters, ConvolvedDistributions
     using ComposedDistributions, Distributions
     a = shared(:a, Gamma(2.0, 1.0))
     b = shared(:b, Gamma(3.0, 0.5))
@@ -137,14 +137,14 @@ end
     ]
     plain = convolved(Gamma(2.0, 1.0), Gamma(2.0, 1.0))
     @test length(parameter_rows(plain)) == 4
-    rebuilt = DistributionsInference.reconstruct_rows(d, [2.5, 1.2, 3.5, 0.6])
+    rebuilt = InferenceAdapters.reconstruct_rows(d, [2.5, 1.2, 3.5, 0.6])
     @test rebuilt.components[1] == rebuilt.components[3]
     @test rebuilt.components[2] == shared(:b, Gamma(3.5, 0.6))
 end
 
 @testitem "a serial interval with a shared incubation fits end to end" begin
-    using DistributionsInference, ConvolvedDistributions
-    using DistributionsInference: to_logdensity
+    using InferenceAdapters, ConvolvedDistributions
+    using InferenceAdapters: to_logdensity
     using ComposedDistributions, Distributions
     using Bijectors, Optim, Random, LogDensityProblems
 
@@ -156,11 +156,11 @@ end
 
     prob = to_logdensity(template, data; unconstrained = true)
     @test LogDensityProblems.dimension(prob) == 4
-    z0 = DistributionsInference.to_unconstrained(prob)
+    z0 = InferenceAdapters.to_unconstrained(prob)
     f(z) = -LogDensityProblems.logdensity(prob, z)
     res = Optim.optimize(f, z0, NelderMead(), Optim.Options(iterations = 15))
     @test f(Optim.minimizer(res)) < f(z0)
-    fitted = DistributionsInference.from_inference(
+    fitted = InferenceAdapters.from_inference(
         prob, Optim.minimizer(res)
     )
     @test fitted.components[2].x == fitted.components[2].y
@@ -169,7 +169,7 @@ end
 @testitem "a shared tag that names a position, or two laws, is refused" begin
     using ConvolvedDistributions, Distributions
     using ComposedDistributions: shared
-    using DistributionsInference: from_inference, to_logdensity
+    using InferenceAdapters: from_inference, to_logdensity
 
     # The second component is already called `c2`.
     clash = convolved(shared(:c2, Gamma(2.0, 1.0)), Gamma(5.0, 3.0))
@@ -189,7 +189,7 @@ end
 
 @testitem "a compound law is fitted through its count and its terms" begin
     using ConvolvedDistributions, Distributions
-    using DistributionsInference: from_inference, reconstruct_rows,
+    using InferenceAdapters: from_inference, reconstruct_rows,
         to_logdensity
 
     d = compound(NegativeBinomial(2.0, 0.3), Poisson(1.5))
@@ -207,7 +207,7 @@ end
     using CensoredDistributions, Distributions
     using ConvolvedDistributions
     using ConvolvedDistributions: Convolved
-    using DistributionsInference: logdensity, to_logdensity
+    using InferenceAdapters: logdensity, to_logdensity
 
     each(d, data) = sum(x -> logpdf(d, x), data)
     delay = Gamma(2.0, 1.5)
@@ -222,7 +222,7 @@ end
     batches = ([7, 0, 3, 7, 0, 7, 3, 0], [4, 0, 9, 4], [2])
     for d in laws, batch in batches
         data = d isa Convolved ? batch .+ 0.5 : batch
-        @test DistributionsInference._one_pass(d)
+        @test InferenceAdapters._one_pass(d)
         x = [row.value for row in parameter_rows(d)] .* 0.9
         @test logdensity(to_logdensity(d, data), x) ≈
             logdensity(to_logdensity(d, data; loglik = each), x)

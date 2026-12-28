@@ -50,8 +50,8 @@ end
 # the first backend's job.
 @testitem "AD extensions load" tags = [:ad, :ad_extensions] begin
     using EpiAwarePackageTools
-    using DistributionsInference
+    using InferenceAdapters
     EpiAwarePackageTools.test_extensions_load(
-        DistributionsInference
+        InferenceAdapters
     )
 end

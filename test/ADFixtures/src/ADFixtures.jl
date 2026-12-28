@@ -24,14 +24,14 @@ using ADTypes: AutoForwardDiff, AutoReverseDiff, AutoMooncake,
 using DifferentiationInterface: DifferentiationInterface, Constant
 import DifferentiationInterfaceTest as DIT
 import ForwardDiff, ReverseDiff, Enzyme, Mooncake
-using DistributionsInference
+using InferenceAdapters
 using EpiAwareADTools: EpiAwareADTools
 using Distributions: Distributions, Beta, Binomial, Exponential, Gamma,
     InverseGaussian, LogNormal, MvNormal, NegativeBinomial, Normal,
     Poisson, Weibull, mean,
     cdf, logpdf, product_distribution, truncated
 # Loading `Bijectors` and `DynamicPPL` here is what puts
-# `DistributionsInferenceBijectorsExt` and `DistributionsInferenceDynamicPPLExt`
+# `InferenceAdaptersBijectorsExt` and `InferenceAdaptersDynamicPPLExt`
 # in the session, so the scenarios below
 # differentiate through the extensions themselves rather than through
 # core-only code paths.
@@ -68,7 +68,7 @@ end
 
 Distributions.logpdf(d::GammaFit, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
 
-function DistributionsInference.parameter_rows(d::GammaFit)
+function InferenceAdapters.parameter_rows(d::GammaFit)
     return [
         (
             name = :shape, value = d.shape,
@@ -81,7 +81,7 @@ function DistributionsInference.parameter_rows(d::GammaFit)
     ]
 end
 
-function DistributionsInference.reconstruct_rows(d::GammaFit, x::AbstractVector)
+function InferenceAdapters.reconstruct_rows(d::GammaFit, x::AbstractVector)
     return GammaFit(x[1], oftype(x[1], d.scale))
 end
 
@@ -99,7 +99,7 @@ function Distributions.logpdf(d::GammaShapeScaleFit, y::Real)
     return logpdf(Gamma(d.shape, d.scale), y)
 end
 
-function DistributionsInference.parameter_rows(d::GammaShapeScaleFit)
+function InferenceAdapters.parameter_rows(d::GammaShapeScaleFit)
     return [
         (
             name = :shape, value = d.shape,
@@ -112,7 +112,7 @@ function DistributionsInference.parameter_rows(d::GammaShapeScaleFit)
     ]
 end
 
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         d::GammaShapeScaleFit, x::AbstractVector
     )
     return GammaShapeScaleFit(x[1], x[2])
@@ -131,7 +131,7 @@ end
 
 Distributions.logpdf(d::NormalFit, y::Real) = logpdf(Normal(d.mu, d.sigma), y)
 
-function DistributionsInference.parameter_rows(d::NormalFit)
+function InferenceAdapters.parameter_rows(d::NormalFit)
     return [
         (
             name = :mu, value = d.mu, prior = Normal(0.0, 2.0),
@@ -145,7 +145,7 @@ function DistributionsInference.parameter_rows(d::NormalFit)
     ]
 end
 
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         d::NormalFit, x::AbstractVector
     )
     return NormalFit(x[1], x[2])
@@ -165,7 +165,7 @@ function Distributions.logpdf(d::UnitIntervalFit, y::Real)
     return logpdf(Beta(d.p * d.kappa, (1 - d.p) * d.kappa), y)
 end
 
-function DistributionsInference.parameter_rows(d::UnitIntervalFit)
+function InferenceAdapters.parameter_rows(d::UnitIntervalFit)
     return [
         (
             name = :p, value = d.p, prior = Beta(2.0, 2.0),
@@ -178,7 +178,7 @@ function DistributionsInference.parameter_rows(d::UnitIntervalFit)
     ]
 end
 
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         d::UnitIntervalFit, x::AbstractVector
     )
     return UnitIntervalFit(x[1], x[2])
@@ -201,7 +201,7 @@ function Distributions.logpdf(d::ArrayFit, y::AbstractVector{<:Real})
     return lp
 end
 
-function DistributionsInference.parameter_rows(d::ArrayFit)
+function InferenceAdapters.parameter_rows(d::ArrayFit)
     priors = [LogNormal(0.1 * (i + j), 0.3) for i in axes(d.w, 1), j in 1:2]
     return [
         (
@@ -220,7 +220,7 @@ function DistributionsInference.parameter_rows(d::ArrayFit)
     ]
 end
 
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         d::ArrayFit, x::AbstractVector
     )
     return ArrayFit(x[1], x[2:3], reshape(x[4:7], 2, 2))
@@ -230,12 +230,12 @@ end
 struct Series{V <: AbstractVector}
     values::V
 end
-DistributionsInference.parameter_rows(d::Series) = [
+InferenceAdapters.parameter_rows(d::Series) = [
     (name = :values, value = d.values, prior = nothing, support = (0.0, Inf)),
 ]
-DistributionsInference.estimated_rows(d::Series) =
-    DistributionsInference.parameter_rows(d)
-DistributionsInference.reconstruct_rows(::Series, x::AbstractVector) =
+InferenceAdapters.estimated_rows(d::Series) =
+    InferenceAdapters.parameter_rows(d)
+InferenceAdapters.reconstruct_rows(::Series, x::AbstractVector) =
     Series(collect(x))
 function _series_loglik(d::Series, ys)
     total = zero(eltype(d.values))
@@ -279,20 +279,20 @@ end
 
 # The engine's own hot path: the gradient of `logdensity(prob, x)`, flowing
 # through the per-row prior sum, `reconstruct_rows`, and the data likelihood.
-_engine_target(x, prob) = DistributionsInference.logdensity(prob, x)
+_engine_target(x, prob) = InferenceAdapters.logdensity(prob, x)
 
 # A lowered phase type rebuilt from the flat vector and scored at one time. The
 # template is the `PhaseType` itself: reading it out of a constant
 # `PhaseTypeDist` argument needs runtime activity under Enzyme.
 function _phase_type_logpdf(x, template, t)
     law = PhaseTypeDist(
-        DistributionsInference.reconstruct_rows(template, x), 1.0
+        InferenceAdapters.reconstruct_rows(template, x), 1.0
     )
     return logpdf(law, t)
 end
 function _phase_type_cdf(x, template, t)
     law = PhaseTypeDist(
-        DistributionsInference.reconstruct_rows(template, x), 1.0
+        InferenceAdapters.reconstruct_rows(template, x), 1.0
     )
     return cdf(law, t)
 end
@@ -301,8 +301,8 @@ end
 # `to_constrained` (the `Bijectors` extension) composed with the core
 # `logdensity`, plus the transform's log-Jacobian.
 function _unconstrained_target(z, prob)
-    x, logjac = DistributionsInference.to_constrained(prob, z)
-    return DistributionsInference.logdensity(prob, x) + logjac
+    x, logjac = InferenceAdapters.to_constrained(prob, z)
+    return InferenceAdapters.logdensity(prob, x) + logjac
 end
 
 # The turing model `to_turing` builds (the `DynamicPPL`
@@ -388,7 +388,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # --- The engine, one estimated parameter ------------------------------
-    one_param = DistributionsInference.to_logdensity(
+    one_param = InferenceAdapters.to_logdensity(
         GammaFit(2.0, 1.0), _GAMMA_DATA
     )
     scen(
@@ -397,7 +397,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # The rows a part of a larger model draws, joined to one vector.
-    flat(rows) = sum(abs2, DistributionsInference._flatten(rows))
+    flat(rows) = sum(abs2, InferenceAdapters._flatten(rows))
     scen(
         x -> flat((x[1], view(x, 2:3), x[4], view(x, 5:6))),
         collect(1.0:6.0), (), "rows of numbers and arrays in turn"
@@ -422,7 +422,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # --- The engine, several estimated parameters -------------------------
-    two_gamma = DistributionsInference.to_logdensity(
+    two_gamma = InferenceAdapters.to_logdensity(
         GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA
     )
     scen(
@@ -431,7 +431,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # The likelihood alone, for one number of each kind of range and an array.
-    without(obj, data; kwargs...) = DistributionsInference.to_logdensity(
+    without(obj, data; kwargs...) = InferenceAdapters.to_logdensity(
         obj, data; priors = false, kwargs...
     )
     for (label, obj, data, point) in (
@@ -459,7 +459,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     end
 
-    normal_prob = DistributionsInference.to_logdensity(
+    normal_prob = InferenceAdapters.to_logdensity(
         NormalFit(0.0, 1.0), _NORMAL_DATA
     )
     scen(
@@ -467,7 +467,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "engine logdensity (Normal location and scale estimated)"
     )
 
-    unit_prob = DistributionsInference.to_logdensity(
+    unit_prob = InferenceAdapters.to_logdensity(
         UnitIntervalFit(0.4, 5.0), _UNIT_DATA
     )
     scen(
@@ -475,7 +475,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "engine logdensity (unit-interval mean and concentration estimated)"
     )
 
-    array_prob = DistributionsInference.to_logdensity(
+    array_prob = InferenceAdapters.to_logdensity(
         ArrayFit(0.3, zeros(2), ones(2, 2)), [[2, 4]]
     )
     array_point = [0.4, 0.2, -0.3, 1.1, 0.8, 1.3, 0.9]
@@ -515,7 +515,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # The `unconstrained = true` wrapper `to_logdensity` returns,
     # differentiated through its own `logdensity` (the Bijectors transform,
     # the per-row priors and the data likelihood in one call).
-    wrapped_gamma = DistributionsInference.to_logdensity(
+    wrapped_gamma = InferenceAdapters.to_logdensity(
         GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA; unconstrained = true
     )
     scen(
@@ -523,7 +523,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "unconstrained wrapper logdensity (Gamma shape and scale)"
     )
     # Priors of two types, on an identity and a log link.
-    wrapped_lognormal = DistributionsInference.to_logdensity(
+    wrapped_lognormal = InferenceAdapters.to_logdensity(
         LogNormal(0.5, 0.6), _GAMMA_DATA; unconstrained = true
     )
     scen(
@@ -533,7 +533,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # A pool whose population is estimated, with its members on their own scale.
     population = uncertain(LogNormal(0.5, 0.3); mu = Normal(0.5, 0.5))
     pooled(shape) = uncertain(Gamma(shape, 1.0); alpha = pool(:g, population))
-    wrapped_pool = DistributionsInference.to_logdensity(
+    wrapped_pool = InferenceAdapters.to_logdensity(
         compose((north = pooled(1.8), south = pooled(2.2))), _COMPOSED_DATA;
         unconstrained = true
     )
@@ -543,7 +543,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # --- The composed-distribution methods --------------------------------
-    composed_prob = DistributionsInference.to_logdensity(
+    composed_prob = InferenceAdapters.to_logdensity(
         _composed_tree(), _COMPOSED_DATA
     )
     scen(
@@ -558,7 +558,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
 
     # A centred pool, whose rows `extra_logprior` scores and whose transform
     # comes from their support.
-    centred_prob = DistributionsInference.to_logdensity(
+    centred_prob = InferenceAdapters.to_logdensity(
         _centred_pool_tree(), _COMPOSED_DATA
     )
     scen(
@@ -589,7 +589,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ),
             ("Binomial, trials fixed", Binomial(9, 0.4), [0.3], _COUNT_DATA),
         )
-        prob = DistributionsInference.to_logdensity(d, data)
+        prob = InferenceAdapters.to_logdensity(d, data)
         scen(
             _engine_target, x, (Constant(prob),),
             "built-in rows engine logdensity ($name)"
@@ -601,14 +601,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     end
 
     # --- A modifier delegates to the law it wraps --------------------------
-    affine_prob = DistributionsInference.to_logdensity(
+    affine_prob = InferenceAdapters.to_logdensity(
         affine(Gamma(2.0, 1.5); scale = 1.5, shift = 0.5), _AFFINE_DATA
     )
     scen(
         _engine_target, [2.2, 1.3], (Constant(affine_prob),),
         "modified leaf engine logdensity (affine Gamma)"
     )
-    thin_prob = DistributionsInference.to_logdensity(
+    thin_prob = InferenceAdapters.to_logdensity(
         thin(Gamma(2.0, 1.5), 0.7), _GAMMA_DATA
     )
     scen(
@@ -617,14 +617,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # --- A censoring wrapper delegates to the delay it censors --------------
-    interval_prob = DistributionsInference.to_logdensity(
+    interval_prob = InferenceAdapters.to_logdensity(
         interval_censored(Gamma(2.0, 1.5), 1.0), _CENSORED_DATA
     )
     scen(
         _engine_target, [2.2, 1.3], (Constant(interval_prob),),
         "censored leaf engine logdensity (interval-censored Gamma)"
     )
-    double_prob = DistributionsInference.to_logdensity(
+    double_prob = InferenceAdapters.to_logdensity(
         double_interval_censored(
             Gamma(2.0, 1.5), Distributions.Uniform(0, 1);
             interval = 1.0
@@ -636,7 +636,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "censored leaf engine logdensity (double-interval-censored Gamma)"
     )
     # Observations stop at a known horizon, the usual line list delay.
-    truncated_double_censored_prob = DistributionsInference.to_logdensity(
+    truncated_double_censored_prob = InferenceAdapters.to_logdensity(
         double_interval_censored(
             Gamma(2.0, 1.0), Distributions.Uniform(0, 1);
             interval = 1.0, upper = 10.0
@@ -648,7 +648,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "censored leaf engine logdensity (truncated double-interval Gamma)"
     )
     # The same for a chain of two delays, one of them uncertain.
-    censored_chain_prob = DistributionsInference.to_logdensity(
+    censored_chain_prob = InferenceAdapters.to_logdensity(
         double_interval_censored(
             sequential(
                 :first => uncertain(
@@ -665,7 +665,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "censored chain engine logdensity (truncated double-interval)"
     )
     # Equal scales, where a fit of two `Gamma`s often starts.
-    equal_scale_prob = DistributionsInference.to_logdensity(
+    equal_scale_prob = InferenceAdapters.to_logdensity(
         convolved(Gamma(2.0, 1.0), Gamma(3.0, 1.0)), _GAMMA_DATA
     )
     scen(
@@ -675,7 +675,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
 
     # A hundred delays in whole days take eleven values between them, so each is
     # scored once and weighted by its count.
-    daily = DistributionsInference.to_logdensity(
+    daily = InferenceAdapters.to_logdensity(
         double_interval_censored(
             Gamma(2.0, 1.5), Distributions.Uniform(0, 1); interval = 1.0
         ),
@@ -689,14 +689,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # Closed-form components only: a numerically integrated convolution carries
     # quadrature noise (~1e-7 relative) above this suite's tolerance, and that
     # route is ConvolvedDistributions' own AD surface, not the codec's.
-    sum_prob = DistributionsInference.to_logdensity(
+    sum_prob = InferenceAdapters.to_logdensity(
         convolved(Normal(0.5, 0.8), Normal(0.4, 0.6)), _NORMAL_DATA
     )
     scen(
         _engine_target, [0.6, 0.9, 0.3, 0.7], (Constant(sum_prob),),
         "convolved engine logdensity (Normal + Normal)"
     )
-    diff_prob = DistributionsInference.to_logdensity(
+    diff_prob = InferenceAdapters.to_logdensity(
         difference(Normal(1.0, 1.2), Normal(0.2, 0.8)), _NORMAL_DATA
     )
     scen(
@@ -711,7 +711,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     for (label, sizes) in (
             ("counted", [7, 0, 3, 7, 0, 7, 3, 0]), ("each once", [4, 0, 9]),
         )
-        prob = DistributionsInference.to_logdensity(clusters, sizes)
+        prob = InferenceAdapters.to_logdensity(clusters, sizes)
         scen(
             _engine_target, [1.7, 0.4, 1.2], (Constant(prob),),
             "compound engine logdensity (cluster sizes, $label)"
@@ -720,7 +720,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # A shared component is one parameter set across nesting levels
     # (`reconstruct_rows` builds it once and reuses it).
     inc = shared(:inc, Normal(0.8, 0.9))
-    shared_prob = DistributionsInference.to_logdensity(
+    shared_prob = InferenceAdapters.to_logdensity(
         convolved(Normal(0.5, 0.8), difference(inc, inc)), _NORMAL_DATA
     )
     scen(
@@ -729,7 +729,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     # A `with_priors` wrapper forwards `reconstruct_rows` to the family it
     # wraps.
-    wrapped_prob = DistributionsInference.to_logdensity(
+    wrapped_prob = InferenceAdapters.to_logdensity(
         with_priors(
             Gamma(2.0, 1.5); alpha = LogNormal(log(2.5), 0.3)
         ),
@@ -739,7 +739,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [2.2, 1.3], (Constant(wrapped_prob),),
         "engine logdensity (with_priors wrapper, Gamma)"
     )
-    held_prob = DistributionsInference.to_logdensity(
+    held_prob = InferenceAdapters.to_logdensity(
         with_priors(Gamma(2.0, 1.5); alpha = nothing),
         _GAMMA_DATA
     )
@@ -749,7 +749,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     # A negative binomial in its mean and dispersion, rows `:dispersion` and
     # `:mean`.
-    negbin_prob = DistributionsInference.to_logdensity(
+    negbin_prob = InferenceAdapters.to_logdensity(
         reparameterise(NegativeBinomial; mean = 1.5, dispersion = 0.8),
         _COUNT_DATA
     )
@@ -759,14 +759,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     # A hazard effect is fitted with the base law: a scalar effect, and the
     # multipliers of a piecewise effect (its breakpoints stay fixed).
-    effect_prob = DistributionsInference.to_logdensity(
+    effect_prob = InferenceAdapters.to_logdensity(
         modify(Weibull(1.5, 2.0), 0.3), _GAMMA_DATA
     )
     scen(
         _engine_target, [1.8, 2.2, 0.4], (Constant(effect_prob),),
         "modified leaf engine logdensity (scalar hazard effect, Weibull)"
     )
-    piecewise_prob = DistributionsInference.to_logdensity(
+    piecewise_prob = InferenceAdapters.to_logdensity(
         modify(
             Weibull(1.5, 2.0),
             piecewise_effect(
@@ -781,7 +781,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     # An integrated hazard, shared by the records. The effect is small, so that
     # every record is still possible where a compiled tape is used again.
-    integrated_prob = DistributionsInference.to_logdensity(
+    integrated_prob = InferenceAdapters.to_logdensity(
         modify(Gamma(2.0, 1.5), t -> -0.01 * exp(-t); link = identity),
         _GAMMA_DATA
     )
@@ -791,7 +791,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     # --- A lowered phase-type leaf: rates rebuilt into a sub-generator ------
     phase_type = PhaseTypeDist(PhaseType([1.0, 0.0], [-2.0 2.0; 0.0 -2.0]), 1.0)
-    phase_type_prob = DistributionsInference.to_logdensity(
+    phase_type_prob = InferenceAdapters.to_logdensity(
         phase_type, _GAMMA_DATA
     )
     scen(
@@ -813,7 +813,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         (Constant(phase_type.pt), Constant(0.1)),
         "lowered phase-type cdf at 0.1 (two phases)"
     )
-    truncated_prob = DistributionsInference.to_logdensity(
+    truncated_prob = InferenceAdapters.to_logdensity(
         truncated(Gamma(2.0, 1.5), 0.0, 8.0), _GAMMA_DATA
     )
     scen(
@@ -833,7 +833,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             b = LogNormal(0.8, 0.4),
         )
     )
-    censored_tree_prob = DistributionsInference.to_logdensity(
+    censored_tree_prob = InferenceAdapters.to_logdensity(
         censored_tree, _CENSORED_TREE_DATA
     )
     scen(
@@ -842,7 +842,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # --- uncertain(tree) with default priors --------------------------------
-    default_tree = DistributionsInference.to_logdensity(
+    default_tree = InferenceAdapters.to_logdensity(
         uncertain(compose((a = Gamma(2.0, 1.5), b = LogNormal(0.8, 0.4)))),
         _COMPOSED_DATA
     )
@@ -863,7 +863,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         );
         on = :admit
     )
-    truncated_tree_prob = DistributionsInference.to_logdensity(
+    truncated_tree_prob = InferenceAdapters.to_logdensity(
         truncated_tree, _TRUNCATED_TREE_DATA
     )
     scen(
@@ -872,7 +872,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # --- Records of the same delays on different dates, scored once ---------
-    dated_prob = DistributionsInference.to_logdensity(
+    dated_prob = InferenceAdapters.to_logdensity(
         sequential(
             (
                 infection_onset = uncertain(
@@ -892,7 +892,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
 
     # --- A bare uncertain leaf, with no tree around it ----------------------
-    bare_leaf = DistributionsInference.to_logdensity(
+    bare_leaf = InferenceAdapters.to_logdensity(
         uncertain(
             Gamma(2.0, 1.5);
             alpha = LogNormal(log(2.0), 0.2), theta = LogNormal(log(1.5), 0.2)
@@ -939,7 +939,7 @@ end
 function _dynamicppl_scenarios(; with_reference::Bool)
     out = DIT.Scenario{:gradient, :out}[]
     turing_ldf = DynamicPPL.LogDensityFunction(
-        DistributionsInference.to_turing(
+        InferenceAdapters.to_turing(
             GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA
         )
     )
@@ -954,7 +954,7 @@ function _dynamicppl_scenarios(; with_reference::Bool)
     )
     for (label, tree, record) in event_trees()
         tree_ldf = DynamicPPL.LogDensityFunction(
-            DistributionsInference.to_turing(tree, [record])
+            InferenceAdapters.to_turing(tree, [record])
         )
         push!(
             out,
@@ -968,7 +968,7 @@ function _dynamicppl_scenarios(; with_reference::Bool)
     # A larger model that uses the law the fit returns.
     counts_ldf = DynamicPPL.LogDensityFunction(
         _counts_model(
-            DistributionsInference.to_turing(Gamma(2.0, 1.5), _GAMMA_DATA),
+            InferenceAdapters.to_turing(Gamma(2.0, 1.5), _GAMMA_DATA),
             [1.0, 2.0, 4.0], [4, 9, 16]
         )
     )
@@ -983,8 +983,8 @@ function _dynamicppl_scenarios(; with_reference::Bool)
     effects, tree, counts, records = part_data()
     parts_ldf = DynamicPPL.LogDensityFunction(
         _parts_model(
-            DistributionsInference.to_turing(effects),
-            DistributionsInference.to_turing(tree), counts, records
+            InferenceAdapters.to_turing(effects),
+            InferenceAdapters.to_turing(tree), counts, records
         )
     )
     push!(
@@ -997,7 +997,7 @@ function _dynamicppl_scenarios(; with_reference::Bool)
     )
     many = ManyNumbers(40)
     many_ldf = DynamicPPL.LogDensityFunction(
-        _many_model(DistributionsInference.to_turing(many))
+        _many_model(InferenceAdapters.to_turing(many))
     )
     push!(
         out,
@@ -1007,7 +1007,7 @@ function _dynamicppl_scenarios(; with_reference::Bool)
         )
     )
     series_ldf = DynamicPPL.LogDensityFunction(
-        DistributionsInference.to_turing(
+        InferenceAdapters.to_turing(
             Series(fill(2.0, 5)), [1.0, 2.0, 3.0, 2.0, 1.0];
             loglik = _series_loglik
         )
@@ -1028,13 +1028,13 @@ end
 struct ManyNumbers
     n::Int
 end
-DistributionsInference.parameter_rows(d::ManyNumbers) = [
+InferenceAdapters.parameter_rows(d::ManyNumbers) = [
     (
         name = Symbol(:b, i), value = 0.1i, prior = Normal(0.0, 1.0 + i % 2),
         support = (-Inf, Inf),
     ) for i in 1:d.n
 ]
-DistributionsInference.reconstruct_rows(::ManyNumbers, x::AbstractVector) = x
+InferenceAdapters.reconstruct_rows(::ManyNumbers, x::AbstractVector) = x
 score_many(values) = sum(i -> logpdf(Normal(0.1i, 1.0), values[i]), 1:40)
 
 DynamicPPL.@model function _many_model(part)
@@ -1075,7 +1075,7 @@ end
 struct Effects
     x::Matrix{Float64}
 end
-DistributionsInference.parameter_rows(::Effects) = [
+InferenceAdapters.parameter_rows(::Effects) = [
     (
         name = Symbol("place.z"), value = [0.1, 0.2],
         prior = product_distribution([Normal(), Normal()]),
@@ -1086,7 +1086,7 @@ DistributionsInference.parameter_rows(::Effects) = [
         support = (0.0, Inf),
     ),
 ]
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         effects::Effects, x::AbstractVector
     )
     return map(eachrow(effects.x)) do row
@@ -1114,14 +1114,14 @@ function _quadrature_scenarios(; with_reference::Bool)
         out,
         _scenario(f, θ, contexts, name; with_reference = with_reference)
     )
-    gamma_lognormal = DistributionsInference.to_logdensity(
+    gamma_lognormal = InferenceAdapters.to_logdensity(
         convolved(Gamma(2.0, 1.5), LogNormal(0.5, 0.4)), _GAMMA_DATA
     )
     scen(
         _engine_target, [2.2, 1.3, 0.4, 0.5], (Constant(gamma_lognormal),),
         "convolved engine logdensity (Gamma + LogNormal, numerical)"
     )
-    gamma_exponential = DistributionsInference.to_logdensity(
+    gamma_exponential = InferenceAdapters.to_logdensity(
         convolved(Gamma(2.0, 1.5), Exponential(1.2)), _GAMMA_DATA
     )
     scen(

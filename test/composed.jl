@@ -78,7 +78,7 @@ end
     Fits, Trees,
 ] begin
     using Bijectors, DynamicPPL, ForwardDiff, Random, Wren
-    using DistributionsInference: extra_logprior, extra_prior_state
+    using InferenceAdapters: extra_logprior, extra_prior_state
 
     rows = estimated_rows(centred_tree)
     @test names_of(rows) == Symbol.(["north.alpha", "south.alpha"])

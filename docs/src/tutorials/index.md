@@ -7,13 +7,13 @@ The tutorials below go further.
 
 ```julia
 using Pkg
-Pkg.add("DistributionsInference")
+Pkg.add("InferenceAdapters")
 ```
 
 Fitting needs a sampler and a chain type as well, and you choose both.
 This package builds the model or the log-density, and you sample or optimise it with the package's own tools.
 The tutorials sample with `Wren` and hold the draws in `FlexiChains`.
-A separate tutorial shows the [`to_turing`](@ref DistributionsInference.to_turing) interface for `DynamicPPL` models.
+A separate tutorial shows the [`to_turing`](@ref InferenceAdapters.to_turing) interface for `DynamicPPL` models.
 
 ```julia
 Pkg.add(["Wren", "ForwardDiff", "FlexiChains"])
@@ -32,9 +32,9 @@ Every fit here is the same three steps, whatever the distribution and sampler.
 
 | Step | What you write | What it gives |
 |---|---|---|
-| Declare | [`parameter_rows`](@ref) and [`reconstruct_rows`](@ref DistributionsInference.reconstruct_rows) on your type | one row per parameter, and a way back from a flat vector |
-| Score | [`to_logdensity`](@ref DistributionsInference.to_logdensity), [`to_wren`](@ref DistributionsInference.to_wren), or [`to_turing`](@ref DistributionsInference.to_turing) | a `LogDensityProblems` problem, a `Wren` model, or a `DynamicPPL` model |
-| Read back | [`from_inference`](@ref DistributionsInference.from_inference) | the fitted distribution |
+| Declare | [`parameter_rows`](@ref) and [`reconstruct_rows`](@ref InferenceAdapters.reconstruct_rows) on your type | one row per parameter, and a way back from a flat vector |
+| Score | [`to_logdensity`](@ref InferenceAdapters.to_logdensity), [`to_wren`](@ref InferenceAdapters.to_wren), or [`to_turing`](@ref InferenceAdapters.to_turing) | a `LogDensityProblems` problem, a `Wren` model, or a `DynamicPPL` model |
+| Read back | [`from_inference`](@ref InferenceAdapters.from_inference) | the fitted distribution |
 
 Only the first step is written per type, and a distribution from a package that already implements the protocol skips it.
 Sampling and optimising are the package's own calls on what the second step returns: `Wren.nuts`, Turing's `sample`, or `Optim.optimize` on the problem from `to_logdensity(...; unconstrained = true)`.

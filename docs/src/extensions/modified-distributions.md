@@ -1,11 +1,11 @@
 # [ModifiedDistributions extension](@id extension-modified-distributions)
 
-`DistributionsInferenceModifiedDistributionsExt` is loaded automatically when ModifiedDistributions is available alongside DistributionsInference.
+`InferenceAdaptersModifiedDistributionsExt` is loaded automatically when ModifiedDistributions is available alongside InferenceAdapters.
 It makes modified distributions fittable.
 Effect, thinning and tilting layers report their parameters as rows, and the layers are kept when the distribution is rebuilt.
 
 ## Public API
 
 ```@autodocs
-Modules = [Base.get_extension(DistributionsInference, :DistributionsInferenceModifiedDistributionsExt)]
+Modules = [Base.get_extension(InferenceAdapters, :InferenceAdaptersModifiedDistributionsExt)]
 ```

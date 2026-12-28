@@ -1,17 +1,17 @@
-module DistributionsInferenceDynamicPPLExt
+module InferenceAdaptersDynamicPPLExt
 
-# DistributionsInference x DynamicPPL: `to_turing(obj, data)` builds a
+# InferenceAdapters x DynamicPPL: `to_turing(obj, data)` builds a
 # DynamicPPL model over the estimated rows, wrapping `to_logdensity` (docstring
 # in `src/turing.jl`). Each row's dotted `name` becomes the `VarName`
 # `<prefix>.<name>`, sampled from its own prior. The model is all this builds: a
 # caller samples it with `Turing`'s own `sample`, and `from_inference` and
 # `to_parameters` read the `VarName`-keyed chain that returns.
 
-using DistributionsInference: DistributionsInference, FitLogDensity,
+using InferenceAdapters: InferenceAdapters, FitLogDensity,
     to_logdensity, estimated_rows, _require_estimated, _checked_score_law,
     flat_priors, _check_keywords, _dimension, _write_slot!, _part_chain,
     _part_problem, default_loglik, _template_values, _NearValue, _start_values
-import DistributionsInference: from_inference, to_parameters, to_turing
+import InferenceAdapters: from_inference, to_parameters, to_turing
 using Distributions: Distribution, Gamma, mean
 using DynamicPPL: DynamicPPL, @model, VarName
 using FlexiChains: FlexiChains
@@ -211,4 +211,4 @@ end
 end
 # COV_EXCL_STOP
 
-end # module DistributionsInferenceDynamicPPLExt
+end # module InferenceAdaptersDynamicPPLExt

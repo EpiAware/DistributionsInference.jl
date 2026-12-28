@@ -2,8 +2,8 @@
 #
 # A distribution of your own can be fitted once two methods are written for it: one that lists its parameters, and one that rebuilds it from their values.
 
-using DistributionsInference, Distributions, Random
-using DistributionsInference: from_inference, to_logdensity, to_wren
+using InferenceAdapters, Distributions, Random
+using InferenceAdapters: from_inference, to_logdensity, to_wren
 using Wren, ForwardDiff
 using AlgebraOfGraphics, CairoMakie
 
@@ -25,7 +25,7 @@ end
 # [`parameter_rows`](@ref) returns one row for each parameter.
 # A parameter with a prior is estimated, and one with `prior = nothing` is fixed.
 
-function DistributionsInference.parameter_rows(d::ShiftedDelay)
+function InferenceAdapters.parameter_rows(d::ShiftedDelay)
     positive = (0.0, Inf)
     return [
         (
@@ -43,10 +43,10 @@ function DistributionsInference.parameter_rows(d::ShiftedDelay)
     ]
 end
 
-# [`reconstruct_rows`](@ref DistributionsInference.reconstruct_rows) builds the distribution from the values of the estimated parameters.
+# [`reconstruct_rows`](@ref InferenceAdapters.reconstruct_rows) builds the distribution from the values of the estimated parameters.
 # A sampler that uses gradients passes its own number type, so the fields that are estimated must accept any `Real`.
 
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         d::ShiftedDelay, x::AbstractVector
     )
     return ShiftedDelay(x[1], x[2], d.minimum)
@@ -105,16 +105,16 @@ from_inference(
     template, sample_fit(template, records; loglik = followed_loglik), mean
 )
 
-# A type that always scores its data this way can say so once, with a [`default_loglik`](@ref DistributionsInference.default_loglik) method, and then no `loglik` is needed.
+# A type that always scores its data this way can say so once, with a [`default_loglik`](@ref InferenceAdapters.default_loglik) method, and then no `loglik` is needed.
 
 # ## Find the most likely values
 #
-# For a point estimate, [`to_logdensity`](@ref DistributionsInference.to_logdensity) gives a function for an optimiser.
-# With `unconstrained = true` it takes values on the whole real line, and [`from_inference`](@ref DistributionsInference.from_inference) converts them back.
+# For a point estimate, [`to_logdensity`](@ref InferenceAdapters.to_logdensity) gives a function for an optimiser.
+# With `unconstrained = true` it takes values on the whole real line, and [`from_inference`](@ref InferenceAdapters.from_inference) converts them back.
 
 using Bijectors
 using Optim: Optim, LBFGS
-using DistributionsInference: logdensity, to_unconstrained
+using InferenceAdapters: logdensity, to_unconstrained
 
 function most_likely(template, data; kwargs...)
     problem = to_logdensity(template, data; unconstrained = true, kwargs...)
@@ -139,7 +139,7 @@ struct RandomWalkCounts{S <: Real, V <: AbstractVector}
 end
 log_mean(d::RandomWalkCounts) = cumsum(d.sigma .* d.z)
 
-function DistributionsInference.parameter_rows(d::RandomWalkCounts)
+function InferenceAdapters.parameter_rows(d::RandomWalkCounts)
     n = length(d.z)
     return [
         (
@@ -155,7 +155,7 @@ end
 
 # The elements of `z` come after `sigma` in the vector of values.
 
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         d::RandomWalkCounts, x::AbstractVector
     )
     return RandomWalkCounts(x[1], x[2:end])

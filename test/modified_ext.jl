@@ -230,7 +230,7 @@ end
             (modify(law, 0.3), false),
             (modify(law, -0.1; link = identity), true),
         )
-        @test DistributionsInference._one_pass(d) == shared
+        @test InferenceAdapters._one_pass(d) == shared
         x = [row.value for row in estimated_rows(d)] .* 0.9
         @test logdensity(to_logdensity(d, data), x) ≈
             logdensity(to_logdensity(d, data; loglik = each), x)

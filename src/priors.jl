@@ -27,11 +27,11 @@ A row that holds an array gets this prior for each element.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using InferenceAdapters, Distributions
 
 row = (name = Symbol(\"onset.shape\"), value = 2.0, prior = nothing,
     support = (0.0, Inf))
-DistributionsInference.default_prior(row) ==
+InferenceAdapters.default_prior(row) ==
     truncated(Normal(2.0, 2.0); lower = 0)
 
 # output
@@ -118,10 +118,10 @@ refuses to invent one).
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using InferenceAdapters, Distributions
 
 template = with_priors(Gamma(2.0, 2.0); alpha = LogNormal(log(2.5), 0.3))
-fitted = DistributionsInference.reconstruct_rows(template, [3.0, 1.5])
+fitted = InferenceAdapters.reconstruct_rows(template, [3.0, 1.5])
 (fitted isa Gamma, fitted.α, fitted.θ)
 
 # output

@@ -1,4 +1,4 @@
-# DistributionsInference x ConvolvedDistributions: the fit protocol
+# InferenceAdapters x ConvolvedDistributions: the fit protocol
 # (`parameter_rows`/`reconstruct_rows`) for a plain `Convolved` (a sum of
 # independent components), `Difference` (`X - Y`) and `Compound` (a sum of a
 # random number of terms).
@@ -22,12 +22,12 @@
 #
 # A component that has no `parameter_rows` method is an error that names the
 # component.
-module DistributionsInferenceConvolvedDistributionsExt
+module InferenceAdaptersConvolvedDistributionsExt
 
 using ConvolvedDistributions: ConvolvedDistributions, Compound, Convolved,
     Difference, compound, convolved, difference
-using DistributionsInference: DistributionsInference, _kind, _share_tag
-import DistributionsInference: _flat_length, _is_law, _one_pass,
+using InferenceAdapters: InferenceAdapters, _kind, _share_tag
+import InferenceAdapters: _flat_length, _is_law, _one_pass,
     estimated_rows, extra_logprior, extra_prior_state, model_priors,
     parameter_rows, reconstruct_rows
 
@@ -213,4 +213,4 @@ function _extra_sum(leaves, rebuilt, x, states, plan)
     )
 end
 
-end # module DistributionsInferenceConvolvedDistributionsExt
+end # module InferenceAdaptersConvolvedDistributionsExt

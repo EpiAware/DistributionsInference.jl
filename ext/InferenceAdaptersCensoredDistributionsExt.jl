@@ -1,4 +1,4 @@
-# DistributionsInference x CensoredDistributions: the fit protocol for a
+# InferenceAdapters x CensoredDistributions: the fit protocol for a
 # STANDALONE censored delay (`primary_censored`, `interval_censored` and the
 # double-censored composition of the two), not as a leaf inside a composed tree,
 # which the composed-distribution code already covers.
@@ -8,11 +8,11 @@
 # fixed structure and report no rows), and `reconstruct_rows` rebuilds the delay
 # from the flat vector and censors it again in the same way. Nested wrappers,
 # and a truncation at any depth, resolve by recursion.
-module DistributionsInferenceCensoredDistributionsExt
+module InferenceAdaptersCensoredDistributionsExt
 
 using CensoredDistributions: IntervalCensored, PrimaryCensored, get_dist
 using ComposedDistributions: from_table, node_attributes
-import DistributionsInference: _inner, _one_pass, reconstruct_rows
+import InferenceAdapters: _inner, _one_pass, reconstruct_rows
 
 const _Censored = Union{IntervalCensored, PrimaryCensored}
 
@@ -26,4 +26,4 @@ function reconstruct_rows(d::_Censored, x::AbstractVector)
     )
 end
 
-end # module DistributionsInferenceCensoredDistributionsExt
+end # module InferenceAdaptersCensoredDistributionsExt

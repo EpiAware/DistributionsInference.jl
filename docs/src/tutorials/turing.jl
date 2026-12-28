@@ -1,9 +1,9 @@
 # # [Sampling with Turing](@id turing-sampling)
 #
-# [`to_turing`](@ref DistributionsInference.to_turing) turns a distribution and its data into a Turing model.
+# [`to_turing`](@ref InferenceAdapters.to_turing) turns a distribution and its data into a Turing model.
 
-using DistributionsInference, Distributions
-using DistributionsInference: from_inference, to_turing
+using InferenceAdapters, Distributions
+using InferenceAdapters: from_inference, to_turing
 using DynamicPPL: @addlogprob!, @model, VarInfo, to_submodel
 
 template = with_priors(
@@ -20,7 +20,7 @@ keys(VarInfo(model))
 # ## Sample
 #
 # `sample` is Turing's own function.
-# A `FlexiChain` can be read back into distributions with [`from_inference`](@ref DistributionsInference.from_inference).
+# A `FlexiChain` can be read back into distributions with [`from_inference`](@ref InferenceAdapters.from_inference).
 #
 # ```julia
 # using Turing

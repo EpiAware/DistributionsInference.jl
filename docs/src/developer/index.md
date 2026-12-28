@@ -1,6 +1,6 @@
 # [Developer overview](@id developer-overview)
 
-This page is for anyone working on `DistributionsInference` itself.
+This page is for anyone working on `InferenceAdapters` itself.
 It covers getting the code, running the tests, formatting and building the docs.
 Each step lists the [Task](https://taskfile.dev) target first and the plain Julia command after it.
 

@@ -1,9 +1,9 @@
-# DistributionsInference x Bijectors: the unconstrained <-> constrained
+# InferenceAdapters x Bijectors: the unconstrained <-> constrained
 # transform. Each estimated row carries its constraint in its own prior, so
 # `bijector(prior)` per row gives the flat transform with no domain table.
-module DistributionsInferenceBijectorsExt
+module InferenceAdaptersBijectorsExt
 
-using DistributionsInference: DistributionsInference, FitLogDensity,
+using InferenceAdapters: InferenceAdapters, FitLogDensity,
     UnconstrainedLogDensity, estimated_rows, template, flat_priors, _dimension,
     _flatten, _group_read, _read_slot, _write_slot!,
     _check_keywords, _kind, _parameter_draws, _Problem, _RawDraws
@@ -38,7 +38,7 @@ end
 
 # Each row has its own transform, so the log-Jacobian is the sum of the per-row
 # terms.
-function DistributionsInference.to_constrained(
+function InferenceAdapters.to_constrained(
         prob::FitLogDensity, z::AbstractVector
     )
     length(z) == _dimension(prob) ||
@@ -82,7 +82,7 @@ end
 
 # The forward direction: no log-Jacobian, since a caller mapping known
 # parameter values onto the sampling scale wants the point, not its density.
-function DistributionsInference.to_unconstrained(
+function InferenceAdapters.to_unconstrained(
         prob::FitLogDensity, x::AbstractVector
     )
     priors = flat_priors(prob)
@@ -118,16 +118,16 @@ end
 
 # The `UnconstrainedLogDensity` wrapper carries the same transform: each
 # method unwraps to the constrained problem.
-function DistributionsInference.to_constrained(
+function InferenceAdapters.to_constrained(
         prob::UnconstrainedLogDensity, z::AbstractVector
     )
-    return DistributionsInference.to_constrained(prob.prob, z)
+    return InferenceAdapters.to_constrained(prob.prob, z)
 end
 
-function DistributionsInference.to_unconstrained(
+function InferenceAdapters.to_unconstrained(
         prob::UnconstrainedLogDensity, x::AbstractVector
     )
-    return DistributionsInference.to_unconstrained(prob.prob, x)
+    return InferenceAdapters.to_unconstrained(prob.prob, x)
 end
 
 # `to_parameter_distribution`'s joint Gaussian: reuses
@@ -137,14 +137,14 @@ end
 # needed between the two.
 #
 # The problem is built only for its transform, so it is given no data.
-function DistributionsInference.to_parameter_distribution(
+function InferenceAdapters.to_parameter_distribution(
         obj, chain::FlexiChains.FlexiChain;
         draws = nothing, rng = Random.default_rng(), kwargs...
     )
     _check_keywords(
         :to_parameter_distribution, kwargs, (:draws, :prefix, :rng)
     )
-    nt = DistributionsInference.to_parameters(
+    nt = InferenceAdapters.to_parameters(
         obj, chain; draws = draws, rng = rng, kwargs...
     )
     cols = values(nt)
@@ -155,7 +155,7 @@ function DistributionsInference.to_parameter_distribution(
                 "selected draw; the resolved `draws` selection is empty"
         )
     )
-    prob = DistributionsInference.to_logdensity(obj, nothing)
+    prob = InferenceAdapters.to_logdensity(obj, nothing)
     dim = _dimension(prob)
     # A Gaussian fitted to `n <= dim` draws gives a singular (at best
     # rank-deficient) sample covariance, which `MvNormal` would otherwise
@@ -170,7 +170,7 @@ function DistributionsInference.to_parameter_distribution(
     )
     z = stack(1:n) do j
         x = _flatten(map(col -> col[j], cols))
-        DistributionsInference.to_unconstrained(prob, x)
+        InferenceAdapters.to_unconstrained(prob, x)
     end
     mu = vec(mean(z; dims = 2))
     Sigma = cov(z; dims = 2)
@@ -193,24 +193,24 @@ function DistributionsInference.to_parameter_distribution(
     return MvNormal(mu, Sigma)
 end
 
-function DistributionsInference.to_parameter_distribution(
+function InferenceAdapters.to_parameter_distribution(
         prob::_Problem, draws::_RawDraws; kwargs...
     )
-    return DistributionsInference.to_parameter_distribution(
+    return InferenceAdapters.to_parameter_distribution(
         template(prob), _parameter_draws(prob, draws); kwargs...
     )
 end
 
-function DistributionsInference.to_parameter_distribution(
+function InferenceAdapters.to_parameter_distribution(
         obj, raw::_RawDraws;
         draws = nothing, nchains::Int = 1, rng = Random.default_rng(), kwargs...
     )
     _check_keywords(
         :to_parameter_distribution, kwargs, (:draws, :nchains, :rng)
     )
-    return DistributionsInference.to_parameter_distribution(
+    return InferenceAdapters.to_parameter_distribution(
         obj,
-        DistributionsInference.to_chain(obj, raw; nchains = nchains);
+        InferenceAdapters.to_chain(obj, raw; nchains = nchains);
         draws = draws, rng = rng
     )
 end
@@ -221,12 +221,12 @@ end
 @setup_workload begin
     data = [1.5, 2.0, 3.2]
     @compile_workload begin
-        prob = DistributionsInference.to_logdensity(
+        prob = InferenceAdapters.to_logdensity(
             Gamma(2.0, 1.0), data; unconstrained = true
         )
-        z = DistributionsInference.to_unconstrained(prob)
+        z = InferenceAdapters.to_unconstrained(prob)
         LogDensityProblems.logdensity(prob, z)
-        DistributionsInference.from_inference(prob, z)
+        InferenceAdapters.from_inference(prob, z)
     end
 end
 # COV_EXCL_STOP

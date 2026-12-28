@@ -3,15 +3,15 @@
 
 @testmodule Parts begin
     using ComposedDistributions: sequential, uncertain
-    using Distributions, DistributionsInference
-    using DistributionsInference: parameter_rows, reconstruct_rows
+    using Distributions, InferenceAdapters
+    using InferenceAdapters: parameter_rows, reconstruct_rows
     using LinearAlgebra: dot
 
     # Fitted values, as a formula gives: a row of numbers beside a single one.
     struct Effects
         x::Matrix{Float64}
     end
-    DistributionsInference.parameter_rows(::Effects) = [
+    InferenceAdapters.parameter_rows(::Effects) = [
         (
             name = Symbol("place.z"), value = [0.1, 0.2],
             prior = product_distribution([Normal(), Normal()]),
@@ -22,7 +22,7 @@
             support = (0.0, Inf),
         ),
     ]
-    function DistributionsInference.reconstruct_rows(
+    function InferenceAdapters.reconstruct_rows(
             e::Effects, x::AbstractVector
         )
         return [

@@ -4,7 +4,7 @@
 @testitem "default_prior follows the range of the parameter" setup = [
     Fits,
 ] begin
-    using DistributionsInference: default_prior
+    using InferenceAdapters: default_prior
 
     # The name plays no part: `:shape` is given a range it usually lacks.
     default(value, support) =

@@ -216,8 +216,8 @@ have no sensible answer.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
-using DistributionsInference: from_inference
+using InferenceAdapters, Distributions
+using InferenceAdapters: from_inference
 using FlexiChains: FlexiChain, Parameter
 
 struct ReadbackLeaf
@@ -225,14 +225,14 @@ struct ReadbackLeaf
     scale::Float64
 end
 
-function DistributionsInference.parameter_rows(d::ReadbackLeaf)
+function InferenceAdapters.parameter_rows(d::ReadbackLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         d::ReadbackLeaf, x::AbstractVector
     )
     return Gamma(x[1], d.scale)
@@ -358,8 +358,8 @@ naming the duplicate.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
-using DistributionsInference: to_parameters
+using InferenceAdapters, Distributions
+using InferenceAdapters: to_parameters
 using FlexiChains: FlexiChain, Parameter
 
 struct ParameterLeaf
@@ -367,7 +367,7 @@ struct ParameterLeaf
     scale::Float64
 end
 
-function DistributionsInference.parameter_rows(d::ParameterLeaf)
+function InferenceAdapters.parameter_rows(d::ParameterLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,

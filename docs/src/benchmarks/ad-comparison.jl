@@ -34,7 +34,7 @@
 md"""
 # [AD backend comparison](@id ad-comparison)
 
-What each AD backend costs on DistributionsInference.jl's shared AD scenario set.
+What each AD backend costs on InferenceAdapters.jl's shared AD scenario set.
 A decision between backends can then be made from numbers rather than the general pattern alone.
 
 Which backends are supported is the per-backend badge row in the [README](https://github.com/EpiAware/DistributionsInference.jl#readme).
@@ -49,7 +49,7 @@ md"""
 ```
 """
 
-using DistributionsInference
+using InferenceAdapters
 using ADFixtures
 import DifferentiationInterfaceTest as DIT
 ## DIT 0.11 dropped its Chairmarks dependency; `benchmark_differentiation`

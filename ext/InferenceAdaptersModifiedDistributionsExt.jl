@@ -1,4 +1,4 @@
-# DistributionsInference × ModifiedDistributions: the fit protocol
+# InferenceAdapters × ModifiedDistributions: the fit protocol
 # (`parameter_rows`/`reconstruct_rows`) for a STANDALONE modifier distribution
 # (`affine(Gamma(...))`, `thin(...)`, `weight(...)`, `gate(...)`, ...). A
 # modifier that is a leaf of a composed tree goes through the codec of
@@ -16,10 +16,10 @@
 # weakdeps ModifiedDistributions alone, so it walks the layers itself with
 # ModifiedDistributions' public accessors and rebuilds them with its public
 # constructors.
-module DistributionsInferenceModifiedDistributionsExt
+module InferenceAdaptersModifiedDistributionsExt
 
 using Distributions: logpdf, partype
-using DistributionsInference: DistributionsInference, _kind
+using InferenceAdapters: InferenceAdapters, _kind
 using ModifiedDistributions: ModifiedDistributions,
     AbstractModifiedDistribution, Affine, ConditionedOn, Modified,
     PiecewiseEffect, PiecewiseProbability, TimeThinned, Tilted, Transformed,
@@ -27,7 +27,7 @@ using ModifiedDistributions: ModifiedDistributions,
     get_multipliers, get_op, get_prob, get_rate, get_scale, get_shift,
     get_weight, modify, piecewise_effect, series_transform, thin,
     thin_factors, thin_layer_key, weight, _has_batched_method, _has_held
-import DistributionsInference: _flat_length, _is_law, _one_pass,
+import InferenceAdapters: _flat_length, _is_law, _one_pass,
     estimated_rows, extra_logprior, extra_prior_state, model_priors,
     parameter_rows, reconstruct_rows
 
@@ -156,7 +156,7 @@ end
 
 function _estimated(name, value, support)
     row = (name = name, value = value, prior = nothing, support = support)
-    return merge(row, (; prior = DistributionsInference.default_prior(row)))
+    return merge(row, (; prior = InferenceAdapters.default_prior(row)))
 end
 
 # The effect rebuilt from the effect part of the flat vector `x`, or `nothing`
@@ -299,4 +299,4 @@ function reconstruct_rows(d::AbstractModifiedDistribution, x::AbstractVector)
         _rewrap(d, inner, effect)
 end
 
-end # module DistributionsInferenceModifiedDistributionsExt
+end # module InferenceAdaptersModifiedDistributionsExt

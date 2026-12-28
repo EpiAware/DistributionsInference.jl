@@ -21,7 +21,7 @@ ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
 LogDensityProblems = "6fdf6af0-433a-55f7-b3ed-c6c6e0b8df7c"
 Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
-DistributionsInference = "205dfa0f-445e-4692-a651-ee32c3bca9ae"
+InferenceAdapters = "5e8eedcd-c207-4489-816b-82c33c576628"
 EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 
 [sources]
@@ -32,7 +32,7 @@ LoweredDistributions = {url = "https://github.com/EpiAware/LoweredDistributions.
 ModifiedDistributions = {url = "https://github.com/EpiAware/ModifiedDistributions.jl", rev = "70eed284236bbe6534b4a545ea520c3d573122fc"}
 ReparameterisedDistributions = {url = "https://github.com/EpiAware/ReparameterisedDistributions.jl", rev = "a3db773dc587e1e27d69ad9e6ccdc402ebb20cb6"}
 ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "b7e1e9c8cfa4c7c169b2227028089cbf1849c1b1"}
-DistributionsInference = {path = "../.."}
+InferenceAdapters = {path = "../.."}
 
 [compat]
 Mooncake = "0.5"

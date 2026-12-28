@@ -30,7 +30,7 @@ jobs:
               import Pkg
               Pkg.activate(temp=true)
               Pkg.add(url="https://github.com/EpiAware/DistributionsInference.jl", rev="${context.payload.pull_request.head.ref}")
-              using DistributionsInference
+              using InferenceAdapters
               \`\`\`
 
               ### Option 2: Local Checkout

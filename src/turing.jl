@@ -1,6 +1,6 @@
 # A DynamicPPL model over a fittable object's estimated parameters, declared
 # here as a stub with its docstring; the model lives in
-# `ext/DistributionsInferenceDynamicPPLExt.jl`.
+# `ext/InferenceAdaptersDynamicPPLExt.jl`.
 
 @doc "
 
@@ -83,8 +83,8 @@ This method is available only when `DynamicPPL` is loaded.
 
 # Examples
 ```julia
-using DistributionsInference, Distributions, DynamicPPL, Turing, Random
-using DistributionsInference: from_inference, to_turing
+using InferenceAdapters, Distributions, DynamicPPL, Turing, Random
+using InferenceAdapters: from_inference, to_turing
 using FlexiChains: FlexiChain
 
 struct TuringGammaLeaf{S <: Real}
@@ -96,14 +96,14 @@ function Distributions.logpdf(d::TuringGammaLeaf, y::Real)
     return logpdf(Gamma(d.shape, d.scale), y)
 end
 
-function DistributionsInference.parameter_rows(d::TuringGammaLeaf)
+function InferenceAdapters.parameter_rows(d::TuringGammaLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         d::TuringGammaLeaf, x::AbstractVector
     )
     return TuringGammaLeaf(x[1], d.scale)
@@ -135,7 +135,7 @@ function to_turing end
 function to_turing(obj, rest...; kwargs...)
     length(rest) < 2 && return _extension_required(
         :to_turing, "DynamicPPL",
-        "DistributionsInferenceDynamicPPLExt"
+        "InferenceAdaptersDynamicPPLExt"
     )
     return _model_only(:to_turing, "`sample(model, sampler, n)`")
 end

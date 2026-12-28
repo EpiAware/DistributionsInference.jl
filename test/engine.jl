@@ -18,8 +18,8 @@
 
     # The verb refuses an object that estimates nothing, but the problem itself
     # is then the likelihood.
-    fixed = DistributionsInference.FitLogDensity(
-        fixed_leaf, data, DistributionsInference._default_loglik
+    fixed = InferenceAdapters.FitLogDensity(
+        fixed_leaf, data, InferenceAdapters._default_loglik
     )
     @test LogDensityProblems.dimension(fixed) == 0
     @test LogDensityProblems.logdensity(fixed, Float64[]) ≈ loglik(2.0, 1.0)
@@ -36,7 +36,7 @@ end
 end
 
 @testitem "the accessors return what the problem holds" setup = [Fits] begin
-    using DistributionsInference: flat_priors, observations, template
+    using InferenceAdapters: flat_priors, observations, template
 
     prob = to_logdensity(leaf, data)
     @test template(prob) === leaf
@@ -136,14 +136,14 @@ end
     end
     Fits.rebuild(d::CountedLeaf, shape) = CountedLeaf(shape, d.scale, d.prior)
     row_calls, state_calls = Ref(0), Ref(0)
-    function DistributionsInference.parameter_rows(d::CountedLeaf)
+    function InferenceAdapters.parameter_rows(d::CountedLeaf)
         row_calls[] += 1
         return [row(:shape, d.shape, d.prior), row(:scale, d.scale)]
     end
     # The fixture's own method checks the length, which asks for the rows.
-    DistributionsInference.reconstruct_rows(d::CountedLeaf, x::AbstractVector) =
+    InferenceAdapters.reconstruct_rows(d::CountedLeaf, x::AbstractVector) =
         Fits.rebuild(d, x[1])
-    DistributionsInference.extra_prior_state(::CountedLeaf) =
+    InferenceAdapters.extra_prior_state(::CountedLeaf) =
         (state_calls[] += 1; nothing)
 
     prob = to_logdensity(CountedLeaf(2.0, 1.0, shape_prior), data)
@@ -195,9 +195,9 @@ end
         d.calls[] += 1
         return logpdf(Gamma(d.shape, 1.0), x)
     end
-    DistributionsInference.parameter_rows(d::CountingLeaf) =
+    InferenceAdapters.parameter_rows(d::CountingLeaf) =
         [row(:shape, d.shape, shape_prior)]
-    DistributionsInference.reconstruct_rows(
+    InferenceAdapters.reconstruct_rows(
         d::CountingLeaf, x::AbstractVector
     ) = CountingLeaf(x[1], d.calls)
     each(d, data) = sum(y -> logpdf(d, y), data)
@@ -429,9 +429,9 @@ end
     end
     Distributions.logpdf(d::MissingLeaf, y) =
         ismissing(y) ? 0.0 : logpdf(Gamma(d.shape), y)
-    DistributionsInference.parameter_rows(d::MissingLeaf) =
+    InferenceAdapters.parameter_rows(d::MissingLeaf) =
         [row(:shape, d.shape, shape_prior)]
-    DistributionsInference.reconstruct_rows(::MissingLeaf, x::AbstractVector) =
+    InferenceAdapters.reconstruct_rows(::MissingLeaf, x::AbstractVector) =
         MissingLeaf(x[1])
     for obj in (MissingLeaf(2.0), with_priors(MissingLeaf(2.0)))
         prob = to_logdensity(obj, [1.0, missing])
@@ -447,7 +447,7 @@ end
 end
 
 @testitem "an object can bring its own likelihood" setup = [Fits] begin
-    using DistributionsInference: default_loglik
+    using InferenceAdapters: default_loglik
     using DynamicPPL, Wren
 
     # Rebuilding gives the values, and the data are scored by the object.
@@ -455,12 +455,12 @@ end
         start::Vector{Float64}
         weight::Float64
     end
-    DistributionsInference.parameter_rows(d::ScoredSeries) = [
+    InferenceAdapters.parameter_rows(d::ScoredSeries) = [
         row(:x, d.start, product_distribution(fill(LogNormal(), 2))),
     ]
-    DistributionsInference.reconstruct_rows(::ScoredSeries, x::AbstractVector) =
+    InferenceAdapters.reconstruct_rows(::ScoredSeries, x::AbstractVector) =
         (; x)
-    DistributionsInference.default_loglik(d::ScoredSeries) =
+    InferenceAdapters.default_loglik(d::ScoredSeries) =
         (values, ys) -> -d.weight * sum(abs2, values.x .- ys)
 
     d, ys, x = ScoredSeries([1.0, 2.0], 0.5), [1.5, 1.0], [1.2, 0.7]

@@ -70,7 +70,7 @@ end
     Fits, Trees,
 ] begin
     using ConvolvedDistributions: convolved
-    using DistributionsInference: model_priors
+    using InferenceAdapters: model_priors
     using ModifiedDistributions: affine
 
     centred = compose(

@@ -1,7 +1,7 @@
 # The public API surface: `export` for what a caller writes to declare a model,
 # `public` for the names that convert to and from another package's form. Those
 # are short and general, so a caller imports each one by name, as in
-# `using DistributionsInference: to_turing, from_inference`.
+# `using InferenceAdapters: to_turing, from_inference`.
 
 # The fit protocol. A fittable object implements `parameter_rows` and
 # `reconstruct_rows`; the rest is generic on top of them. `parameter_rows` is
@@ -13,7 +13,7 @@ public estimated_rows, reconstruct_rows,
 
 # Default-prior assembly over the protocol. `default_prior` is the per-row
 # hook `with_priors` calls, and `ComposedDistributions` exports a function of
-# that name, so exporting it here would make `using DistributionsInference,
+# that name, so exporting it here would make `using InferenceAdapters,
 # ComposedDistributions` ambiguous on first use.
 export with_priors
 public default_prior, WithPriors

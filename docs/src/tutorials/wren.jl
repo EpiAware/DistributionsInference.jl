@@ -1,10 +1,10 @@
 # # [Sampling with Wren](@id wren-sampling)
 #
 # This tutorial fits a delay to data by sampling, and gets a distribution back.
-# [`to_wren`](@ref DistributionsInference.to_wren) builds the model from the distribution, so there is no model to write.
+# [`to_wren`](@ref InferenceAdapters.to_wren) builds the model from the distribution, so there is no model to write.
 
-using DistributionsInference, Distributions, Random
-using DistributionsInference: from_inference, to_wren
+using InferenceAdapters, Distributions, Random
+using InferenceAdapters: from_inference, to_wren
 using Wren, ForwardDiff
 using Wren: @addloglikelihood, @wren
 using AlgebraOfGraphics, CairoMakie
@@ -35,7 +35,7 @@ chain = Wren.nuts(
 
 # ## Get distributions back
 #
-# [`from_inference`](@ref DistributionsInference.from_inference) turns the chain into a distribution.
+# [`from_inference`](@ref InferenceAdapters.from_inference) turns the chain into a distribution.
 # With `each = true` it gives one for each draw, so the uncertainty can be plotted.
 
 fits = from_inference(template, chain; each = true)

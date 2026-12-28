@@ -14,15 +14,15 @@
 
 using JET
 using EpiAwarePackageTools: dynamicppl_model_filter
-using DistributionsInference
+using InferenceAdapters
 
 const _CONFIG = joinpath(@__DIR__, "jet_config.jl")
 isfile(_CONFIG) && include(_CONFIG)
 
 if @isdefined(JET_REPORT_FILTER)
     result = JET.report_package(
-        DistributionsInference;
-        target_modules = (DistributionsInference,)
+        InferenceAdapters;
+        target_modules = (InferenceAdapters,)
     )
     kept = filter(JET_REPORT_FILTER, JET.get_reports(result))
     for r in kept
@@ -32,7 +32,7 @@ if @isdefined(JET_REPORT_FILTER)
     println("JET: no reports survived the configured filter")
 else
     JET.test_package(
-        DistributionsInference;
-        target_modules = (DistributionsInference,)
+        InferenceAdapters;
+        target_modules = (InferenceAdapters,)
     )
 end

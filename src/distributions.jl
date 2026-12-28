@@ -58,7 +58,7 @@ A law with an unknown range is an `ArgumentError`. Give its type a
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using InferenceAdapters, Distributions
 
 rows = parameter_rows(Gamma(2.0, 1.0))
 [row.name for row in rows]

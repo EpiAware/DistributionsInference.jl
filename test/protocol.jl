@@ -35,7 +35,7 @@ end
 end
 
 @testitem "extra_logprior is zero unless a type adds a term" setup = [Fits] begin
-    using DistributionsInference: extra_logprior, extra_prior_state
+    using InferenceAdapters: extra_logprior, extra_prior_state
 
     @test extra_prior_state(leaf) === nothing
     rebuilt = reconstruct_rows(leaf, [3.5])

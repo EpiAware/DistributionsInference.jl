@@ -81,7 +81,7 @@ end
 
     law, custom = Gamma(2.0, 1.0), LogNormal(log(5.0), 0.05)
     template = with_priors(law; alpha = custom)
-    @test template isa DistributionsInference.WithPriors
+    @test template isa InferenceAdapters.WithPriors
     @test [r.prior for r in parameter_rows(template)] ==
         [custom, parameter_rows(law)[2].prior]
     @test reconstruct_rows(template, [3.0, 1.5]) === Gamma(3.0, 1.5)
@@ -112,7 +112,7 @@ end
         law; shape = LogNormal(0.0, 1.0)
     )
     @test_throws ArgumentError with_priors(
-        law; default = DistributionsInference.default_prior
+        law; default = InferenceAdapters.default_prior
     )
 end
 

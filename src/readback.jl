@@ -3,7 +3,7 @@
 # parameter rows' dotted names. `FlexiChains` is a hard dependency, so
 # `to_chain` and its helpers are implemented directly here; the
 # `VarName`-keyed dispatch (a chain sampled from `to_turing`)
-# lives in the `DistributionsInferenceDynamicPPLExt` extension,
+# lives in the `InferenceAdaptersDynamicPPLExt` extension,
 # which needs `DynamicPPL` loaded alongside this package. The chain-to-object
 # readback itself (`from_inference`)
 # is in `src/inference.jl`, and shares `_chain_column`/`_pooled_ndraws`/
@@ -212,7 +212,7 @@ of its own (e.g. a `LogDensityProblems`-driven sampler) and needs a
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using InferenceAdapters, Distributions
 using FlexiChains: FlexiChains
 
 struct ChainLeaf
@@ -220,7 +220,7 @@ struct ChainLeaf
     scale::Float64
 end
 
-function DistributionsInference.parameter_rows(d::ChainLeaf)
+function InferenceAdapters.parameter_rows(d::ChainLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,
@@ -229,7 +229,7 @@ end
 
 leaf = ChainLeaf(2.0, 1.0)
 draws = reshape([2.1, 2.4, 2.0, 2.6], 1, 4)
-chain = DistributionsInference.to_chain(leaf, draws)
+chain = InferenceAdapters.to_chain(leaf, draws)
 FlexiChains.has_parameter(chain, :shape)
 
 # output

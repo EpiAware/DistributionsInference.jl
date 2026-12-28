@@ -1,6 +1,6 @@
 # The unconstrained <-> constrained transform for the PPL-neutral engine, both
 # directions and the two things built on them: stubs declared here with their
-# docstrings, whose methods live in `DistributionsInferenceBijectorsExt`.
+# docstrings, whose methods live in `InferenceAdaptersBijectorsExt`.
 # Each accepts either a `FitLogDensity` or the `UnconstrainedLogDensity`
 # wrapper `to_logdensity(...; unconstrained = true)` returns.
 
@@ -21,7 +21,7 @@ An estimated row with no prior of its own (`prior === nothing`, scored through
 [`extra_logprior`](@ref)) takes its transform from its `support`.
 
 This has no method until `Bijectors` is loaded; the prior-driven transform
-lives in the `DistributionsInferenceBijectorsExt` extension.
+lives in the `InferenceAdaptersBijectorsExt` extension.
 
 # Arguments
 - `prob`: the assembled [`FitLogDensity`](@ref) or
@@ -30,8 +30,8 @@ lives in the `DistributionsInferenceBijectorsExt` extension.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions, Bijectors
-using DistributionsInference: to_logdensity
+using InferenceAdapters, Distributions, Bijectors
+using InferenceAdapters: to_logdensity
 
 struct ConstrainedLeaf
     shape::Float64
@@ -42,14 +42,14 @@ function Distributions.logpdf(d::ConstrainedLeaf, y::Real)
     return logpdf(Gamma(d.shape, d.scale), y)
 end
 
-function DistributionsInference.parameter_rows(d::ConstrainedLeaf)
+function InferenceAdapters.parameter_rows(d::ConstrainedLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         d::ConstrainedLeaf, x::AbstractVector
     )
     return ConstrainedLeaf(x[1], d.scale)
@@ -60,7 +60,7 @@ data = [1.5, 2.0, 3.2]
 prob = to_logdensity(leaf, data)
 # An unconstrained draw maps to the constrained (positive) shape plus a
 # log-Jacobian.
-x, logjac = DistributionsInference.to_constrained(prob, [0.0])
+x, logjac = InferenceAdapters.to_constrained(prob, [0.0])
 x
 
 # output
@@ -78,7 +78,7 @@ x
 function to_constrained(prob, z)
     return _extension_required(
         :to_constrained, "Bijectors",
-        "DistributionsInferenceBijectorsExt"
+        "InferenceAdaptersBijectorsExt"
     )
 end
 
@@ -95,7 +95,7 @@ point for an optimiser at the parameter values the template already carries,
 rather than an arbitrary zero.
 
 This has no method until `Bijectors` is loaded; the prior-driven transform
-lives in the `DistributionsInferenceBijectorsExt` extension.
+lives in the `InferenceAdaptersBijectorsExt` extension.
 
 # Arguments
 - `prob`: the assembled [`FitLogDensity`](@ref).
@@ -103,15 +103,15 @@ lives in the `DistributionsInferenceBijectorsExt` extension.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions, Bijectors
-using DistributionsInference: to_logdensity
+using InferenceAdapters, Distributions, Bijectors
+using InferenceAdapters: to_logdensity
 
 struct UnconstrainedLeaf
     shape::Float64
     scale::Float64
 end
 
-function DistributionsInference.parameter_rows(d::UnconstrainedLeaf)
+function InferenceAdapters.parameter_rows(d::UnconstrainedLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,
@@ -121,7 +121,7 @@ end
 leaf = UnconstrainedLeaf(2.0, 1.0)
 prob = to_logdensity(leaf, [1.5, 2.0, 3.2])
 # The positive shape maps onto the whole real line.
-round.(DistributionsInference.to_unconstrained(prob, [2.0]); digits = 6)
+round.(InferenceAdapters.to_unconstrained(prob, [2.0]); digits = 6)
 
 # output
 
@@ -136,7 +136,7 @@ round.(DistributionsInference.to_unconstrained(prob, [2.0]); digits = 6)
 function to_unconstrained(prob, x)
     return _extension_required(
         :to_unconstrained, "Bijectors",
-        "DistributionsInferenceBijectorsExt"
+        "InferenceAdaptersBijectorsExt"
     )
 end
 
@@ -159,15 +159,15 @@ This has no method until `Bijectors` is loaded.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions, Bijectors
-using DistributionsInference: to_logdensity
+using InferenceAdapters, Distributions, Bijectors
+using InferenceAdapters: to_logdensity
 
 struct StartLeaf
     shape::Float64
     scale::Float64
 end
 
-function DistributionsInference.parameter_rows(d::StartLeaf)
+function InferenceAdapters.parameter_rows(d::StartLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,
@@ -175,7 +175,7 @@ function DistributionsInference.parameter_rows(d::StartLeaf)
 end
 
 prob = to_logdensity(StartLeaf(2.0, 1.0), [1.5, 2.0])
-round.(DistributionsInference.to_unconstrained(prob); digits = 6)
+round.(InferenceAdapters.to_unconstrained(prob); digits = 6)
 
 # output
 
@@ -211,8 +211,8 @@ Values at which the log density is `-Inf` are not a fit, so they are an
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions, Bijectors
-using DistributionsInference: from_inference, to_logdensity
+using InferenceAdapters, Distributions, Bijectors
+using InferenceAdapters: from_inference, to_logdensity
 
 struct MinimiserLeaf
     shape::Float64
@@ -223,14 +223,14 @@ function Distributions.logpdf(d::MinimiserLeaf, y::Real)
     return logpdf(Gamma(d.shape, d.scale), y)
 end
 
-function DistributionsInference.parameter_rows(d::MinimiserLeaf)
+function InferenceAdapters.parameter_rows(d::MinimiserLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         d::MinimiserLeaf, x::AbstractVector
     )
     return MinimiserLeaf(x[1], d.scale)
@@ -356,8 +356,8 @@ This has no method until `Bijectors` is loaded.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions, Bijectors
-using DistributionsInference: to_parameter_distribution
+using InferenceAdapters, Distributions, Bijectors
+using InferenceAdapters: to_parameter_distribution
 using FlexiChains: FlexiChain, Parameter
 
 struct MeldLeaf
@@ -365,7 +365,7 @@ struct MeldLeaf
     scale::Float64
 end
 
-function DistributionsInference.parameter_rows(d::MeldLeaf)
+function InferenceAdapters.parameter_rows(d::MeldLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale,
@@ -396,6 +396,6 @@ true
 function to_parameter_distribution(obj, chain; kwargs...)
     return _extension_required(
         :to_parameter_distribution,
-        "Bijectors", "DistributionsInferenceBijectorsExt"
+        "Bijectors", "InferenceAdaptersBijectorsExt"
     )
 end
