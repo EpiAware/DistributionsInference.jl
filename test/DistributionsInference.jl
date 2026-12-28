@@ -19,10 +19,10 @@ end
         :FitLogDensity, :UnconstrainedLogDensity, :WithPriors,
         :default_loglik, :default_prior, :estimated_rows,
         :extra_logprior, :extra_prior_state, :flat_priors,
-        :from_inference, :logdensity, :observations, :reconstruct_rows,
-        :template, :to_chain, :to_constrained, :to_logdensity,
-        :to_parameter_distribution, :to_parameters, :to_turing,
-        :to_unconstrained, :to_wren,
+        :from_inference, :logdensity, :model_priors, :observations,
+        :reconstruct_rows, :template, :to_chain, :to_constrained,
+        :to_logdensity, :to_parameter_distribution, :to_parameters,
+        :to_turing, :to_unconstrained, :to_wren,
     ]
 end
 
@@ -31,7 +31,7 @@ end
     using EpiAwarePackageTools: test_option_validation
 
     for (verb, valid) in (
-            to_logdensity => [:loglik, :unconstrained],
+            to_logdensity => [:loglik, :priors, :unconstrained],
             to_turing => [:prefix, :loglik], to_wren => [:loglik],
         )
         test_option_validation(valid; n = 5) do name

@@ -106,17 +106,23 @@ draw(
 
 # ## Maximum likelihood
 #
-# To leave out the priors, give the optimiser the likelihood alone.
-# [`to_constrained`](@ref DistributionsInference.to_constrained) turns its values into parameters.
+# `priors = false` leaves out the priors, so the most likely values are those of the data alone.
 
-using DistributionsInference: reconstruct_rows, to_constrained
+likelihood = to_logdensity(
+    template, delays; unconstrained = true, priors = false
+)
+result = Optim.optimize(
+    z -> -logdensity(likelihood, z), to_unconstrained(likelihood), LBFGS()
+)
+from_inference(likelihood, Optim.minimizer(result))
 
-function minus_loglik(z)
-    x, _ = to_constrained(problem, z)
-    return -loglikelihood(reconstruct_rows(template, x), delays)
-end
-result = Optim.optimize(minus_loglik, to_unconstrained(problem), LBFGS())
-from_inference(problem, Optim.minimizer(result))
+# The curvature gives an approximate 90% confidence interval, here for the shape.
+
+fits = from_inference(likelihood, mode_draws(likelihood); each = true)
+quantile(shape.(fits), [0.05, 0.95])
+
+# Each parameter covers the whole of its range, whatever its prior.
+# A model of groups or of steps in time needs the priors of its effects, so it stops with an error.
 
 # ## Next
 #

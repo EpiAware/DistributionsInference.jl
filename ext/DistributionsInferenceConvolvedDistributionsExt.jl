@@ -28,8 +28,8 @@ using ConvolvedDistributions: ConvolvedDistributions, Compound, Convolved,
     Difference, compound, convolved, difference
 using DistributionsInference: DistributionsInference, _kind, _share_tag
 import DistributionsInference: _flat_length, _is_law, _one_pass,
-    estimated_rows, extra_logprior, extra_prior_state, parameter_rows,
-    reconstruct_rows
+    estimated_rows, extra_logprior, extra_prior_state, model_priors,
+    parameter_rows, reconstruct_rows
 
 const _Convolution = Union{Convolved, Difference, Compound}
 
@@ -88,6 +88,10 @@ function _rows(rows_of, d::_Convolution)
 end
 parameter_rows(d::_Convolution) = _rows(parameter_rows, d)
 estimated_rows(d::_Convolution) = _rows(estimated_rows, d)
+function model_priors(d::_Convolution)
+    named(part) = [(; name) for name in model_priors(part)]
+    return Symbol[row.name for row in _rows(named, d)]
+end
 
 # One tag is one parameter set, so every component that carries it has to be the
 # same law.

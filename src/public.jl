@@ -9,7 +9,7 @@
 # `reconstruct_rows` is the engine's side of the protocol, so it stays `public`.
 export parameter_rows
 public estimated_rows, reconstruct_rows,
-    extra_logprior, extra_prior_state, default_loglik
+    extra_logprior, extra_prior_state, default_loglik, model_priors
 
 # Default-prior assembly over the protocol. `default_prior` is the per-row
 # hook `with_priors` calls, and `ComposedDistributions` exports a function of

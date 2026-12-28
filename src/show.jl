@@ -40,6 +40,10 @@ function _show_problem(io, prob, unconstrained)
         print(io, separator, "loglik = ", prob.loglik)
         separator = ", "
     end
-    unconstrained && print(io, separator, "unconstrained = true")
+    if unconstrained
+        print(io, separator, "unconstrained = true")
+        separator = ", "
+    end
+    prob.priors || print(io, separator, "priors = false")
     return print(io, ")")
 end

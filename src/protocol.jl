@@ -539,6 +539,67 @@ function extra_logprior(obj, reconstructed, x, state)
     return extra_logprior(inner, _inner(reconstructed), x, state)
 end
 
+@doc "
+
+The estimated parameters whose prior is part of the model.
+
+`model_priors(obj)` returns their names, as a vector of `Symbol`s.
+The effects of a group and the steps of a random walk are such parameters: their
+prior says how they vary, and the likelihood alone cannot place them.
+[`to_logdensity`](@ref) refuses to leave the priors out for an object with any.
+
+An object which has not said is taken as having none, so a type with such
+parameters needs a method of its own.
+The exception is a type with a method of [`extra_logprior`](@ref).
+Its answer is the estimated rows with no prior of their own, or all of them if
+each has one, because that term may be part of the model.
+
+# Arguments
+- `obj`: the fittable object.
+
+# Examples
+```jldoctest
+using DistributionsInference, Distributions
+using DistributionsInference: model_priors
+
+# Daily changes with a spread that is fitted.
+struct Walk
+    spread::Float64
+    steps::Vector{Float64}
+end
+DistributionsInference.parameter_rows(w::Walk) = [
+    (name = :spread, value = w.spread, prior = LogNormal(-1.0, 1.0),
+        support = (0.0, Inf)),
+    (name = :steps, value = w.steps, prior = Normal(), support = (-Inf, Inf)),
+]
+DistributionsInference.model_priors(::Walk) = [:steps]
+
+model_priors(Walk(0.1, zeros(7))), model_priors(Gamma(2.0, 1.0))
+
+# output
+
+([:steps], Symbol[])
+```
+
+# See also
+- [`parameter_rows`](@ref): the rows these names belong to.
+- [`extra_logprior`](@ref): a prior that depends on other parameters.
+"
+function model_priors(obj)
+    inner = _inner(obj)
+    inner === nothing || return model_priors(inner)
+    _has_extra_logprior(obj) || return Symbol[]
+    rows = estimated_rows(obj)
+    bare = [row.name for row in rows if row.prior === nothing]
+    return isempty(bare) ? [row.name for row in rows] : bare
+end
+
+function _has_extra_logprior(obj)
+    default = which(extra_logprior, NTuple{4, Any})
+    found = methods(extra_logprior, Tuple{typeof(obj), Any, Any, Any})
+    return any(!=(default), found)
+end
+
 # The tag a component carries when it is shared across positions of a larger
 # distribution (a `ComposedDistributions.Shared` leaf), or `nothing` for an
 # ordinary component. A convolution's codec reads it so that every occurrence of

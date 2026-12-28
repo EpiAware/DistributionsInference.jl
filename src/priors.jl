@@ -296,6 +296,7 @@ function reconstruct_rows(w::WithPriors, x::AbstractVector)
 end
 extra_prior_state(w::WithPriors) = extra_prior_state(w.obj)
 default_loglik(w::WithPriors) = default_loglik(w.obj)
+model_priors(w::WithPriors) = model_priors(w.obj)
 function extra_logprior(w::WithPriors, reconstructed, x, state)
     return extra_logprior(
         w.obj, reconstructed, _with_held(w.held, x), state
