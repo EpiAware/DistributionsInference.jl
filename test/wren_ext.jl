@@ -73,6 +73,27 @@ end
     @test_throws ArgumentError from_inference(leaf, foreign; each = true)
 end
 
+@testitem "a Wren fit starts from values of the user's own" setup = [Fits] begin
+    using ForwardDiff, Random, Wren
+
+    # Half the draws of these priors do not allow the data.
+    law = with_priors(Uniform(0.0, 3.0); b = Uniform(0.0, 6.0))
+    model = to_wren(law, [0.6, 2.9])
+    sample_from(init) = Wren.nuts(
+        Xoshiro(1), model, 10, 2;
+        adtype = Wren.AutoForwardDiff(), init, progress = false
+    )
+    start = Wren.@vnt begin
+        θ.a := 0.1
+        θ.b := 4.0
+    end
+    for init in (start, Xoshiro(1))
+        fits = from_inference(law, sample_from(init); each = true)
+        @test length(fits) == 20
+        @test all(d -> d.a < 0.6 && d.b > 2.9, fits)
+    end
+end
+
 # A part of a larger model extends functions that Wren does not make public. If
 # one goes, the extension may not load, so its file is read here and not used.
 @testitem "Wren still has the functions a part of a model needs" begin
