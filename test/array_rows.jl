@@ -78,7 +78,7 @@ end
 ] begin
     weights(prior) = [row(:w, ones(2), prior)]
     for prior in (
-            LogNormal(), product_distribution(fill(LogNormal(), 3)),
+            product_distribution(fill(LogNormal(), 3)),
             product_distribution(fill(LogNormal(), 1, 2)),
         )
         @test_throws "the prior of :w has size" to_logdensity(
@@ -208,26 +208,37 @@ end
     @test _flatten(()) == _flatten([]) == Float64[]
 end
 
-# Wren and Turing transform an array of one law much faster when the type says
-# that it is one.
-@testitem "an array of one law is held once" setup = [Fits] begin
-    function held(rows)
-        prob = to_logdensity(rows, nothing; loglik = no_data)
-        return only(prob.flat_priors)
-    end
-    laws(prior) = hasproperty(prior, :dists) ? prior.dists : prior.v
-    one_law(prior) = !(laws(prior) isa Array)
+@testitem "one prior for every element of an array" setup = [Fits] begin
+    using DynamicPPL, ForwardDiff, Wren
 
-    for size in ((3,), (2, 3)), law in (LogNormal(), Uniform(0.0, 4.0))
-        prior = product_distribution(fill(law, size))
-        kept = held([row(:A, ones(size), prior)])
-        @test one_law(kept)
-        @test size == Base.size(kept)
-        x = rand(3)
-        size == (3,) && @test logpdf(kept, x) ≈ logpdf(prior, x)
+    laws = (LogNormal(), Uniform(0.0, 4.0), Normal())
+    for size in ((3,), (2, 3)), law in laws
+        one, each = map((law, product_distribution(fill(law, size)))) do prior
+            [row(:A, ones(size), prior)]
+        end
+        x = 0.5 .+ (1:prod(size)) ./ 10
+        prob, spelled = to_logdensity.((one, each), nothing; loglik = no_data)
+        @test Base.size(only(prob.flat_priors)) == size
+        @test logdensity(prob, x) ≈ logdensity(spelled, x)
+        values = Wren.@vnt begin
+            θ.A := reshape(x, size)
+        end
+        wren = to_wren(one, nothing; loglik = no_data)
+        @test Wren.logjoint(wren, values) ≈ logdensity(prob, x)
+        turing = to_turing(one, nothing; loglik = no_data)
+        @test LogDensityProblems.logdensity(
+            DynamicPPL.LogDensityFunction(turing), x
+        ) ≈ logdensity(prob, x)
     end
-    apart = product_distribution([LogNormal(), LogNormal(0.1, 1.0)])
-    @test held([row(:A, ones(2), apart)]) === apart
+
+    # Priors that are equal for now can depend on different numbers.
+    function score(means)
+        priors = product_distribution(LogNormal.(means, 1.0))
+        rows = [row(:A, ones(2), priors)]
+        prob = to_logdensity(rows, nothing; loglik = no_data)
+        return logdensity(prob, [1.0, 2.0])
+    end
+    @test ForwardDiff.gradient(score, [0.3, 0.3]) ≈ log.([1.0, 2.0]) .- 0.3
 end
 
 @testitem "a row with no prior starts near its value" setup = [Fits] begin

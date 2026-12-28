@@ -182,19 +182,26 @@ function _flat_prior(row)
     if row.prior === nothing
         isnothing(row.support) && _throw_no_range(row.name)
         flat = SupportFlat(row.support...)
-        return isempty(dims) ? flat :
-            Distributions.product_distribution(Fill(flat, dims))
+        return _for_each(flat, dims)
     end
     _check_prior(row.name, row.prior)
+    row.prior isa Distributions.UnivariateDistribution &&
+        return _for_each(row.prior, dims)
     size(row.prior) == dims || _throw_prior_size(row, dims)
-    return _repeated(row.prior)
+    return row.prior
 end
+
+# One law for every element of an array. It is held once, as Wren and Turing
+# transform an array much faster when its type says that.
+_for_each(law, dims) = isempty(dims) ? law :
+    Distributions.product_distribution(Fill(law, dims))
 
 @noinline function _throw_prior_size(row, dims)
     throw(
         ArgumentError(
             "the prior of $(repr(row.name)) has size $(size(row.prior)) but " *
-                "its value has size $dims; for one prior per element use " *
+                "its value has size $dims; give one distribution of a " *
+                "number for every element to have it, or for one each use " *
                 "`product_distribution` on an array of priors of that size"
         )
     )
@@ -231,17 +238,6 @@ _terms(prior, slot) = [(prior, slot)]
 _terms(prior::_Independent, slot) = vec(collect(zip(_elements(prior), slot)))
 _elements(d::Distributions.Product) = d.v
 _elements(d::Distributions.ProductDistribution) = d.dists
-
-# One law for every element of an array. Wren and Turing transform an array much
-# faster when its type says that. `===` needs no idea of equality from the law.
-_repeated(prior) = prior
-function _repeated(prior::_Independent)
-    laws = _elements(prior)
-    laws isa Array && !isempty(laws) || return prior
-    law = first(laws)
-    return all(d -> d === law, laws) ?
-        Distributions.product_distribution(Fill(law, size(laws))) : prior
-end
 
 _group_read(group, k, x) =
     _read_slot(x, group.slots[k], size(group.priors[k]))

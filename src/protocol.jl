@@ -19,7 +19,8 @@ each a `NamedTuple` with fields:
 - `prior`: the attached prior if the parameter is estimated, or `nothing` if it
   is fixed at `value`. It is a distribution of the same size as `value`: a
   univariate one for a number, and one distribution over the whole array for an
-  array. `product_distribution(priors)` gives each element its own prior.
+  array. A univariate one for an array is the prior of every element, and
+  `product_distribution(priors)` gives each element its own.
 - `support`: the `(lower, upper)` bounds of the parameter's admissible domain,
   or of every element of an array. It is `nothing` when they are not known.
   An estimated value outside them scores `-Inf`.
