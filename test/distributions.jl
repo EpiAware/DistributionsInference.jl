@@ -140,10 +140,10 @@ end
     turing = DynamicPPL.LogDensityFunction(to_turing(template, data))
     @test LogDensityProblems.dimension(turing) == 1
     @test LogDensityProblems.logdensity(turing, [1.5]) ≈ expected
-    θ = (theta = 1.5,)
-    @test Wren.logjoint(
-        to_wren(template, data), Wren.VarNamedTuple(Dict(Wren.@vn(θ) => θ))
-    ) ≈ expected
+    values = Wren.@vnt begin
+        θ.theta := 1.5
+    end
+    @test Wren.logjoint(to_wren(template, data), values) ≈ expected
 
     chain = Wren.nuts(
         Xoshiro(1), to_wren(template, data), 20, 1;
