@@ -123,6 +123,7 @@ quantile(shape.(fits), [0.05, 0.95])
 
 # Each parameter covers the whole of its range, whatever its prior.
 # A model of groups or of steps in time needs the priors of its effects, so it stops with an error.
+# A type of your own names such parameters with a [`model_priors`](@ref DistributionsInference.model_priors) method.
 
 # ## Next
 #
