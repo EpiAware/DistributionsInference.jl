@@ -160,7 +160,8 @@ end
         space, latent, vn, prior
     )
     return draw, WrenCore.accumulate_assume!!(
-            accs, draw, transformed, vn, prior, logjac, VarNames.NoTemplate(), site
+            accs, draw, transformed, vn, prior, logjac, VarNames.NoTemplate(),
+        site
         )
 end
 
