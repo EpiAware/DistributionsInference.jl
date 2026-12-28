@@ -7,6 +7,7 @@ module DistributionsInferenceWrenExt
 # Docstrings live on the stubs in `src/wren.jl` and `src/inference.jl`.
 
 using DistributionsInference: DistributionsInference, FitLogDensity,
+    default_loglik,
     flat_priors, estimated_rows, to_logdensity, _checked_score_law,
     _require_estimated, _check_keywords, _flatten, _part_chain, _part_problem,
     _template_values, _NearValue, _start_values
@@ -59,7 +60,7 @@ end
 
 function to_wren(
         obj, data;
-        loglik = DistributionsInference._default_loglik, kwargs...
+        loglik = default_loglik(obj), kwargs...
     )
     _check_keywords(:to_wren, kwargs, (:loglik,))
     _require_estimated(:to_wren, obj)
