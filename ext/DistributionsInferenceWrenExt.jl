@@ -159,10 +159,10 @@ end
     draw, transformed, logjac = WrenCore.apply_parameter_space(
         space, latent, vn, prior
     )
-    return draw, WrenCore.accumulate_assume!!(
-            accs, draw, transformed, vn, prior, logjac, VarNames.NoTemplate(),
-        site
-        )
+    accs = WrenCore.accumulate_assume!!(
+        accs, draw, transformed, vn, prior, logjac, VarNames.NoTemplate(), site
+    )
+    return draw, accs
 end
 
 # The draws by name, for a model that reads `effect` as well as what it returns.
