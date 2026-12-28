@@ -144,7 +144,9 @@ length(DistributionsInference.estimated_rows(rows))
 function estimated_rows(obj)
     inner = _inner(obj)
     inner === nothing || return estimated_rows(inner)
-    return filter(row -> row.prior !== nothing, collect(parameter_rows(obj)))
+    # Not `filter` on a copy of the rows: there Enzyme reverse can lose the
+    # derivative of a number inside a prior, without an error.
+    return [row for row in parameter_rows(obj) if row.prior !== nothing]
 end
 
 # The length of the flat vector of `obj`: one entry for each estimated number
