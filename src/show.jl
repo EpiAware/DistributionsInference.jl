@@ -47,3 +47,42 @@ function _show_problem(io, prob, unconstrained)
     prob.priors || print(io, separator, "priors = false")
     return print(io, ")")
 end
+
+# At the prompt the parameters follow, each with its prior. One that equals the
+# default for its row is marked, whoever chose it.
+Base.show(io::IO, ::MIME"text/plain", prob::FitLogDensity) =
+    _show_parameters(io, prob, prob)
+Base.show(io::IO, ::MIME"text/plain", prob::UnconstrainedLogDensity) =
+    _show_parameters(io, prob, prob.prob)
+
+function _show_parameters(io, shown, prob)
+    show(io, shown)
+    rows = estimated_rows(prob.obj)
+    height, width = displaysize(io)
+    # As many lines as an array would take.
+    fits = !get(io, :limit, false) || length(rows) <= height - 6
+    n = fits ? length(rows) : max(height - 7, 1)
+    for row in first(rows, n)
+        text = "  $(row.name)$(_size_text(row)) $(_prior_text(row, prob.priors))"
+        print(io, "\n", _one_line(io, text, width))
+    end
+    return fits ? nothing : print(io, "\n  ⋮ ($(length(rows) - n) more)")
+end
+
+_size_text(row) =
+    row.value isa AbstractArray ? " ($(join(size(row.value), "×")))" : ""
+
+function _prior_text(row, priors)
+    if !priors || row.prior === nothing
+        range = "in ($(join(row.support, ", ")))"
+        return priors ? "$range, with no prior of its own" : range
+    end
+    return "~ $(row.prior)" * (_is_default(row) ? "  (default)" : "")
+end
+_is_default(row) = row.support !== nothing && row.prior == default_prior(row)
+
+function _one_line(io, text, width)
+    line = replace(text, r"\s*\n\s*" => " ")
+    get(io, :limit, false) && textwidth(line) > width || return line
+    return first(line, width - 1) * "…"
+end

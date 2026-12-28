@@ -49,11 +49,11 @@ delays = rand(Xoshiro(1), Gamma(3.0, 1.5), 200)
 delay = most_likely(Gamma(2.0, 1.0), delays)
 ```
 
-`parameter_rows` shows what is estimated, and the prior of each parameter.
-The template here also sets the default priors, which `with_priors` replaces.
+Printing a problem lists the parameters with their priors, and marks each default.
+The defaults follow the values in the template, and `with_priors` replaces them.
 
 ```julia
-parameter_rows(Gamma(2.0, 1.0))
+to_logdensity(with_priors(Gamma(2.0, 1.0); alpha = LogNormal(1.0, 0.5)), delays)
 ```
 
 ### A time series

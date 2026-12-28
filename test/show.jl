@@ -29,7 +29,6 @@
                 "to_logdensity(Gamma(2.0, 1.0), [3 rows]; loglik = ignore)",
         )
         @test sprint(show, obj) == text
-        @test sprint(show, MIME"text/plain"(), obj) == text
     end
 end
 
@@ -51,4 +50,40 @@ end
         with_priors(law; alpha = nothing, theta = nothing), data
     )
     @test_throws "`from_inference(prob, x)`" from_inference(law, [2.0, 1.0])
+end
+
+@testitem "a problem lists its parameters at the prompt" setup = [Fits] begin
+    text(prob; context = ()) =
+        split(sprint(show, MIME"text/plain"(), prob; context), "\n")
+    chosen = with_priors(Gamma(2.0, 1.0); alpha = LogNormal())
+    default = "truncated(Normal(1.0, 1.0), 0.0, nothing)"
+    for unconstrained in (false, true)
+        prob = to_logdensity(chosen, data; unconstrained)
+        @test text(prob) == [
+            repr(prob), "  alpha ~ LogNormal(0.0, 1.0)",
+            "  theta ~ $default  (default)",
+        ]
+    end
+    prob = to_logdensity(chosen, data; priors = false)
+    @test text(prob)[2:3] ==
+        ["  alpha in (0.0, Inf)", "  theta in (0.0, Inf)"]
+    @test last(text(to_logdensity(NoPriorLeaf(2.0, 1.0), data))) ==
+        "  shape in (0.0, Inf), with no prior of its own"
+
+    line = (-Inf, Inf)
+    many = [row(Symbol(:p, i), 1.0, Normal(), line) for i in 1:40]
+    arrays = [
+        row(:z, zeros(2, 3), Normal(), line),
+        row(:d, ones(9), product_distribution(Normal.(1:9)), line),
+    ]
+    problem(rows) = to_logdensity(rows, nothing; loglik = no_data)
+    small = (:limit => true, :displaysize => (24, 60))
+    context = IOContext(stdout, small...)
+    listed = text(problem(many); context)
+    @test length(listed) == 19
+    @test last(listed) == "  ⋮ (23 more)"
+    @test length(text(problem(many))) == 41
+    listed = text(problem(arrays); context)
+    @test listed[2] == "  z (2×3) ~ Normal(0.0, 1.0)"
+    @test endswith(listed[3], "…") && textwidth(listed[3]) == 60
 end
