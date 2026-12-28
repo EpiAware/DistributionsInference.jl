@@ -203,6 +203,7 @@ end
 
 # Enzyme forward can crash Julia where the compiler knows the length of a new
 # array, as the garbage collector then sees its shadow before that is set up.
+# This can go when Enzyme sets the shadow up first.
 @noinline _unknown_to_compiler(n) = Base.compilerbarrier(:const, n)
 
 _number_type(::Type{T}) where {T <: Real} = T
