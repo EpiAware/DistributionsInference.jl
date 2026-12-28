@@ -187,6 +187,7 @@ draw(
 
 # The band is the 90% interval for the mean, and the points are the counts.
 #
+# A prior such as `Normal(0, 1)` for an array is the prior of every element, and fits faster than an array of them.
 # To give each element its own prior, pass `product_distribution` an array of priors with the same shape as the parameter.
 
 # ## Next

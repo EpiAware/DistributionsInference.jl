@@ -411,6 +411,24 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "forty rows of numbers"
     )
 
+    # The numbers inside the priors of an array: one prior for every element,
+    # and priors that are equal at this point and move apart.
+    array_priors(prior) = DistributionsInference.logdensity(
+        DistributionsInference.to_logdensity(
+            [(name = :A, value = ones(2), prior, support = (0.0, Inf))],
+            nothing; loglik = (law, data) -> 0.0
+        ), [1.0, 2.0]
+    )
+    scen(
+        m -> array_priors(LogNormal(m[1], m[2])), [0.3, 1.0], (),
+        "one prior for an array, of moving parameters"
+    )
+    scen(
+        m -> array_priors(
+            product_distribution([LogNormal(m[1], 1.0), LogNormal(m[2], 1.0)])
+        ), [0.3, 0.3], (), "equal priors of an array that move apart"
+    )
+
     # The `xlogy` edge case: a shape of 1 sends a nonzero cotangent into the
     # `iszero(x)` branch of `LogExpFunctions.xlogy` inside
     # `Distributions.gammalogpdf`, where Mooncake alone derives `0` instead of
