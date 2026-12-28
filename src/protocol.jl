@@ -193,12 +193,17 @@ _flatten(::Tuple{}) = Float64[]
     sizes = [:(length(values[$i])) for i in rows]
     fills = [:(n = _fill_row!(flat, n, values[$i])) for i in rows]
     return quote
-        flat = Vector{promote_type($(numbers...))}(undef, +($(sizes...)))
+        size = _unknown_to_compiler(+($(sizes...)))
+        flat = Vector{promote_type($(numbers...))}(undef, size)
         n = 0
         $(fills...)
         return flat
     end
 end
+
+# Enzyme forward can crash Julia where the compiler knows the length of a new
+# array, as the garbage collector then sees its shadow before that is set up.
+@noinline _unknown_to_compiler(n) = Base.compilerbarrier(:const, n)
 
 _number_type(::Type{T}) where {T <: Real} = T
 _number_type(::Type{A}) where {A <: AbstractArray} = eltype(A)

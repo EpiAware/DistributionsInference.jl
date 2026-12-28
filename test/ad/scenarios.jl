@@ -119,6 +119,20 @@ end
     test_gradients("Mooncake reverse")
 end
 
+# A garbage collection inside a gradient can crash Julia, for the reason at
+# `_unknown_to_compiler`. Nearly every run of this many gradients meets one.
+@testitem "Enzyme forward gradients outlast garbage collections" tags = [
+    :ad, :enzyme, :enzyme_forward,
+] setup = [ADHelpers, BackendGradients] begin
+    model = Wren.VecModel(
+        many_model(to_wren(ADFixtures.ManyNumbers(40))),
+        AutoEnzyme(; mode = Enzyme.Forward)
+    )
+    x = collect(0.05 .* (1:40))
+    first_gradient = Wren.lp_and_grad(model, x)[2]
+    @test all(_ -> Wren.lp_and_grad(model, x)[2] == first_gradient, 1:100_000)
+end
+
 # Wren copies the records before each gradient, and Enzyme fails on the copy of
 # a vector that mixes types.
 @testitem "Wren samples a tree with several kinds of record on Enzyme" tags = [
