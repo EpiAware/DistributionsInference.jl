@@ -780,11 +780,18 @@ _checked_score_law(args...) = _score_law(args...)
 # priors needs runtime activity under Enzyme, a plain loop does not; and a loop
 # over one concrete prior type infers its term, which a loop over the abstract
 # `flat_priors` vector does not.
-function _logprior_sum(groups::Tuple, x::AbstractVector)
-    return foldl(
-        (acc, group) -> acc + _group_logprior(group, x), groups;
-        init = zero(float(eltype(x)))
-    )
+#
+# Each group has a line of its own. Julia gives up on the type of a `foldl` over
+# groups where the density of a prior, such as a `Dirichlet`, is itself a fold.
+@generated function _logprior_sum(groups::Tuple, x::AbstractVector)
+    terms = [
+        :(lp += _group_logprior(groups[$i], x)) for i in 1:fieldcount(groups)
+    ]
+    return quote
+        lp = zero(float(eltype(x)))
+        $(terms...)
+        return lp
+    end
 end
 
 function _group_logprior(group::PriorGroup, x::AbstractVector)

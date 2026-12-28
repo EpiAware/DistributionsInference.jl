@@ -373,6 +373,21 @@ end
     )
 end
 
+@testitem "a prior that folds over its own values is inferred" setup = [
+    Fits,
+] begin
+    # The density of a `Dirichlet` is itself a fold.
+    whole = Dirichlet([1.0, 2.0])
+    rows = [
+        row(:whole, [0.4, 0.6], whole), row(:shape, 1.0, shape_prior),
+        row(:x, 0.0, Normal(), (-Inf, Inf)),
+    ]
+    x = [0.4, 0.6, 1.5, 0.2]
+    prob = to_logdensity(rows, data; loglik = no_data)
+    @test @inferred(logdensity(prob, x)) ≈ logpdf(whole, x[1:2]) +
+        logpdf(shape_prior, x[3]) + logpdf(Normal(), x[4])
+end
+
 @testitem "no data gives the prior" setup = [Fits] begin
     using Bijectors, ForwardDiff
 
