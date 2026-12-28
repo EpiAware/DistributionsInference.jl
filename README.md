@@ -56,33 +56,26 @@ The defaults follow the values in the template, and `with_priors` replaces them.
 to_logdensity(with_priors(Gamma(2.0, 1.0); alpha = LogNormal(1.0, 0.5)), delays)
 ```
 
-### A time series
+### A pathway of several delays
 
-Any other model needs a method that lists its parameters, one that rebuilds it from their values, and one that scores the data.
-Here the daily cases grow at a rate that is not known.
+[ComposedDistributions](https://composeddistributions.epiaware.org/dev/) joins the delays between events, and `uncertain` marks what is not known.
+The rest is as before.
 
 ```julia
-struct Growth{T <: Real}
-    start::T
-    rate::T
-end
-expected(g::Growth, days) = g.start .* exp.(g.rate .* days)
+using ComposedDistributions
+using ComposedDistributions: event
 
-InferenceAdapters.parameter_rows(g::Growth) = [
-    (name = :start, value = g.start, prior = LogNormal(2.0, 1.0),
-        support = (0.0, Inf)),
-    (name = :rate, value = g.rate, prior = Normal(0.0, 0.2),
-        support = (-Inf, Inf)),
-]
-InferenceAdapters.reconstruct_rows(::Growth, x::AbstractVector) = Growth(x...)
-InferenceAdapters.default_loglik(::Growth) =
-    (g, cases) -> sum(logpdf.(Poisson.(expected(g, eachindex(cases))), cases))
-
-cases = rand.(Xoshiro(1), Poisson.(expected(Growth(5.0, 0.1), 1:28)))
-growth = most_likely(Growth(10.0, 0.0), cases)
+pathway = compose((
+    onset_admit = uncertain(Gamma(2.0, 1.0); alpha = LogNormal(1.0, 0.5)),
+    onset_report = uncertain(LogNormal(1.0, 0.5); mu = Normal(1.0, 1.0)),
+))
+truth = compose((
+    onset_admit = Gamma(4.0, 1.0), onset_report = LogNormal(0.5, 0.5)))
+patients = [rand(Xoshiro(i), truth) for i in 1:100]
+fitted = most_likely(pathway, patients)
 ```
 
-![A Gamma fitted to 200 simulated delays, and a growth curve fitted to 28 days of simulated cases](docs/src/assets/readme-fit.svg)
+![The fitted delay, and the two fitted delays of the pathway, each against its data](docs/src/assets/readme-fit.svg)
 
 `docs/readme_figure.jl` draws the figure.
 
