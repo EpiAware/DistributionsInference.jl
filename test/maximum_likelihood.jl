@@ -137,3 +137,73 @@ end
         slope(default, to_unconstrained(default, x)), zeros(2); atol = 0.1
     )
 end
+
+@testitem "a regression without priors is least squares" setup = [
+    Fits,
+] begin
+    using Bijectors, ForwardDiff, LinearAlgebra, Optim, Random
+    using Wren: AutoForwardDiff
+
+    # A line fitted by its coefficients, or by turned ones whose prior depends
+    # on all of them together and so is an `extra_logprior`.
+    struct Line{M, B <: AbstractVector, S <: Real}
+        x::M
+        turn::M
+        turned::Bool
+        b::B
+        sigma::S
+    end
+    function InferenceAdapters.parameter_rows(d::Line)
+        prior = d.turned ? nothing : Normal(0.0, 0.1)
+        return [
+            row(:b, d.b, prior, (-Inf, Inf)),
+            row(:sigma, d.sigma, Exponential(0.1)),
+        ]
+    end
+    InferenceAdapters.estimated_rows(d::Line) = parameter_rows(d)
+    InferenceAdapters.reconstruct_rows(d::Line, x::AbstractVector) =
+        Line(d.x, d.turn, d.turned, x[1:2], x[3])
+    coefs(d) = d.turned ? d.turn \ d.b : d.b
+    InferenceAdapters.extra_logprior(d::Line, law, x, ::Any) =
+        d.turned ? sum(logpdf.(Normal(0.0, 0.1), coefs(law))) : 0.0
+    InferenceAdapters.model_priors(::Line) = Symbol[]
+    InferenceAdapters.default_loglik(::Line) =
+        (d, y) -> sum(logpdf.(Normal.(d.x * coefs(d), d.sigma), y))
+
+    rng = Xoshiro(1)
+    x = [ones(30) randn(rng, 30)]
+    y = x * [1.0, -2.0] .+ 0.5 .* randn(rng, 30)
+    best = x \ y
+    spread = sqrt(sum(abs2, y .- x * best) / 30)
+    top = sum(logpdf.(Normal.(x * best, spread), y))
+    turn = Matrix(qr(x).R)
+    for turned in (false, true)
+        start = Line(x, turn, turned, zeros(2), 1.0)
+        for obj in (start, with_priors(start; sigma = Exponential(0.2)))
+            prob = to_logdensity(obj, y; unconstrained = true, priors = false)
+            result = Optim.optimize(
+                z -> -logdensity(prob, z), to_unconstrained(prob), LBFGS(),
+                Optim.Options(; g_tol = 1.0e-10); autodiff = AutoForwardDiff()
+            )
+            fitted = from_inference(prob, Optim.minimizer(result))
+            @test coefs(fitted) ≈ best rtol = 1.0e-7
+            @test fitted.sigma ≈ spread rtol = 1.0e-7
+            @test -Optim.minimum(result) ≈ top
+        end
+    end
+end
+
+@testitem "draws without priors are read on the scale of the problem" setup = [
+    Fits,
+] begin
+    using Bijectors
+
+    # The draws of the shape are past the end of its prior.
+    capped = with_priors(Gamma(0.5, 1.0); alpha = Uniform(0.0, 1.0))
+    z = [0.5 0.9 0.7 1.1; 0.1 -0.2 0.3 0.0]
+    prob = to_logdensity(capped, data; unconstrained = true, priors = false)
+    gaussian = to_parameter_distribution(prob, z)
+    @test mean(gaussian) ≈ vec(mean(z; dims = 2))
+    draws = from_inference(prob, z; each = true)
+    @test params.(draws) == [Tuple(exp.(column)) for column in eachcol(z)]
+end
