@@ -183,7 +183,8 @@ directly, so it is sampleable by any LogDensityProblems consumer.
 - `bounds`: the range of each entry of the flat vector, from the `support` of
   its row. A value outside its range scores `-Inf`.
 - `extra_state`: [`extra_prior_state`](@ref)`(obj)`, collected once at
-  construction and threaded into every [`extra_logprior`](@ref) call.
+  construction and threaded into every [`extra_logprior`](@ref) call. It is a
+  marker that skips the call when the priors are left out.
 - `concrete_fields`: the estimated rows whose field in `obj` has a concrete
   type, which cannot hold the number type of a gradient. They are named in the
   error when one is taken. Empty when every field is generic.
@@ -311,7 +312,7 @@ function FitLogDensity(obj, data, loglik, priors = true)
     end
     flat_priors = [_flat_prior(row) for row in rows]
     slots = _row_slots(rows)
-    extra_state = extra_prior_state(obj)
+    extra_state = priors ? extra_prior_state(obj) : _NoExtraPrior()
     concrete_fields = _concrete_field_candidates(typeof(obj), rows)
     scored_data = _prepare_scored_data(obj, data, loglik)
     return FitLogDensity(
@@ -541,8 +542,9 @@ log-Jacobian) is a `Bijectors` extension concern, reached with
   [`logdensity`](@ref) carries the transform's log-Jacobian, ready for an
   optimiser or a sampler that wants an unconstrained target (default `false`).
   This needs `Bijectors` loaded.
-- `priors`: when `false`, leave out the priors, and the log-Jacobian with them,
-  for a maximum likelihood fit (default `true`). [`logdensity`](@ref) is then
+- `priors`: when `false`, leave out the priors, [`extra_logprior`](@ref) and the
+  log-Jacobian, for a maximum likelihood fit (default `true`).
+  [`logdensity`](@ref) is then
   the log-likelihood on either scale. The same parameters are estimated, each
   over the whole of its `support`. It is an error for an object with
   [`model_priors`](@ref).
@@ -795,11 +797,16 @@ end
     _check_generic_fields(typeof(template), concrete_fields, x)
     law = reconstruct_rows(template, x)
     _is_law(law) || return _stand_in(template, values, x), none
-    extra = extra_logprior(template, law, x, extra_state)
+    extra = _extra(template, law, x, extra_state)
     extra == -Inf && return _stand_in(template, values, x), oftype(none, extra)
     score = extra + loglik(law, scored_data)
     return law, _score_at_end(score, bounds, x)
 end
+
+# In place of the state of the extra prior when the priors are left out.
+struct _NoExtraPrior end
+_extra(template, law, x, state) = extra_logprior(template, law, x, state)
+_extra(template, law, x, ::_NoExtraPrior) = zero(float(eltype(x)))
 
 _stand_in(template, ::Nothing, x) = nothing
 _stand_in(template, values, x) =
