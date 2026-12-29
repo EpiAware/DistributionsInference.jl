@@ -274,3 +274,43 @@ end
     @test uncertain(model; s = 0.4, delay = (; mu = 0.9, sigma = 0.6))() ==
         reported(; cases = base, delay = LogNormal(0.9, 0.6), s = 0.4, days)
 end
+
+@testitem "arguments that share a prior" setup = [Fits, Counts, Models] begin
+    using LinearAlgebra: Symmetric
+
+    line(; start, slope, days) = [Normal(start + slope * d, 0.5) for d in days]
+    law = MvNormal([1.0, 0.2], Symmetric([1.0 0.3; 0.3 0.5]))
+    model = @uncertain line(days = 1:4, (start, slope) ~ law)
+    @test listed(uncertain(line, [:start, :slope] => law; days = 1:4)) ==
+        ["(start, slope) ~ $law"]
+    @test names_in(model) == ["start", "slope"]
+    @test listed(model) == ["(start, slope) ~ $law"]
+    @test repr(model) == "line(days, start, slope)"
+    y = [1.0, 2.0, 1.5, 3.0]
+    x = [0.8, 0.4]
+    @test logdensity(to_logdensity(model, y), x) ≈
+        logpdf(law, x) + sum(logpdf.(Normal.(0.8 .+ 0.4 .* (1:4), 0.5), y))
+
+    # A fit has each under its own name.
+    using FlexiChains
+    fit = from_inference(model, repeat(x, 1, 3), first)
+    @test (fit.start, fit.slope) == (0.8, 0.4)
+    @test fit() == line(; start = 0.8, slope = 0.4, days = 1:4)
+    known = uncertain(model; start = 1.0, slope = 0.0)
+    @test known() == line(; start = 1.0, slope = 0.0, days = 1:4)
+    other = MvNormal([0.0, 0.0], 1.0)
+    @test listed(uncertain(model, [:start, :slope] => other)) ==
+        ["(start, slope) ~ $other"]
+    @test_throws "`slope` shares a prior with the others" model.slope
+    @test_throws "`slope` shares a prior with the others" @set model.slope = 1.0
+    @test_throws "`slope` shares a prior with the others" uncertain(
+        model; slope = 1.0
+    )
+    @test_throws "has 2 value(s) and `(start, slope, days)` has 3" uncertain(
+        line, [:start, :slope, :days] => law
+    )
+    # The values stay in the range of the prior of each.
+    positive = product_distribution([Gamma(2.0, 1.0), Beta(2.0, 2.0)])
+    rows = estimated_rows(uncertain(model, [:start, :slope] => positive))
+    @test [row.support for row in rows] == [(0.0, Inf), (0.0, 1.0)]
+end

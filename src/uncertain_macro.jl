@@ -127,7 +127,10 @@ _has_only_named(ex) = Meta.isexpr(ex, :call) && length(ex.args) > 1 &&
 # Their names, where each is a plain one.
 function _argument_names(ex)
     _has_only_named(ex) || return nothing
-    names = [_is_tilde(a) ? a.args[2] : a.args[1] for a in _all_arguments(ex)]
+    names = map(_all_arguments(ex)) do a
+        name = _is_tilde(a) ? a.args[2] : a.args[1]
+        Meta.isexpr(name, :tuple) ? Symbol(join(name.args, ", ")) : name
+    end
     return all(name -> name isa Symbol, names) ? Tuple(names) : nothing
 end
 _call_code(call, ex) = Expr(

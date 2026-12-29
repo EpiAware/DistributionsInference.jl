@@ -1160,7 +1160,7 @@ function uncertain(f::Function, arg, args...; keywords...)
     end
     given = filter(a -> a isa Pair, all_args)
     built(values) = _built(f, all_args, values, keywords)
-    if length(given) == length(all_args) && !any(_is_joint_pair, given)
+    if length(given) == length(all_args)
         model = _function_model(f, given, values(keywords))
         law = _checked_call(model, _ready(model))
         any(_has_unknown, values(values(keywords))) && return model
@@ -1225,7 +1225,7 @@ function _as_distribution(
         f, law::Distributions.UnivariateDistribution, built, given
     )
     names = [row.name for row in named_rows(law)]
-    all(a -> only(_names_of(a)) in names, given) || return nothing
+    all(a -> issubset(_names_of(a), names), given) || return nothing
     unknown = uncertain(law, given...)
     return _gives(f, unknown, built, given) ? unknown : nothing
 end
