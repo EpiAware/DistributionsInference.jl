@@ -803,6 +803,23 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [2.2, 1.3], (Constant(affine_prob),),
         "modified leaf engine logdensity (affine Gamma)"
     )
+    # A scale with a prior beside a known shift, alone and inside a convolution.
+    scaled = InferenceAdapters.uncertain(
+        affine(Gamma(2.0, 1.5); scale = 1.5, shift = 0.5);
+        alpha = LogNormal(0.7, 0.3), scale = LogNormal(0.4, 0.3)
+    )
+    scaled_prob = InferenceAdapters.to_logdensity(scaled, _AFFINE_DATA)
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(scaled_prob),),
+        "modified leaf engine logdensity (affine Gamma, unknown scale)"
+    )
+    part_prob = InferenceAdapters.to_logdensity(
+        convolved(scaled, Exponential(1.2)), _AFFINE_DATA
+    )
+    scen(
+        _engine_target, [2.2, 1.3], (Constant(part_prob),),
+        "convolved engine logdensity (affine part, unknown scale)"
+    )
     thin_prob = InferenceAdapters.to_logdensity(
         _unknown(thin(Gamma(2.0, 1.5), 0.7)), _GAMMA_DATA
     )

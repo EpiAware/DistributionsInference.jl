@@ -80,6 +80,7 @@ function parameter_rows(d::Distributions.UnivariateDistribution)
     return _family_rows(d)
 end
 function _family_rows(d)
+    _check_names(d)
     return map(
         param_names(d), Distributions.params(d), param_supports(d),
         _estimable(d)
@@ -91,6 +92,24 @@ function _family_rows(d)
     end
 end
 
+# Names that come from the fields are wrong where `params` has another order.
+function _check_names(d)
+    values = Distributions.params(d)
+    names, fields = param_names(d), fieldnames(typeof(d))
+    length(fields) >= length(values) || return nothing
+    for (name, value, field) in zip(names, values, fields)
+        name === _in_latin(field) || continue
+        isequal(getfield(d, field), value) || throw(
+            ArgumentError(
+                "`params` of $(_kind(d)) has another order than its fields, " *
+                    "so the names of its parameters are not known. Give them " *
+                    "with a method of `InferenceAdapters.param_names`"
+            )
+        )
+    end
+    return nothing
+end
+
 # In place of the default prior of a parameter whose range is not known. Only a
 # prior that is given to it can be fitted.
 struct _NoDefault end
@@ -98,6 +117,7 @@ struct _NoDefault end
 # A wrapper with no methods of its own, whose parameters are not those of a law.
 _holds_law(d) =
     any(T -> T <: Distributions.Distribution, fieldtypes(typeof(d)))
+_holds_law(::Distributions.InverseGamma) = false
 
 @noinline function _throw_mixture(d)
     throw(
@@ -110,7 +130,7 @@ _holds_law(d) =
 end
 
 # The law with its estimated parameters taken from `x`. A proposal at the edge
-# of a range must not throw, which `_rebuild_law` sees to.
+# of a range must not throw, which `rebuild_leaf` sees to.
 function _rebuild_family(d, x)
     n = _n_estimable(d)
     length(x) == n || throw(
@@ -120,7 +140,7 @@ function _rebuild_family(d, x)
         )
     )
     values = _fill_values(Distributions.params(d), _estimable(d), x, 1)
-    return _rebuild_law(d, values)
+    return rebuild_leaf(d, values)
 end
 
 # The parameter values with those to estimate read from `x`, starting at `i`.

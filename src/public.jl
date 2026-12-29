@@ -20,7 +20,7 @@ public uncertain_specs, is_prior, prior_law, DefaultPrior
 public named_rows, with_named_rows, value_paths, path_hint, Level, Cell
 
 # What makes a law of a type of your own fittable as it stands.
-public param_names, param_supports
+public param_names, param_supports, rebuild_leaf
 
 # The limits of the values of a vector prior of your own.
 public prior_limits

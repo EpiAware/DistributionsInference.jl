@@ -245,3 +245,56 @@ end
             logdensity(to_logdensity(free, data; loglik = each), x)
     end
 end
+
+@testitem "ModifiedDistributions: a scale, shift or rate with a prior" setup = [
+    Fits,
+] begin
+    using InferenceAdapters: priors, uncertain
+    using ConvolvedDistributions: convolved
+    using ModifiedDistributions: affine, thin, tilt
+
+    listed(obj) = split(sprint(show, MIME("text/plain"), priors(obj)), "\n")
+    delay, data = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), [3.0, 4.5]
+    prior, scale = Exponential(2.0), LogNormal(0.7, 0.2)
+    x = [1.5, 2.2]
+    prior_part = logpdf(prior, x[1]) + logpdf(scale, x[2])
+    fitted = affine(Gamma(x[1], 1.0); scale = x[2], shift = 1.0)
+
+    @test listed(delay) ==
+        ["alpha = 2.0", "theta = 1.0", "scale = 2.0", "shift = 1.0"]
+    # They stay known unless they are named, as a free scale does nothing that
+    # `theta` cannot do.
+    @test filter(contains('~'), listed(uncertain(delay))) |> length == 2
+    @test uncertain(delay; scale = 3.0) ==
+        affine(Gamma(2.0, 1.0); scale = 3.0, shift = 1.0)
+
+    d = uncertain(delay; alpha = prior, scale)
+    @test logdensity(to_logdensity(d, data), x) ≈
+        prior_part + sum(logpdf.(fitted, data))
+    # Inside a wrapper, given before or after it.
+    cut = truncated(d; upper = 20.0)
+    after = uncertain(truncated(delay; upper = 20.0); alpha = prior, scale)
+    for u in (cut, after)
+        @test logdensity(to_logdensity(u, data), x) ≈ prior_part +
+            sum(logpdf.(truncated(fitted; upper = 20.0), data))
+    end
+    # As a part of something else.
+    total = convolved(d, Exponential(1.5))
+    @test listed(total)[3] == "c1.scale ~ $scale"
+    @test logdensity(to_logdensity(total, data), x) ≈ prior_part +
+        sum(logpdf.(convolved(fitted, Exponential(1.5)), data))
+    # With a joint prior, which a distribution cannot say itself.
+    joint = MvNormal([1.0, 1.0], [1.0 0.2; 0.2 1.0])
+    u = uncertain(delay, [:scale, :alpha] => joint)
+    @test logdensity(to_logdensity(u, data), x) ≈
+        logpdf(joint, reverse(x)) + sum(logpdf.(fitted, data))
+
+    # Several layers are numbered from the outermost, as in a tree.
+    twice = affine(affine(thin(Gamma(2.0, 1.0), 0.5); scale = 2.0); shift = 1.0)
+    @test listed(twice)[4:7] ==
+        ["scale_1 = 1.0", "shift_1 = 1.0", "scale_2 = 2.0", "shift_2 = 0.0"]
+    base = truncated(LogNormal(0.5, 0.4); upper = 9.0)
+    u = uncertain(tilt(base, 0.1); rate = Normal())
+    @test logdensity(to_logdensity(u, data), [0.3]) ≈
+        logpdf(Normal(), 0.3) + sum(logpdf.(tilt(base, 0.3), data))
+end

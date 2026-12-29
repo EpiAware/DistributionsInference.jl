@@ -690,3 +690,85 @@ end
     @test listed(trials) == ["n = 10", "p ~ $(Beta(1.0, 1.0))"]
     @test reconstruct_rows(trials, [0.4]) == Binomial(10, 0.4)
 end
+
+@testitem "uncertain: a type with its own names and constructor" setup = [
+    Fits, Named,
+] begin
+    # The mean and standard deviation of a law of family `D`.
+    struct ByMoments{D} <: ContinuousUnivariateDistribution
+        values::Tuple{Float64, Float64}
+    end
+    Distributions.params(d::ByMoments) = d.values
+    function Distributions.logpdf(d::ByMoments{Gamma}, x::Real)
+        m, s = d.values
+        return logpdf(Gamma((m / s)^2, s^2 / m), x)
+    end
+    InferenceAdapters.param_names(::ByMoments) = (:mean, :sd)
+    InferenceAdapters.rebuild_leaf(::ByMoments{D}, values::Tuple) where {D} =
+        ByMoments{D}(values)
+    prior = LogNormal(1.0, 0.2)
+    d = uncertain(ByMoments{Gamma}((3.0, 1.0)); mean = prior)
+    @test listed(d) == ["mean ~ $prior", "sd = 1.0"]
+    @test uncertain(d; mean = 4.0) == ByMoments{Gamma}((4.0, 1.0))
+    @test logdensity(to_logdensity(d, [2.5, 3.1]), [2.8]) ≈
+        logpdf(prior, 2.8) + sum(
+        logpdf.(Gamma(2.8^2, 1 / 2.8), [2.5, 3.1])
+    )
+
+    # One that has no way to be built again is left as it is until a fit.
+    struct Gated <: ContinuousUnivariateDistribution
+        rate::Float64
+        open::Float64
+    end
+    Distributions.params(d::Gated) = (d.rate,)
+    gated = Gated(2.0, 0.5)
+    @test uncertain(gated; rate = prior).template === gated
+
+    # Fields in another order than `params` give no names.
+    struct Swapped <: ContinuousUnivariateDistribution
+        sigma::Float64
+        mu::Float64
+    end
+    Distributions.params(d::Swapped) = (d.mu, d.sigma)
+    @test occursin(
+        "`params` of Swapped has another order than its fields",
+        message(() -> uncertain(Swapped(1.0, 2.0); sigma = prior))
+    )
+    InferenceAdapters.param_names(::Swapped) = (:mu, :sigma)
+    @test listed(uncertain(Swapped(1.0, 2.0); sigma = prior)) ==
+        ["mu = 2.0", "sigma ~ $prior"]
+end
+
+@testitem "uncertain: priors in the order of a family" setup = [
+    Fits, Named,
+] begin
+    prior, other = LogNormal(0.7, 0.2), Exponential(2.0)
+    named = uncertain(Gamma; alpha = prior, theta = 3.0)
+    @test uncertain(Gamma, prior, 3.0) == named
+    @test uncertain(Gamma, 3.0, :alpha => prior) == named
+    @test uncertain(Gamma, prior, other) ==
+        uncertain(Gamma; alpha = prior, theta = other)
+    @test occursin(
+        "one value too many", message() do
+            uncertain(Gamma, prior, other, 1.0)
+        end
+    )
+end
+
+@testitem "uncertain: a level that is a Symbol" setup = [Fits, Named] begin
+    struct Ages end
+    InferenceAdapters.parameter_rows(::Ages) =
+        [row(:fixed, [0.1, 0.2], Normal(), (-Inf, Inf))]
+    InferenceAdapters.reconstruct_rows(::Ages, x::AbstractVector) = x
+    InferenceAdapters.value_paths(::Ages, row) =
+        [(Level(:age, :old),), (Level(:age, :young),)]
+    @test occursin(
+        "there is no `age.old`. Write `Level(:age, :old)` for a level",
+        message(() -> uncertain(Ages(), (:age, :old) => 0.5))
+    )
+    @test listed(uncertain(Ages(), Level(:age, :old) => 0.5)) ==
+        ["age[:old] = 0.5", "age[:young] ~ $(Normal())    # default"]
+    @test !occursin(
+        "Level", message(() -> uncertain(Ages(), (:age, :new) => 0.5))
+    )
+end

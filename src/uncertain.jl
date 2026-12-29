@@ -42,7 +42,7 @@ delay = uncertain(Gamma; alpha = LogNormal(0.7, 0.2), theta = 1.0)
 "
 function named_rows(obj)
     inner = _inner(obj)
-    inner === nothing || return _named_rows_of_part(inner)
+    inner === nothing || return _named_rows_of_part(inner; keep_own = true)
     free = Set(row.name for row in estimated_rows(obj))
     # The numbers of a plain distribution are known until they get a prior.
     known = _is_plain(obj)
@@ -128,10 +128,15 @@ end
 
 # The parameters of an object that are held at a value. `values` is a whole flat
 # vector of the object, and `free` is where the values left to estimate go.
-struct _HeldValues{T}
+# `Own` says whether the numbers of a wrapper itself are among them.
+struct _HeldValues{Own, T}
     values::Vector{T}
     free::Vector{Int}
+    _HeldValues{Own}(values::Vector{T}, free) where {Own, T} =
+        new{Own, T}(values, free)
 end
+_mark_own(::_HeldValues{false}, x) = x
+_mark_own(::_HeldValues{true}, x) = _WithOwn(x)
 
 # The flat vector of the wrapped object.
 _with_held(::Nothing, x) = x
@@ -149,7 +154,7 @@ function _with_held(held::_HeldValues, x)
     for (i, value) in zip(free, x)
         full[i] = value
     end
-    return full
+    return _mark_own(held, full)
 end
 
 # Rows that a problem keeps for reading results and printing, and not for its
@@ -234,14 +239,28 @@ function _given(u::UncertainModel)
 end
 named_rows(u::UncertainModel) = _with_settings(_rows_of(u.given))
 # The rows of a part. Its container takes what the part estimates and no more.
-function _named_rows_of_part(part)
+function _named_rows_of_part(part; keep_own = false)
     taken = Set(row.name for row in estimated_rows(part))
+    # One that is `Uncertain` takes no more than its own unknowns.
+    keep_own = keep_own && !(part isa Uncertain)
     return map(collect(named_rows(part))) do row
+        if _is_own_row(row)
+            keep_own && return row
+            row = merge(row, (; own = false))
+        end
         _is_known(row.prior) && !(row.name in taken) ?
             (; row..., fixed = true) : row
     end
 end
 _is_fixed_row(row) = get(row, :fixed, false)
+# A number of a wrapper itself, which `_own_rows` lists.
+_is_own_row(row) = get(row, :own, false)
+# Whether something other than its own value is given for one of those.
+_sets_own(given) = any(zip(given.rows, given.settings)) do (row, settings)
+    _is_own_row(row) && !_is_fixed_row(row) && !isequal(settings, [row.value])
+end
+_is_left_out(row, with_own) =
+    _is_fixed_row(row) || _is_own_row(row) && !with_own
 _is_together_row(row) = get(row, :together, false)
 named_rows(d::Uncertain) = _has_only_laws(d) ?
     _with_specs(named_rows(d.template), d.specs, (; default = true)) :
@@ -333,24 +352,21 @@ function _uncertain_law(d, given::_Given)
     d isa Union{Distributions.UnivariateDistribution, _Number} ||
         _is_plain(d) || return nothing
     isempty(given.shared) || return nothing
-    rows = filter(!_is_fixed_row, given.rows)
+    with_own = _sets_own(given)
+    taken = filter(eachindex(given.rows)) do r
+        !_is_left_out(given.rows[r], with_own)
+    end
+    rows = given.rows[taken]
     all(row -> row.value isa Real, rows) || return nothing
-    settings = [
-        only(s) for (row, s) in zip(given.rows, given.settings)
-            if !_is_fixed_row(row)
-    ]
+    settings = map(only, given.settings[taken])
     any(isnothing, settings) && return nothing
-    values = [
-        s isa Real ? float(s) : float(row.value)
-            for (row, s) in zip(rows, settings)
-    ]
-    length(values) == _flat_length(d) || return nothing
-    template = reconstruct_rows(d, values)
+    changes = any(zip(rows, settings)) do (row, s)
+        s isa Real && s != row.value
+    end
+    template = changes ? _with_all(d, rows, settings, with_own) : d
+    template === nothing && return nothing
     all(row -> _is_known(row.prior), named_rows(template)) || return nothing
-    defaults = [
-        only(s) for (row, s) in zip(given.rows, given.defaults)
-            if !_is_fixed_row(row)
-    ]
+    defaults = map(only, given.defaults[taken])
     specs = [
         row.name => default ? DefaultPrior(s) : s
             for (row, s, default) in zip(rows, settings, defaults)
@@ -358,6 +374,17 @@ function _uncertain_law(d, given::_Given)
     ]
     isempty(specs) && return template
     return Uncertain(_as_template(template), NamedTuple(specs))
+end
+
+# The distribution with its new known values, each number in its place.
+function _with_all(d, rows, settings, with_own)
+    values = [
+        s isa Real ? float(s) : float(row.value)
+            for (row, s) in zip(rows, settings)
+    ]
+    n_own = with_own ? count(_is_own_row, rows) : 0
+    length(values) == _flat_length(d) + n_own || return nothing
+    return reconstruct_rows(d, with_own ? _WithOwn(values) : values)
 end
 
 _as_template(d) = d
@@ -376,7 +403,7 @@ function _with_known_held(obj)
     given = _given(obj)
     settings = Iterators.flatten(
         s for (row, s) in zip(given.rows, given.settings)
-            if !_is_fixed_row(row)
+            if !_is_left_out(row, false)
     )
     any(_is_known, settings) || return obj
     return _wrap(obj, given)
@@ -406,7 +433,8 @@ Everything else stays as it is.
   [`extra_logprior`](@ref) too.
 
 A name is a `Symbol`, or a tuple for a path: `(:place, :σ)`, and
-`(:age, \"Old\")` for one level of a term.
+`(:age, \"Old\")` for one level of a term, or
+[`Level`](@ref)`(:age, :old)` for a level that is a `Symbol`.
 The name of a term reaches all its levels, and the more specific name wins,
 whatever the order.
 Two names that set one value, neither more specific, are an error.
@@ -414,7 +442,7 @@ Two names that set one value, neither more specific, are an error.
 # Arguments
 - `obj`: the object, or a family of distributions.
 - `given`: pairs of a name and its setting, joint priors, or for a family also
-  numbers in order.
+  numbers and priors in order.
 
 # Keyword Arguments
 - `name = setting`: the same for a plain name.
@@ -448,7 +476,8 @@ end
 function _all_uncertain(obj)
     given = _given(obj)
     for (r, row) in enumerate(given.rows), i in eachindex(given.settings[r])
-        _is_known(given.settings[r][i]) && !_is_fixed_row(row) || continue
+        _is_known(given.settings[r][i]) && !_is_left_out(row, false) ||
+            continue
         _set_value!(given, (r, i), _usual_prior(row, i); default = true)
     end
     return _finish(_unwrapped(obj), given)
@@ -684,14 +713,26 @@ _split_path(name) = Tuple(
         _path_text(_shown_path(entry)) for (row, entries) in zip(rows, paths)
             if !(row.name in inner) for entry in entries
     ]
+    hint = path_hint(obj, written) * _level_hint(written, rows, paths)
     more = length(known) > 20 ? ", and $(length(known) - 20) more" : ""
     throw(
         ArgumentError(
             "there is no `$(_path_text(written))`. " *
-                "$(path_hint(obj, written))There is: " *
+                "$(hint)There is: " *
                 join(first(known, 20), ", ") * more
         )
     )
+end
+# A level that is a `Symbol` reads as a name.
+function _level_hint(written, rows, paths)
+    is_level = length(written) > 1 &&
+        all(step -> step isa Symbol, written[(end - 1):end])
+    is_level || return ""
+    level = Level(written[end - 1], written[end])
+    isempty(_reached((written[1:(end - 2)]..., level), rows, paths)) &&
+        return ""
+    return "Write `Level(:$(level.name), :$(level.level))` for a level that " *
+        "is a `Symbol`. "
 end
 @noinline _throw_tie(a, b, path) = throw(
     ArgumentError(
@@ -725,8 +766,10 @@ function _wrap(obj, given::_Given)
     )
     free, values, places = NamedTuple[], Float64[], Tuple{Int, Int}[]
     settings_of = map(_setting_of_each, given.rows, given.settings)
+    with_own, n_own = _sets_own(given), 0
     for (r, (row, settings)) in enumerate(zip(given.rows, settings_of))
-        _is_fixed_row(row) && continue
+        _is_left_out(row, with_own) && continue
+        n_own += _is_own_row(row)
         own = [
             s isa Real ? Float64(s) : get(start, (r, i), Float64(v))
                 for (i, (s, v)) in enumerate(zip(settings, _each(row.value)))
@@ -738,15 +781,15 @@ function _wrap(obj, given::_Given)
         row = merge(row, (; default = _all_default(given, r)))
         push!(free, _free_row(row, settings, own, unknown))
     end
-    length(values) == _flat_length(obj) || throw(
+    length(values) == _flat_length(obj) + n_own || throw(
         ArgumentError(
             "$(_kind(obj)) names other values than its `reconstruct_rows` " *
                 "takes, so it needs a method of `with_named_rows`"
         )
     )
     is_free = [!(settings_of[r][i] isa Real) for (r, i) in places]
-    held = all(is_free) ? nothing :
-        _HeldValues(values, findall(is_free))
+    held = all(is_free) && !with_own ? nothing :
+        _HeldValues{with_own}(values, findall(is_free))
     order = Dict(at => k for (k, at) in enumerate(places[is_free]))
     joint = map(Tuple(given.shared)) do group
         whole = length(group.at) == length(order)
@@ -821,7 +864,7 @@ end
 
 const _Family = Type{<:Distributions.Distribution}
 
-# The numbers without a name, given to the parameters that have none.
+# The numbers and priors without a name, given to the parameters that have none.
 _in_order(obj, given, named) = given
 function _in_order(D::_Family, given, named)
     names = collect(param_names(_of_family(D)))
@@ -833,7 +876,7 @@ function _in_order(D::_Family, given, named)
     end
     open = filter(name -> !(name in taken), names)
     return map(given) do x
-        x isa Real || return x
+        x isa Real || is_prior(x) || return x
         isempty(open) && throw(
             ArgumentError(
                 "`$(nameof(D))` has the parameters $(join(names, ", ")), and " *
@@ -850,7 +893,7 @@ function _set(D::_Family, changes)
         _starting_value(D, name, value, changes)
     end
     # The values to start from may not make a law together.
-    return _set(_rebuild_law(d, values), changes)
+    return _set(rebuild_leaf(d, values), changes)
 end
 function _of_family(D)
     try
