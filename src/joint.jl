@@ -220,7 +220,7 @@ function _locate(rows, joints)
     return Tuple(
         map(collect(joints)) do joint
             law, names = _law_of(joint), _names_in(joint)
-            at = reduce(vcat, [collect(slots[name]) for name in names])
+            at = Int[i for name in names for i in slots[name]]
             length(at) == length(law) || throw(
                 DimensionMismatch(
                     "the joint prior has $(length(law)) value(s) and its " *
