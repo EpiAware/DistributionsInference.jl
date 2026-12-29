@@ -67,7 +67,8 @@ _has_tilde(ex) = _is_code(ex) && (_is_tilde(ex) || any(_has_tilde, ex.args))
 # Every call with a `~` among its arguments becomes a call of `uncertain`.
 function _mark_calls(ex)
     _is_code(ex) || return ex
-    _is_tilde(ex) && error("@uncertain: `$ex` has to be inside a call or a block")
+    _is_tilde(ex) &&
+        error("@uncertain: `$ex` has to be inside a call or a block")
     marked = Expr(ex.head, map(_mark_argument, ex.args)...)
     ex.head === :call || return marked
     given = Any[]

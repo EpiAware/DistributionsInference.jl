@@ -65,8 +65,29 @@ Add a method where the object has to be built again.
 # Arguments
 - `obj`: the fittable object.
 - `rows`: its named rows, with a law or a number in each `prior`.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions, ComposedDistributions
+using InferenceAdapters: named_rows, priors, with_named_rows
+
+tree = compose((admission = Gamma(2.0, 1.0),))
+rows = named_rows(tree)
+rows[1] = merge(rows[1], (; prior = LogNormal(0.7, 0.2)))
+priors(with_named_rows(tree, rows))
+
+# output
+
+admission.alpha ~ LogNormal(0.7, 0.2)
+admission.theta = 1.0
+```
+
+# See also
+- [`named_rows`](@ref): the rows.
 "
-function with_named_rows end
+with_named_rows(obj, rows) = throw(
+    ArgumentError("$(_kind(obj)) has no method of `with_named_rows`")
+)
 
 # --- The wrapper --------------------------------------------------------------
 
@@ -160,19 +181,19 @@ function _set_value!(given, (r, i), setting; default = false)
 end
 
 function _with_settings(given)
-    return map(given.rows, given.settings, given.defaults) do row, all_of, default
+    return map(given.rows, given.settings, given.defaults) do row, all_of, own
         (row.value isa Real || _is_together_row(row)) &&
-            return (; row..., prior = all_of[1], default = default[1])
+            return (; row..., prior = all_of[1], default = own[1])
         shaped(x) = reshape(map(identity, x), size(row.value))
         one_law = allequal(all_of) && !(first(all_of) isa Real)
         prior = one_law ? first(all_of) : shaped(all_of)
-        return (; row..., prior, default = shaped(default))
+        return (; row..., prior, default = shaped(own))
     end
 end
 
 # To the object, which may build itself again, or to the wrapper around it.
 function _finish(obj, given)
-    hasmethod(with_named_rows, Tuple{typeof(obj), Any}) ||
+    _has_own_method(with_named_rows, obj, given.rows) ||
         return _wrap(obj, given)
     isempty(given.shared) || throw(
         ArgumentError(
@@ -258,7 +279,8 @@ function _all_uncertain(obj)
     return _finish(_unwrapped(obj), given)
 end
 
-# `(path, setting)` for each thing given. The path of a joint prior is its names.
+# `(path, setting)` for each thing given, where the path of a joint prior is its
+# names.
 struct _Together
     names::Vector{Any}
 end
@@ -359,8 +381,8 @@ function _inner_names(obj)
     return [row.name for row in estimated_rows(obj) if row.prior === nothing]
 end
 
-_has_own_method(f, x) =
-    which(f, Tuple{typeof(x)}) !== which(f, Tuple{Any})
+_has_own_method(f, x...) =
+    which(f, Tuple{map(typeof, x)...}) !== which(f, Tuple{map(_ -> Any, x)...})
 
 # Of the lines that set one value, the one whose values are all among those of
 # each other line. Of two for the same values, the name of a row is broader.
@@ -450,8 +472,9 @@ end
 )
 @noinline _throw_inner(path) = throw(
     ArgumentError(
-        "`$(_path_text(path))` is part of the model and not a choice: another " *
-            "prior for it would change what the parameters around it mean"
+        "`$(_path_text(path))` is part of the model and not a choice: " *
+            "another prior for it would change what the parameters around " *
+            "it mean"
     )
 )
 _line_text(path, setting) =

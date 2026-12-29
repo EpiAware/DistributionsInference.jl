@@ -2,8 +2,8 @@
 
 const _Parts = NamedTuple{<:Any, <:Tuple{Any, Vararg}}
 
-# A distribution on its own is known in a model, and a part can be anything, such
-# as a table that a likelihood reads.
+# A distribution on its own is known in a model, and a part can be anything,
+# such as a table that a likelihood reads.
 _part_rows(::Distributions.UnivariateDistribution) = ()
 _part_rows(part) = _has_rows(part) ? estimated_rows(part) : ()
 _has_rows(::_Parts) = true
@@ -95,7 +95,11 @@ for verb in (:to_wren, :to_turing)
     @eval $verb(parts::_Parts, data; keywords...) =
         $verb(_Model(parts), data; keywords...)
 end
-to_parameters(parts::_Parts, chain; keywords...) =
-    to_parameters(_Model(parts), chain; keywords...)
-from_inference(parts::_Parts, chain, reduction = nothing; keywords...) =
-    from_inference(_Model(parts), chain, reduction; keywords...)
+
+# A chain is read back through the parts as they were given.
+model_priors(parts::_Parts) = model_priors(_Model(parts))
+reconstruct_rows(parts::_Parts, x::AbstractVector) =
+    reconstruct_rows(_Model(parts), x)
+extra_prior_state(parts::_Parts) = extra_prior_state(_Model(parts))
+extra_logprior(parts::_Parts, law, x, state) =
+    extra_logprior(_Model(parts), law, x, state)

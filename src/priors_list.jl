@@ -6,12 +6,16 @@ The unknowns of an object with their priors, and its known values.
 
 [`priors`](@ref) makes one, and it prints a line for each value.
 `p.place.σ` and `p.age[\"Old\"]` give one setting, a distribution or a number.
+
+# Fields
+- `entries`: the path and setting of each value, and how many values it is.
+- `joint`: the joint priors with their names.
+- `at`: the path of this within the whole, as `(:place,)` for `p.place`.
+- `changes`: what Accessors has set, as pairs for [`uncertain`](@ref).
 "
 struct Priors
-    # A path and its setting, with how many values it stands for.
     entries::Vector{Any}
     joint::Vector{Any}
-    # Where this is in the whole, and what `set` changed.
     at::Tuple
     changes::Vector{Any}
 end
@@ -63,7 +67,8 @@ function priors(obj)
         paths = map(_shown_path, value_paths(base, row))
         n = length(settings)
         if n > 1 && allequal(settings) && _is_unnamed(row, paths)
-            push!(entries, _entry(_row_path(row), settings[1], all(defaults), n))
+            entry = _entry(_row_path(row), settings[1], all(defaults), n)
+            push!(entries, entry)
             continue
         end
         for (path, setting, default) in zip(paths, settings, defaults)

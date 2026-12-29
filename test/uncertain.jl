@@ -38,7 +38,8 @@
             n === :intercept ? (n,) : [(n,), (:coef,)] for n in names
         ]
     end
-    InferenceAdapters.path_hint(::Risk, path) = path == (Level(:age, "young"),) ?
+    InferenceAdapters.path_hint(::Risk, path) =
+        path == (Level(:age, "young"),) ?
         "The other levels are compared with it. " : ""
     risk_loglik(r, y) = logpdf(Normal(sum(r.fixed) + r.σ * sum(r.z), 1.0), y)
 end
@@ -90,7 +91,11 @@ end
             uncertain(Gamma(2.0, 1.0); shape = law)
         end
     )
-    @test occursin("has no name", message(() -> uncertain(Gamma(2.0, 1.0), law)))
+    @test occursin(
+        "has no name", message() do
+            uncertain(Gamma(2.0, 1.0), law)
+        end
+    )
     @test occursin(
         "or a number; got", message() do
             uncertain(Gamma(2.0, 1.0); alpha = "2")
@@ -217,10 +222,12 @@ end
     @test listed(model) == [
         "delay.alpha ~ $(LogNormal(0.7, 0.2))",
         "delay.theta ~ $(Exponential(1.0))",
-        "seed ~ $(LogNormal(2.0, 1.0))", "known.alpha = 3.0", "known.theta = 2.0",
+        "seed ~ $(LogNormal(2.0, 1.0))", "known.alpha = 3.0",
+        "known.theta = 2.0",
     ]
     @test listed(parts)[3] == "seed = 10.0"
-    loglik(m, y) = sum(logpdf.(m.delay, y)) - m.seed / mean(m.known) + m.table[2]
+    loglik(m, y) =
+        sum(logpdf.(m.delay, y)) - m.seed / mean(m.known) + m.table[2]
     problem = to_logdensity(model, [2.0]; loglik)
     @test logdensity(problem, [2.0, 1.5, 9.0]) ≈
         logpdf(LogNormal(0.7, 0.2), 2) +
@@ -263,7 +270,8 @@ end
 
     # A shared delay is one, under its tag and every place that it has.
     both = shared(:rate, Gamma(2.0, 1.0))
-    tied = compose((a = both, b = sequential(:c => both, :d => Gamma(1.0, 1.0))))
+    steps = sequential(:c => both, :d => Gamma(1.0, 1.0))
+    tied = compose((a = both, b = steps))
     for path in ((:rate, :alpha), (:a, :alpha), (:b, :c, :alpha))
         changed = uncertain(tied, path => law)
         @test listed(changed)[1:2] == ["rate.alpha ~ $law", "rate.theta = 1.0"]
@@ -286,18 +294,22 @@ end
     end
 
     # A pool has the numbers of its population.
-    member = ComposedDistributions.uncertain(Gamma(2.0, 1.0); alpha = pool(:town))
+    member = ComposedDistributions.uncertain(
+        Gamma(2.0, 1.0); alpha = pool(:town)
+    )
     towns = compose((north = member, south = member))
     narrow = uncertain(towns, (:town, :sigma) => Exponential(0.1))
     @test "town.sigma ~ $(Exponential(0.1))" in listed(narrow)
     known = uncertain(narrow, (:town, :sigma) => 0.2)
     @test "town.sigma = 0.2" in listed(known)
     @test length(estimated_rows(known)) == length(estimated_rows(towns)) - 1
-    @test listed(uncertain(known, (:town, :sigma) => Exponential(0.1))) |> sort ==
-        sort(listed(narrow))
+    back = uncertain(known, (:town, :sigma) => Exponential(0.1))
+    @test sort(listed(back)) == sort(listed(narrow))
 
     # Probabilities are one thing, as they add to one.
-    outcome = resolve(:death => (Gamma(1.5, 1.0), 0.3), :home => Gamma(2.0, 1.5))
+    outcome = resolve(
+        :death => (Gamma(1.5, 1.0), 0.3), :home => Gamma(2.0, 1.5)
+    )
     course = sequential(:x => Gamma(2.0, 1.0), :out => outcome)
     @test last(listed(course)) == "out.branch_probs = [0.3, 0.7]"
     flat = uncertain(course, (:out, :branch_probs) => Dirichlet([2.0, 3.0]))
@@ -333,7 +345,10 @@ end
         changed = uncertain(whole, (:b, :alpha) => law)
         @test typeof(changed).name === typeof(whole).name
         @test listed(changed) ==
-            ["a.alpha ~ $law", "a.theta = 1.0", "b.alpha ~ $law", "b.theta = 1.0"]
+            [
+            "a.alpha ~ $law", "a.theta = 1.0", "b.alpha ~ $law",
+            "b.theta = 1.0",
+        ]
     end
     @test listed(uncertain(truncated(delay; upper = 9.0); theta = 2.0)) ==
         ["alpha ~ $law", "theta = 2.0"]

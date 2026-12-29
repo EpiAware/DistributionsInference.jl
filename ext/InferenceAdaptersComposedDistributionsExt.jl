@@ -349,7 +349,9 @@ function _rebuilt(d::_ComposedTree, path, given, changed, used)
     setting = last(given[findfirst(==(here) ∘ first, given)])
     if setting isa Distributions.Distribution
         outcomes = map(=>, names, children)
-        return ComposedDistributions.resolve(outcomes...; branch_probs = setting)
+        return ComposedDistributions.resolve(
+            outcomes...; branch_probs = setting
+        )
     end
     outcomes = map(names, children, Tuple(setting)) do name, child, p
         name => (child, p)
@@ -393,7 +395,8 @@ function _settings_under(path, given, changed, used)
     end
 end
 
-# A wrapper of a whole tree, and an uncertain delay, which is a tree of one leaf.
+# A wrapper of a whole tree, and an uncertain delay, which is a tree of one
+# leaf.
 InferenceAdapters.with_named_rows(
     d::ComposedDistributions.TruncatedTree{on}, rows
 ) where {on} = Distributions.truncated(

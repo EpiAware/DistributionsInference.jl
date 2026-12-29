@@ -1,5 +1,6 @@
 [deps]
 ADFixtures = "51837e51-2e8d-4c65-a757-038da73554aa"
+Accessors = "7d9f7c33-5ae7-4f3b-8dc6-eff91059b697"
 AlgebraOfGraphics = "cbdf2221-f076-402e-a563-3d30da359d67"
 Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
@@ -47,6 +48,7 @@ ModifiedDistributions = {rev = "70eed284236bbe6534b4a545ea520c3d573122fc", url =
 ReparameterisedDistributions = {rev = "a3db773dc587e1e27d69ad9e6ccdc402ebb20cb6", url = "https://github.com/EpiAware/ReparameterisedDistributions.jl"}
 
 [compat]
+Accessors = "0.1"
 AlgebraOfGraphics = "0.13"
 Bijectors = "0.13, 0.14, 0.15, 0.16"
 CairoMakie = "0.15"
