@@ -116,7 +116,8 @@ _shown_path(entry) = first(_all_paths(entry))
 
 @doc "
 
-What to add to the error for a path that an object does not have.
+What to add to the error for a path that an object does not have, or that
+cannot be set.
 
 `path_hint(obj, path)` returns a sentence, or `\"\"` for none.
 Add a method to say why, such as that the other levels of a term are compared

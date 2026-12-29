@@ -584,7 +584,8 @@ function _check_reached(obj, rows, paths, lines, reached)
     inner = _inner_names(obj)
     for ((written, setting), found) in zip(lines, reached)
         isempty(found) && _throw_no_path(obj, written, rows, paths)
-        any(((r, _),) -> rows[r].name in inner, found) && _throw_inner(written)
+        any(((r, _),) -> rows[r].name in inner, found) &&
+            _throw_inner(obj, written)
         any(found) do (r, _)
             _is_fixed_row(rows[r]) && setting != rows[r].value
         end && _throw_fixed(written)
@@ -760,11 +761,13 @@ end
             "object is built"
     )
 )
-@noinline _throw_inner(path) = throw(
+@noinline _throw_inner(obj, path) = throw(
     ArgumentError(
-        "`$(_path_text(path))` is part of the model and not a choice: " *
-            "another prior for it would change what the parameters around " *
-            "it mean"
+        rstrip(
+            "`$(_path_text(path))` is part of the model and not a choice: " *
+                "another prior for it would change what the parameters " *
+                "around it mean. " * path_hint(obj, path)
+        )
     )
 )
 _line_text(path, setting) =
