@@ -347,6 +347,30 @@ function function_model()
 end
 _function_data() = (; counts = collect(1.0:12.0), people = [1.5, 2.0, 4.0])
 
+# Fitted values beside data that the likelihood reads: an array and a table.
+struct Levels
+    n::Int
+end
+InferenceAdapters.parameter_rows(d::Levels) =
+    InferenceAdapters.parameter_rows(Slopes(d.n, Normal()))
+InferenceAdapters.reconstruct_rows(d::Levels, x::AbstractVector) =
+    (; slopes = exp.(x[1:d.n]), sigma = x[d.n + 1])
+function beside_data_model()
+    return (;
+        slopes = Levels(4), share = fill(0.9, 4),
+        table = [(; i, weight = 0.1i) for i in 1:4],
+    )
+end
+function _beside_loglik(model, data)
+    total = 0.0
+    for row in model.table
+        rate = model.share[row.i] * model.slopes.slopes[row.i]
+        spread = row.weight + model.slopes.sigma
+        total += logpdf(Normal(rate, spread), data[row.i])
+    end
+    return total
+end
+
 # A law with a default prior for every parameter.
 _unknown(law) = InferenceAdapters.uncertain(law)
 
@@ -677,6 +701,13 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scen(
         _unconstrained_target, [0.5, 0.3, -0.2, 0.5, 0.2, 0.1],
         (Constant(named_prob),), "unconstrained logdensity (priors by name)"
+    )
+    beside_prob = InferenceAdapters.to_logdensity(
+        beside_data_model(), [0.2, 1.1, -0.3, 0.7]; loglik = _beside_loglik
+    )
+    scen(
+        _engine_target, [0.4, -0.2, 0.3, 0.8, 0.6], (Constant(beside_prob),),
+        "engine logdensity (fitted values beside data)"
     )
     function_prob = InferenceAdapters.to_logdensity(
         function_model(), _function_data()
