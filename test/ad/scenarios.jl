@@ -244,7 +244,7 @@ end
     # The bounds of a `Uniform` move past the data, and cross.
     bounds = [[0.0, 5.0], [1.0, 5.0], [5.0, 0.0]]
     priors = (; a = Normal(0.0, 2.0), b = Normal(5.0, 2.0))
-    uniform = InferenceAdapters.uncertain(Uniform(0.0, 5.0); priors...)
+    uniform = InferenceAdapters.uncertain(Uniform(0.0, 5.0), pairs(priors)...)
     @test replays_match(to_logdensity(uniform, [0.3, 2.0]), bounds)
     tree = InferenceAdapters.uncertain(
         compose((x = Uniform(0.0, 5.0), y = Gamma(2.0, 1.0))), :x => priors
