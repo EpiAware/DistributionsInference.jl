@@ -972,24 +972,68 @@ Call a function that builds a distribution, with unknown parameters.
 `uncertain(f, args...)` calls `f`, such as a modifier of a delay, with a value
 of the prior for each argument `name => prior`, and then gives that parameter of
 the result its prior.
+The result has to have the value that `f` is called with, which is checked.
 A named argument goes where it is written, or by keyword where `f` has no method
 that takes it there.
 "
 function uncertain(f::Function, arg, args...; keywords...)
     all_args = (arg, args...)
-    is_named(a) = a isa Pair
-    value((_, setting)) = _center(setting, nothing)
-    in_place = map(a -> is_named(a) ? value(a) : a, all_args)
-    law = if applicable(f, in_place...)
-        f(in_place...; keywords...)
-    else
-        named = (
-            only(_path(first(a))) => value(a)
-                for a in all_args if is_named(a)
+    given = filter(a -> a isa Pair, all_args)
+    built(values) = _built(f, all_args, values, keywords)
+    law = uncertain(built([_center(last(a), nothing) for a in given]), given...)
+    _check_built(f, law, built, given)
+    return law
+end
+# What `f` gives where each named argument has one of `values`.
+function _built(f, all_args, values, keywords)
+    n = 0
+    in_place = map(a -> a isa Pair ? values[n += 1] : a, all_args)
+    applicable(f, in_place...) && return f(in_place...; keywords...)
+    named = (
+        only(_path(first(a))) => x
+            for (a, x) in zip(filter(a -> a isa Pair, all_args), values)
+    )
+    return f(filter(a -> !(a isa Pair), all_args)...; named..., keywords...)
+end
+
+# A function can change a value before the distribution has it, and then a prior
+# for the parameter of that name is another prior. The start alone does not show
+# it, as 1 squared is 1.
+function _check_built(f, law, built, given)
+    for k in 1:2
+        values = [_other_value(last(a), k) for a in given]
+        set = uncertain(law, map((a, x) -> first(a) => x, given, values)...)
+        _is_alike(_lifted(built(values)), set) || throw(
+            ArgumentError(
+                "`$(nameof(f))` does not give a distribution whose " *
+                    "$(join(("`$(_path_text(_path(first(a))))`" for a in given), ", ")) " *
+                    "is the value that it is called with, so a prior for the " *
+                    "argument is not one for the parameter. Give the prior to " *
+                    "a distribution inside the call"
+            )
         )
-        f(filter(!is_named, all_args)...; named..., keywords...)
     end
-    return uncertain(law, filter(is_named, all_args)...)
+    return nothing
+end
+_other_value(spec::DefaultPrior, k) = _other_value(spec.law, k)
+_other_value(d::Uncertain, k) = _other_value(d.template, k)
+_other_value(law, k) = try
+    Distributions.quantile(law, (0.3, 0.8)[k])
+catch
+    rand(Random.Xoshiro(k), law)
+end
+# A type may have no `==` that compares its arrays.
+_is_alike(a, b) = a == b ||
+    typeof(a) === typeof(b) && _same_rows(a, b) && _same_density(a, b)
+_is_alike(a::Uncertain, b::Uncertain) =
+    a.specs == b.specs && _is_alike(a.template, b.template)
+function _same_rows(a, b)
+    rows = zip(parameter_rows(a), parameter_rows(b))
+    return all(((r, s),) -> r.name === s.name && r.value ≈ s.value, rows)
+end
+_same_density(a, b) = all((-1.0, 0.0, 0.4, 1.0, 2.0, 5.0, 20.0)) do x
+    p, q = Distributions.logpdf(a, x), Distributions.logpdf(b, x)
+    return isequal(p, q) || p ≈ q
 end
 
 # --- Plain numbers ------------------------------------------------------------

@@ -803,6 +803,36 @@ end
     end
 end
 
+@testitem "uncertain: a function that changes the value" setup = [Fits, Named] begin
+    using ModifiedDistributions: affine, modify, piecewise_effect, thin
+
+    prior, delay = Normal(1.0, 0.5), Gamma(2.0, 1.0)
+    shifted(; mu, by = 2.0) = LogNormal(mu + by, 0.5)
+    tied(; mu) = LogNormal(mu, mu / 2)
+    squared(; mu) = LogNormal(mu^2, 0.5)
+    cut(; mu) = truncated(LogNormal(mu, 0.5); upper = 5.0 + mu)
+    for f in (shifted, tied, squared, cut)
+        @test occursin(
+            "$(nameof(f))` does not give a distribution whose `mu` is the",
+            message(() -> uncertain(f, :mu => prior))
+        )
+    end
+    same(; mu, sigma) = LogNormal(mu, sigma)
+    @test uncertain(same, :mu => prior; sigma = 0.5) ==
+        uncertain(LogNormal; mu = prior, sigma = 0.5)
+    @test uncertain(same, :mu => prior, :sigma => Exponential()) ==
+        uncertain(LogNormal; mu = prior, sigma = Exponential())
+    # Modifiers, also of an uncertain delay, and one that holds arrays.
+    law = LogNormal(0.0, 0.3)
+    inner = uncertain(delay; alpha = law)
+    @test listed(uncertain(affine, inner, :scale => law; shift = 1.0)) ==
+        ["alpha ~ $law", "theta = 1.0", "scale ~ $law", "shift = 1.0"]
+    effect = piecewise_effect(; breaks = [1.0], multipliers = [1.0, 2.0])
+    stepped = modify(delay, effect)
+    @test listed(uncertain(thin, stepped, :thin => Beta(2, 2)))[end] ==
+        "thin ~ $(Beta(2, 2))"
+end
+
 @testitem "uncertain: a plain number" setup = [Fits, Named] begin
     using Random: Xoshiro
 
