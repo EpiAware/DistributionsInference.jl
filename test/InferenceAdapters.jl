@@ -20,7 +20,7 @@ end
         :WithPriors,
         :default_loglik, :default_prior, :estimated_rows, :extra_logprior,
         :extra_prior_state, :flat_priors, :from_inference, :logdensity,
-        :model_priors, :observations, :param_names, :param_supports,
+        :model_priors, :observations, :on_real_line, :param_names, :param_supports,
         :parameter_names, :reconstruct_rows, :reported_parameters,
         :template, :to_chain,
         :to_constrained,

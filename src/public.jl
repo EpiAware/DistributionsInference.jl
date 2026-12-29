@@ -21,6 +21,9 @@ public default_prior, WithPriors, ParameterDistribution, parameter_names
 # What makes a law of a type of your own fittable as it stands.
 public param_names, param_supports
 
+# Whether a vector prior of your own needs no change of scale.
+public on_real_line
+
 # A model or log density to sample or optimise, and the result read back.
 # `logdensity` is a second spelling of `LogDensityProblems.logdensity`.
 # `template`, `observations` and `flat_priors` read a `FitLogDensity`.

@@ -10,7 +10,7 @@ using InferenceAdapters: InferenceAdapters, FitLogDensity,
     default_loglik,
     flat_priors, estimated_rows, to_logdensity, _checked_score_law,
     _require_estimated, _check_keywords, _flatten, _part_chain, _part_problem,
-    _template_values, _NearValue, _start_values
+    _template_values, _NearValue, _start_values, _OnRealLine
 import InferenceAdapters: to_wren,
     from_inference, to_parameters
 using Distributions: Distributions
@@ -20,6 +20,15 @@ using Wren: Wren, @wren, VarName
 
 const WrenCore = parentmodule(Wren.VecModel)
 const VarNames = parentmodule(VarName)
+const Plaice = WrenCore.Plaice
+
+# A vector whose values are used as they are.
+for f in (:from_vec, :to_vec, :from_unconstrained_vec, :to_unconstrained_vec)
+    @eval Plaice.$f(::_OnRealLine) = Plaice.TypedIdentity()
+end
+for f in (:vec_length, :unconstrained_vec_length)
+    @eval Plaice.$f(d::_OnRealLine) = length(d)
+end
 
 # --- The model ---------------------------------------------------------------
 

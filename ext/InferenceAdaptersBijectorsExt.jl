@@ -6,13 +6,24 @@ module InferenceAdaptersBijectorsExt
 using InferenceAdapters: InferenceAdapters, FitLogDensity,
     ParameterDistribution, UnconstrainedLogDensity, estimated_rows, template,
     flat_priors, _dimension, _flatten, _group_read, _kind, _past_the_ends,
-    _read_slot, _scale_of, _write_slot!
+    _read_slot, _scale_of, _write_slot!, _OnRealLine
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 using Distributions: Distributions, Gamma, MvNormal
 using PrecompileTools: @compile_workload, @setup_workload
 using LinearAlgebra: isposdef
 using LogDensityProblems: LogDensityProblems
 using Statistics: mean, cov
+
+# A vector whose values are used as they are. The vector functions are for
+# DynamicPPL.
+Bijectors.bijector(::_OnRealLine) = identity
+const VectorBijectors = Bijectors.VectorBijectors
+for f in (:from_vec, :to_vec, :from_linked_vec, :to_linked_vec)
+    @eval VectorBijectors.$f(::_OnRealLine) = VectorBijectors.TypedIdentity()
+end
+for f in (:vec_length, :linked_vec_length)
+    @eval VectorBijectors.$f(d::_OnRealLine) = length(d)
+end
 
 # One row's unconstrained -> constrained step, returning `(x_i, logjac_i)`.
 # The bijector is built and consumed here rather than materialised into a
