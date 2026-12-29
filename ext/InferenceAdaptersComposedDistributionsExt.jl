@@ -223,4 +223,49 @@ end
 
 _is_unresolved(::ComposedDistributions.Uncertain) = true
 
+
+# --- Priors by name -----------------------------------------------------------
+
+# Every number of a tree, with its prior or its value.
+function InferenceAdapters._settings(d::_ComposedTree)
+    rows = collect(parameter_rows(d))
+    free = Set(row.name for row in estimated_rows(d))
+    settings = [Any[row.name in free ? row.prior : row.value] for row in rows]
+    return rows, settings, [[false] for _ in rows]
+end
+
+# `update` wants every parameter of a leaf that it changes, by nested names.
+function InferenceAdapters._set(d::_ComposedTree, changes)
+    rows, settings, _ = InferenceAdapters._settings(d)
+    paths = [only(InferenceAdapters.value_paths(d, row)) for row in rows]
+    new = Dict(changes)
+    for path in keys(new)
+        path in paths ||
+            InferenceAdapters._throw_no_path(d, path, [paths])
+    end
+    leaves = Set(Base.front(path) for path in keys(new))
+    nested = foldl(zip(paths, settings); init = (;)) do all, (path, setting)
+        Base.front(path) in leaves || return all
+        _nested_merge(all, _nested(path, get(new, path, only(setting))))
+    end
+    changed = ComposedDistributions.update(d, nested)
+    # A name that `update` does not know would be left as it was.
+    _, now, _ = InferenceAdapters._settings(changed)
+    for (path, setting) in zip(paths, now)
+        haskey(new, path) && !isequal(only(setting), new[path]) && throw(
+            ArgumentError(
+                "`$(InferenceAdapters._path_text(path))` cannot be set from " *
+                    "outside the tree; give it where the tree is built"
+            )
+        )
+    end
+    return changed
+end
+_nested(path::Tuple{Symbol}, x) = NamedTuple{path}((x,))
+_nested(path, x) = NamedTuple{(first(path),)}((_nested(Base.tail(path), x),))
+_nested_merge(a, b) = b
+_nested_merge(a::NamedTuple, b::NamedTuple) = merge(
+    a, NamedTuple(k => haskey(a, k) ? _nested_merge(a[k], x) : x for (k, x) in pairs(b))
+)
+
 end # module InferenceAdaptersComposedDistributionsExt

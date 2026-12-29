@@ -55,8 +55,10 @@ function _step_means(a::Cell, b::Cell)
     return true
 end
 
-# Where each value of a row is, by the paths a user writes, and the broader names
-# that reach it. A package whose rows hold several terms adds a method.
+# Where each value of a row is, by the path a user writes, and other names that
+# reach it: a broader one, such as `:coef => 2:5` for some of the values, or a
+# second path to a value that is in several places. A package adds a method where
+# the names of its rows do not say it.
 value_paths(obj, row) = _own_paths(row)
 broad_names(obj, row) = ()
 function _own_paths(row)
@@ -102,7 +104,9 @@ extra_prior_state(u::Uncertain) = extra_prior_state(u.obj)
 default_loglik(u::Uncertain) = default_loglik(u.obj)
 model_priors(u::Uncertain) = model_priors(u.obj)
 extra_logprior(u::Uncertain, law, x, state) =
-    _joint_logprior(u.joint, x) +
+    _joint_logprior(u.joint, x) + _rest(u.joint, u, law, x, state)
+_rest(::Tuple{_JointPrior{true}}, u, law, x, state) = false
+_rest(joint, u, law, x, state) =
     extra_logprior(u.obj, law, _with_held(u.held, x), state)
 _kind(u::Uncertain) = _kind(u.obj)
 _check_records(u::Uncertain, data::AbstractVector) = _check_records(u.obj, data)
@@ -131,7 +135,7 @@ _settings(u::Uncertain) =
     u.seen.rows, map(copy, u.seen.settings), map(copy, u.seen.defaults)
 
 function uncertain(obj, given...; named...)
-    changes = _changes(given, named)
+    changes = _changes(_by_position(obj, given, keys(named)), named)
     return isempty(changes) ? _all_uncertain(obj) : _set(obj, changes)
 end
 # Nothing named: every value has the default for its range.
@@ -141,21 +145,41 @@ function _all_uncertain(obj)
         setting[i] isa Real || continue
         setting[i], default[i] = default_prior(row), true
     end
-    return _build(obj, rows, settings, defaults, ())
+    return _build(obj, rows, settings, defaults, obj isa Uncertain ? obj.seen.shared : [])
+end
+# Numbers without a name, in the order of the parameters that have none.
+_by_position(obj, given, named) = given
+function _by_position(D::Type{<:Distributions.Distribution}, given, named)
+    taken = Any[named...]
+    for p in given
+        p isa Pair && append!(taken, first(p) isa AbstractVector ? first(p) : _path(first(p)))
+    end
+    left = Iterators.Stateful(filter(name -> !(name in taken), collect(param_names(D()))))
+    return map(given) do x
+        x isa Union{Pair, Distributions.MultivariateDistribution} && return x
+        isempty(left) && throw(ArgumentError("`$(nameof(D))` takes $(length(param_names(D()))) parameters; `$x` is one too many"))
+        popfirst!(left) => x
+    end
 end
 # A family, with a prior or a number for each of its parameters.
 function _set(D::Type{<:Distributions.Distribution}, changes)
     names = collect(param_names(D()))
     start = map(names) do name
-        i = findlast(((path, _),) -> path == (name,), changes)
-        i === nothing && throw(ArgumentError("`$(nameof(D))` needs a value or a prior for `$name`"))
-        _starting_value(last(changes[i]))
+        for (path, x) in changes
+            path == (name,) && return _starting_value(x)
+            together = path[1]
+            together isa _Together && name in together.names &&
+                return _starting_value(x, findfirst(==(name), together.names))
+        end
+        throw(ArgumentError("`$(nameof(D))` needs a value or a prior for `$name`"))
     end
     return _set(D(start...), changes)
 end
 _starting_value(x::Real) = float(x)
 _starting_value(d::Distributions.UnivariateDistribution) =
     (m = Distributions.mean(d); isfinite(m) ? m : Distributions.median(d))
+
+_starting_value(law, i) = (m = _middle(law); m === nothing ? Distributions.mean(law)[i] : m[i])
 
 # `path => setting` for each thing given. A named tuple is a group of paths.
 _changes(given, named) = Tuple{Tuple, Any}[
@@ -166,7 +190,10 @@ _one_change((path, x)::Pair) = x isa NamedTuple ?
     [((_path(path)..., inner...), y) for (key, value) in pairs(x) for (inner, y) in _one_change(key => value)] :
     [(_path(path), x)]
 _one_change((names, law)::Pair{<:AbstractVector}) = [((_Together(names),), law)]
-_one_change(law::Distributions.Distribution) = [((_Together(parameter_names(law)),), law)]
+function _one_change(law::Distributions.Distribution)
+    parameter_names(law) === nothing && throw(ArgumentError("a prior goes with the name of what it is for, as in `:mu => $law`"))
+    return [((_Together(parameter_names(law)),), law)]
+end
 struct _Together
     names::Vector{Any}
 end
@@ -175,18 +202,23 @@ Base.show(io::IO, t::_Together) = print(io, "(", join(t.names, ", "), ")")
 function _set(obj, changes)
     rows, settings, defaults = _settings(obj)
     base = obj isa Uncertain ? obj.obj : obj
-    joints = filter(((path, _),) -> path[1] isa _Together, changes)
-    single = filter(((path, _),) -> !(path[1] isa _Together), changes)
+    joints = filter(((path, _),) -> !isempty(path) && path[1] isa _Together, changes)
+    single = filter(((path, _),) -> isempty(path) || !(path[1] isa _Together), changes)
     paths = [value_paths(base, row) for row in rows]
     broad = [broad_names(base, row) for row in rows]
     reach = map(single) do (written, _)
         [
             (r, i) for r in eachindex(rows) for i in eachindex(paths[r])
-                if _means(written, paths[r][i]) || length(written) == 1 && any(((name, at),) -> name === written[1] && i in at, broad[r])
+                if _means(written, paths[r][i]) ||
+                any(((name, at),) -> _means(written, _path(name)) && i in at, broad[r])
         ]
     end
+    inner = _inner_names(base)
     for ((written, _), found) in zip(single, reach)
         isempty(found) && _throw_no_path(base, written, paths)
+        for (r, _) in found
+            rows[r].name in inner && _throw_inner(written)
+        end
     end
     # The widest first, so that the most specific is written last.
     order = sortperm(reach; by = length, rev = true)
@@ -194,13 +226,52 @@ function _set(obj, changes)
     for k in order, at in reach[k]
         other = get(from, at, k)
         other != k && length(reach[other]) == length(reach[k]) &&
-            _throw_tie(single[other][1], single[k][1], paths[at[1]][at[2]])
+            _throw_tie(single[other], single[k], paths[at[1]][at[2]])
         from[at] = k
         settings[at[1]][at[2]] = single[k][2]
         defaults[at[1]][at[2]] = false
     end
-    return _build(base, rows, settings, defaults, joints)
+    shared = obj isa Uncertain ? copy(obj.seen.shared) : []
+    for group in shared, at in group.at
+        haskey(from, at) && _throw_shared(paths[at[1]][at[2]], group)
+    end
+    for (path, law) in joints
+        push!(shared, _share(base, rows, settings, defaults, paths, path[1], law, from))
+    end
+    return _build(base, rows, settings, defaults, shared)
 end
+
+# A value that has its prior with others.
+struct _Shared end
+# The values that a joint law is over, in its order, which are then unknown.
+function _share(obj, rows, settings, defaults, paths, together, law, from)
+    named = parameter_names(law) == together.names
+    names = map(name -> named ? (name,) : _path(name), together.names)
+    at = map(together.names, names) do name, written
+        found = [
+            (r, i) for r in eachindex(rows) for i in eachindex(paths[r])
+                if named && rows[r].name === name || _means(written, paths[r][i])
+        ]
+        isempty(found) && _throw_no_path(obj, written, paths)
+        found
+    end
+    at = reduce(vcat, at)
+    length(at) == length(law) || throw(DimensionMismatch("the joint prior has $(length(law)) value(s) and `$together` has $(length(at))"))
+    named && _check_labels(rows, law)
+    middle = _middle(law)
+    for (k, (r, i)) in enumerate(at)
+        (haskey(from, (r, i)) || settings[r][i] isa _Shared) &&
+            throw(ArgumentError("`$(_path_text(paths[r][i]))` has a joint prior, so it takes no other"))
+        settings[r][i], defaults[r][i] = _Shared(), false
+    end
+    return (; law, at, middle, names = map(_path_text, names))
+end
+@noinline _throw_shared(path, group) = throw(
+    ArgumentError(
+        "`$(_path_text(path))` shares a prior with the others of " *
+            "($(join(group.names, ", "))). Set all of them"
+    )
+)
 @noinline _throw_no_path(obj, written, paths) = throw(
     ArgumentError(
         "there is no `$(_path_text(written))` in $(_kind(obj)). There is: " *
@@ -208,63 +279,108 @@ end
     )
 )
 @noinline function _throw_tie(a, b, path)
-    a, b, path = map(_path_text, (a, b, path))
-    a == b && throw(ArgumentError("`$a` is given twice"))
+    path = _path_text(path)
     throw(
         ArgumentError(
-            "`$a` and `$b` both set `$path`, and neither is more specific. " *
-                "Write `$path` too"
+            "`$path` is set twice, by `$(_line_text(a...))` and by " *
+                "`$(_line_text(b...))`. Keep one, or write `$path` itself"
         )
     )
 end
+_line_text(path, x::Real) = "$(_path_text(path)) = $x"
+_line_text(path, x) = "$(_path_text(path)) ~ $x"
+# Values that a model uses inside and that nobody chooses, such as the scaled
+# effects of a group. A type says so with a method of `model_priors`.
+function _inner_names(obj)
+    rows = estimated_rows(obj)
+    generic = which(model_priors, Tuple{Any})
+    which(model_priors, Tuple{typeof(obj)}) === generic || return model_priors(obj)
+    return [row.name for row in rows if row.prior === nothing]
+end
+@noinline _throw_inner(path) = throw(
+    ArgumentError(
+        "`$(_path_text(path))` is part of the model and not a choice: another " *
+            "prior for it would change what the parameters around it mean"
+    )
+)
 
 # The rows of a fit: those with a prior, without the values that are known.
-function _build(obj, rows, settings, defaults, joints)
+function _build(obj, rows, settings, defaults, shared)
     free = NamedTuple[]
-    values, is_free = Float64[], Bool[]
-    for (row, setting) in zip(rows, settings)
+    values, is_free, where_free = Float64[], Bool[], Dict{Tuple{Int, Int}, Int}()
+    middles = Dict(at => group.middle[k] for group in shared if group.middle !== nothing for (k, at) in enumerate(group.at))
+    for (r, (row, setting)) in enumerate(zip(rows, settings))
         unknown = [!(s isa Real) for s in setting]
-        at = [s isa Real ? float(s) : float(v) for (s, v) in zip(setting, _as_vec(row.value))]
+        at = [
+            s isa Real ? float(s) : get(middles, (r, i), float(v))
+                for (i, (s, v)) in enumerate(zip(setting, _as_vec(row.value)))
+        ]
+        for i in eachindex(setting)
+            unknown[i] && (where_free[(r, i)] = count(is_free) + count(view(unknown, 1:i)))
+        end
         append!(values, at)
         append!(is_free, unknown)
         any(unknown) && push!(free, _free_row(row, setting, at, unknown))
     end
     held = all(is_free) ? nothing : _HeldValues(Symbol[], values, findall(is_free))
-    free = map(identity, free)
-    seen = (; rows, settings, defaults)
-    isempty(joints) && return Uncertain(obj, seen, free, held, ())
-    laws = [_named_law(law, path[1]) for (path, law) in joints]
-    covered = map(row -> any(l -> row.name in parameter_names(l), laws) ? merge(row, (; prior = nothing)) : row, free)
-    return Uncertain(obj, seen, map(identity, covered), held, _locate(covered, laws))
+    joint = map(Tuple(shared)) do group
+        whole = length(group.at) == count(is_free)
+        whole || for (r, i) in group.at
+            rows[r].prior === nothing && !(obj isa Union{Distributions.Distribution, _Number}) && _throw_scored(rows[r])
+        end
+        _JointPrior{whole}(group.law, Symbol.(group.names), [where_free[at] for at in group.at])
+    end
+    return Uncertain(obj, (; rows, settings, defaults, shared), map(identity, free), held, joint)
 end
+@noinline _throw_scored(row) = throw(
+    ArgumentError(
+        "`$(row.name)` has no prior of its own, as the model scores it with " *
+            "other parameters, so a joint prior has to be over all of them"
+    )
+)
 _as_vec(v::Real) = [v]
 _as_vec(v) = vec(v)
+_own_prior(s) = s
+_own_prior(::_Shared) = nothing
 function _free_row(row, setting, at, unknown)
-    row.value isa Real && return merge(row, (; value = at[1], prior = setting[1]))
-    whole = all(unknown)
-    one = allequal(setting[unknown]) && first(setting) isa Union{Nothing, Distributions.UnivariateDistribution}
-    prior = one ? setting[findfirst(unknown)] : whole ? reshape(map(identity, setting), size(row.value)) : map(identity, setting[unknown])
+    laws = map(_own_prior, setting)
+    row.value isa Real && return merge(row, (; value = at[1], prior = laws[1]))
+    whole, given = all(unknown), laws[unknown]
+    prior = if allequal(given) && first(given) isa Union{Nothing, Distributions.UnivariateDistribution}
+        first(given)
+    else
+        # A value that has its prior with others is flat here.
+        given = [law === nothing ? SupportFlat(row.support...) : law for law in given]
+        whole ? reshape(given, size(row.value)) : given
+    end
     value = whole ? reshape(at, size(row.value)) : at[unknown]
     row = merge(row, (; value, prior))
     (whole || _labels_of(row) === nothing) && return row
     return merge(row, (; labels = vec(collect(row.labels))[unknown]))
 end
 
-# A law with the names that the user gave it.
-struct _NamedLaw{D} <: Distributions.ContinuousMultivariateDistribution
-    law::D
-    names::Vector{Symbol}
+# --- Plain numbers ------------------------------------------------------------
+
+# A number with a prior, such as the seeds of an outbreak.
+struct _Number
+    value::Float64
 end
-Base.length(d::_NamedLaw) = length(d.law)
-Distributions._logpdf(d::_NamedLaw, x::AbstractVector{<:Real}) = Distributions.logpdf(d.law, x)
-parameter_names(d::_NamedLaw) = d.names
-_named_law(law, together) = parameter_names(law) == together.names ? law :
-    _NamedLaw(law, [Symbol(_path_text(_path(n))) for n in together.names])
+parameter_rows(n::_Number) = [(; name = :value, n.value, prior = nothing, support = nothing)]
+estimated_rows(n::_Number) = parameter_rows(n)
+model_priors(::_Number) = Symbol[]
+reconstruct_rows(::_Number, x::AbstractVector) = x[1]
+_is_law(::Real) = true
+value_paths(::_Number, row) = [()]
+_settings(n::_Number) = (parameter_rows(n), [Any[n.value]], [[false]])
+_set(x::Real, changes) = _set(_Number(x), changes)
+_all_uncertain(x::Real) = throw(ArgumentError("a plain number has no default prior; write `uncertain($x, law)`"))
+_priors(x::Real) = _priors(_Number(x))
+uncertain(x::Real, law::Distributions.UnivariateDistribution) = _set(_Number(x), Tuple{Tuple, Any}[((), law)])
 
 # --- Named tuples of parts ----------------------------------------------------
 
 const _Parts = NamedTuple{<:Any, <:Tuple{Any, Vararg}}
-_prefixed(name, row) = merge(row, (; name = Symbol(name, ".", row.name)))
+_prefixed(name, row) = merge(row, (; name = row.name === :value ? name : Symbol(name, ".", row.name)))
 # In a model a bare distribution is known.
 _part_rows(::Distributions.UnivariateDistribution) = ()
 _part_rows(part) = _has_rows(part) ? estimated_rows(part) : ()
@@ -288,16 +404,21 @@ function _priors(obj)
     rows, settings, defaults = _settings(obj)
     base = obj isa Uncertain ? obj.obj : obj
     entries, marks = Pair{Tuple, Any}[], Bool[]
+    inner = _inner_names(base)
     for (row, setting, default) in zip(rows, settings, defaults)
+        row.name in inner && continue
         paths = value_paths(base, row)
         if length(setting) > 1 && _labels_of(row) === nothing && paths[1][end] isa Level && allequal(setting)
             whole = (paths[1][1:(end - 1)]..., paths[1][end].name)
             push!(entries, whole => (setting[1], length(setting))); push!(marks, all(default))
             continue
         end
-        append!(entries, [p => s for (p, s) in zip(paths, setting)]); append!(marks, default)
+        for (path, s, mark) in zip(paths, setting, default)
+            s isa _Shared && continue
+            push!(entries, path => s); push!(marks, mark)
+        end
     end
-    joint = obj isa Uncertain ? Pair{Any, Any}[j.names => j.law for j in obj.joint] : Pair{Any, Any}[]
+    joint = obj isa Uncertain ? Pair{Any, Any}[g.names => g.law for g in obj.seen.shared] : Pair{Any, Any}[]
     return Priors(entries, marks, joint, (), [])
 end
 function _priors(m::_Parts)
@@ -308,7 +429,7 @@ function _priors(m::_Parts)
         reduce(vcat, [getfield(p, :joint) for (_, p) in parts]; init = Pair{Any, Any}[]), (), []
     )
 end
-_part_priors(part) = part isa Distributions.Distribution || _has_rows(part) ? _priors(part) :
+_part_priors(part) = part isa Union{Real, Distributions.Distribution} || _has_rows(part) ? _priors(part) :
     Priors([], [], [], (), [])
 
 function Base.show(io::IO, ::MIME"text/plain", p::Priors)
@@ -346,6 +467,7 @@ _changed(p::Priors, step, x) = Priors(
     [getfield(p, :changes); _new_changes((getfield(p, :at)..., step), x)]
 )
 _new_changes(path, x) = [path => x]
+_changes_of(p::Priors) = getfield(p, :changes)
 _new_changes(path, x::Priors) = getfield(x, :changes)
 
 # --- The macro ----------------------------------------------------------------
@@ -415,13 +537,14 @@ _part_extra(part, at, law, state, x) = extra_logprior(part, law, x[at], state)
 _is_law(::NamedTuple) = true
 to_logdensity(m::_Parts, data; kwargs...) = to_logdensity(_Model(m), data; kwargs...)
 to_wren(m::_Parts, data; kwargs...) = to_wren(_Model(m), data; kwargs...)
+to_turing(m::_Parts, data; kwargs...) = to_turing(_Model(m), data; kwargs...)
 _all_uncertain(m::_Parts) = map(uncertain, m)
 function _set(m::_Parts, changes)
     foreach(((path, _),) -> path[1] in keys(m) || throw(ArgumentError("there is no `$(path[1])` in the model. There is: $(join(keys(m), ", "))")), changes)
     return NamedTuple{keys(m)}(
         map(keys(m), values(m)) do k, part
-            own = [path[2:end] => x for (path, x) in changes if path[1] === k]
-            isempty(own) ? part : uncertain(part, own...)
+            own = [(path[2:end], x) for (path, x) in changes if path[1] === k]
+            isempty(own) ? part : _set(part, Tuple{Tuple, Any}[own...])
         end
     )
 end
