@@ -227,39 +227,35 @@ _is_unresolved(::ComposedDistributions.Uncertain) = true
 # --- Priors by name -----------------------------------------------------------
 
 # Every number of a tree, with its prior or its value.
-function InferenceAdapters._settings(d::_ComposedTree)
-    rows = collect(parameter_rows(d))
+function InferenceAdapters.named_rows(d::_ComposedTree)
     free = Set(row.name for row in estimated_rows(d))
-    settings = [Any[row.name in free ? row.prior : row.value] for row in rows]
-    return rows, settings, [[false] for _ in rows]
+    return map(collect(parameter_rows(d))) do row
+        (; row..., prior = row.name in free ? row.prior : row.value)
+    end
 end
 
 # `update` wants every parameter of a leaf that it changes, by nested names.
-function InferenceAdapters._set(d::_ComposedTree, changes)
-    rows, settings, _ = InferenceAdapters._settings(d)
-    paths = [only(InferenceAdapters.value_paths(d, row)) for row in rows]
-    new = Dict(changes)
-    for path in keys(new)
-        path in paths ||
-            InferenceAdapters._throw_no_path(d, path, [paths])
+function InferenceAdapters.with_named_rows(d::_ComposedTree, rows)
+    old = Dict(row.name => row.prior for row in InferenceAdapters.named_rows(d))
+    changed = [row for row in rows if !isequal(row.prior, old[row.name])]
+    path(row) = InferenceAdapters._row_path(row)
+    leaves = Set(Base.front(path(row)) for row in changed)
+    nested = foldl(rows; init = (;)) do all, row
+        Base.front(path(row)) in leaves || return all
+        _nested_merge(all, _nested(path(row), row.prior))
     end
-    leaves = Set(Base.front(path) for path in keys(new))
-    nested = foldl(zip(paths, settings); init = (;)) do all, (path, setting)
-        Base.front(path) in leaves || return all
-        _nested_merge(all, _nested(path, get(new, path, only(setting))))
-    end
-    changed = ComposedDistributions.update(d, nested)
+    new = ComposedDistributions.update(d, nested)
     # A name that `update` does not know would be left as it was.
-    _, now, _ = InferenceAdapters._settings(changed)
-    for (path, setting) in zip(paths, now)
-        haskey(new, path) && !isequal(only(setting), new[path]) && throw(
+    now = Dict(row.name => row.prior for row in InferenceAdapters.named_rows(new))
+    for row in changed
+        isequal(get(now, row.name, nothing), row.prior) || throw(
             ArgumentError(
-                "`$(InferenceAdapters._path_text(path))` cannot be set from " *
-                    "outside the tree; give it where the tree is built"
+                "`$(row.name)` cannot be set from outside the tree; give it " *
+                    "where the tree is built"
             )
         )
     end
-    return changed
+    return new
 end
 _nested(path::Tuple{Symbol}, x) = NamedTuple{path}((x,))
 _nested(path, x) = NamedTuple{(first(path),)}((_nested(Base.tail(path), x),))

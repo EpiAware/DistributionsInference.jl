@@ -55,12 +55,53 @@ function _step_means(a::Cell, b::Cell)
     return true
 end
 
-# Where each value of a row is, by the path a user writes, and other names that
-# reach it: a broader one, such as `:coef => 2:5` for some of the values, or a
-# second path to a value that is in several places. A package adds a method where
-# the names of its rows do not say it.
+# --- What a package can add for its own type ----------------------------------
+
+@doc "
+
+The parameters of an object as a user names them, each with its prior or value.
+
+`named_rows(obj)` returns rows as [`parameter_rows`](@ref) does, but a number in
+`prior` says that the parameter is known.
+For an array `prior` can be an array too, with a law or a number for each value.
+A row can have `default`, `true` where its prior was not chosen.
+The default is [`estimated_rows`](@ref)`(obj)`.
+Add a method where a fit works on other rows than the ones a user names, or
+where some numbers are known.
+"
+named_rows(obj) = [(; row..., default = true) for row in estimated_rows(obj)]
+
+@doc "
+
+An object with other priors and known values.
+
+`with_named_rows(obj, rows)` takes [`named_rows`](@ref)`(obj)` with their new
+`prior`s, and returns an object that has them.
+The default wraps `obj`, which then gets every value in `reconstruct_rows`, the
+known ones as well.
+Add a method where the object has to be built again.
+"
+function with_named_rows end
+
+@doc "
+
+The path of each value of a row, as a user writes it.
+
+`value_paths(obj, row)` returns a vector with an entry for each value of `row`.
+An entry is a tuple of names, [`Level`](@ref)s and [`Cell`](@ref)s, or a vector
+of such tuples for a value that is in several places, with the one to print
+first.
+The default takes the name of the row, with its `labels` in brackets.
+"
 value_paths(obj, row) = _own_paths(row)
-broad_names(obj, row) = ()
+
+# What to add to the error for a path that is not there.
+path_hint(obj, path) = ""
+
+_all_paths(entry::Tuple) = (entry,)
+_all_paths(entry) = entry
+_shown_path(entry) = first(_all_paths(entry))
+_row_path(row) = Tuple(Symbol.(split(string(row.name), ".")))
 function _own_paths(row)
     path = Tuple(Symbol.(split(string(row.name), ".")))
     row.value isa AbstractArray || return [path]
@@ -116,23 +157,33 @@ _concrete_field_candidates(::Type{<:Uncertain{O}}, rows) where {O} =
     _concrete_field_candidates(O, rows)
 Base.show(io::IO, u::Uncertain) = print(io, u.obj)
 
-# The rows an object can estimate, and the settings it starts with. A number is
-# known, a distribution is a prior and `nothing` is scored by `extra_logprior`.
+# The setting of each value, one by one: a number is known, a distribution is a
+# prior, and `nothing` is scored by the model.
 function _settings(obj)
-    rows = collect(estimated_rows(obj))
-    settings = map(rows) do row
-        row.prior isa AbstractArray && return Vector{Any}(vec(row.prior))
-        Vector{Any}(fill(row.prior, _row_length(row)))
-    end
-    return rows, settings, [fill(true, length(s)) for s in settings]
+    rows = named_rows(obj)
+    each(x, row) = x isa AbstractArray ? collect(Any, vec(x)) :
+        Any[x for _ in 1:_row_length(row)]
+    return rows, [each(row.prior, row) for row in rows],
+        [collect(Bool, each(get(row, :default, false), row)) for row in rows]
 end
 # The numbers of a plain distribution are known until they are given a prior.
-function _settings(d::Distributions.UnivariateDistribution)
-    rows = collect(parameter_rows(d))
-    return rows, [Any[row.value] for row in rows], [[false] for _ in rows]
-end
+named_rows(d::Distributions.UnivariateDistribution) =
+    [(; row..., prior = row.value) for row in parameter_rows(d)]
 _settings(u::Uncertain) =
     u.seen.rows, map(copy, u.seen.settings), map(copy, u.seen.defaults)
+# To the object, which may build itself again, or to the wrapper around it.
+function _finish(obj, rows, settings, defaults, shared)
+    hasmethod(with_named_rows, Tuple{typeof(obj), Any}) ||
+        return _build(obj, rows, settings, defaults, shared)
+    isempty(shared) || throw(ArgumentError("a joint prior cannot be given to $(_kind(obj)) by name"))
+    new = map(rows, settings, defaults) do row, setting, default
+        row.value isa Real && return (; row..., prior = setting[1], default = default[1])
+        shaped(x) = reshape(map(identity, x), size(row.value))
+        prior = allequal(setting) && !(first(setting) isa Real) ? first(setting) : shaped(setting)
+        (; row..., prior, default = shaped(default))
+    end
+    return with_named_rows(obj, new)
+end
 
 function uncertain(obj, given...; named...)
     changes = _changes(_by_position(obj, given, keys(named)), named)
@@ -145,7 +196,8 @@ function _all_uncertain(obj)
         setting[i] isa Real || continue
         setting[i], default[i] = default_prior(row), true
     end
-    return _build(obj, rows, settings, defaults, obj isa Uncertain ? obj.seen.shared : [])
+    base = obj isa Uncertain ? obj.obj : obj
+    return _finish(base, rows, settings, defaults, obj isa Uncertain ? obj.seen.shared : [])
 end
 # Numbers without a name, in the order of the parameters that have none.
 _by_position(obj, given, named) = given
@@ -205,40 +257,47 @@ function _set(obj, changes)
     joints = filter(((path, _),) -> !isempty(path) && path[1] isa _Together, changes)
     single = filter(((path, _),) -> isempty(path) || !(path[1] isa _Together), changes)
     paths = [value_paths(base, row) for row in rows]
-    broad = [broad_names(base, row) for row in rows]
-    reach = map(single) do (written, _)
-        [
-            (r, i) for r in eachindex(rows) for i in eachindex(paths[r])
-                if _means(written, paths[r][i]) ||
-                any(((name, at),) -> _means(written, _path(name)) && i in at, broad[r])
-        ]
-    end
+    reach = [_reached(written, rows, paths) for (written, _) in single]
     inner = _inner_names(base)
     for ((written, _), found) in zip(single, reach)
-        isempty(found) && _throw_no_path(base, written, paths)
+        isempty(found) && _throw_no_path(base, written, paths[[!(row.name in inner) for row in rows]])
         for (r, _) in found
             rows[r].name in inner && _throw_inner(written)
         end
     end
-    # The widest first, so that the most specific is written last.
-    order = sortperm(reach; by = length, rev = true)
     from = Dict{Tuple{Int, Int}, Int}()
-    for k in order, at in reach[k]
-        other = get(from, at, k)
-        other != k && length(reach[other]) == length(reach[k]) &&
-            _throw_tie(single[other], single[k], paths[at[1]][at[2]])
+    for at in unique(Iterators.flatten(reach))
+        k = _most_specific(at, single, reach, rows, paths)
         from[at] = k
         settings[at[1]][at[2]] = single[k][2]
         defaults[at[1]][at[2]] = false
     end
     shared = obj isa Uncertain ? copy(obj.seen.shared) : []
     for group in shared, at in group.at
-        haskey(from, at) && _throw_shared(paths[at[1]][at[2]], group)
+        haskey(from, at) && _throw_shared(_shown_path(paths[at[1]][at[2]]), group)
     end
     for (path, law) in joints
         push!(shared, _share(base, rows, settings, defaults, paths, path[1], law, from))
     end
-    return _build(base, rows, settings, defaults, shared)
+    return _finish(base, rows, settings, defaults, shared)
+end
+# The values that a path means. The name of a row means all of it.
+_reached(written, rows, paths) = [
+    (r, i) for r in eachindex(rows) for i in eachindex(paths[r])
+        if written == _row_path(rows[r]) || any(path -> _means(written, path), _all_paths(paths[r][i]))
+]
+# Of the lines that set one value, the one whose values are all among those of
+# each other line. Of two for the same values, the name of a row is the broader.
+function _most_specific(at, single, reach, rows, paths)
+    all_of = findall(found -> at in found, reach)
+    is_row(k) = single[k][1] == _row_path(rows[at[1]])
+    wins(k, j) = reach[k] != reach[j] ? issubset(reach[k], reach[j]) : !is_row(k) && is_row(j)
+    for k in all_of
+        all(j -> j == k || wins(k, j), all_of) && return k
+    end
+    a = first(all_of)
+    b = first(j for j in all_of if j != a && !wins(a, j) && !wins(j, a))
+    return _throw_tie(single[a], single[b], _shown_path(paths[at[1]][at[2]]))
 end
 
 # A value that has its prior with others.
@@ -248,10 +307,8 @@ function _share(obj, rows, settings, defaults, paths, together, law, from)
     named = parameter_names(law) == together.names
     names = map(name -> named ? (name,) : _path(name), together.names)
     at = map(together.names, names) do name, written
-        found = [
-            (r, i) for r in eachindex(rows) for i in eachindex(paths[r])
-                if named && rows[r].name === name || _means(written, paths[r][i])
-        ]
+        found = named ? [(r, i) for r in eachindex(rows) if rows[r].name === name for i in eachindex(paths[r])] :
+            _reached(written, rows, paths)
         isempty(found) && _throw_no_path(obj, written, paths)
         found
     end
@@ -261,7 +318,7 @@ function _share(obj, rows, settings, defaults, paths, together, law, from)
     middle = _middle(law)
     for (k, (r, i)) in enumerate(at)
         (haskey(from, (r, i)) || settings[r][i] isa _Shared) &&
-            throw(ArgumentError("`$(_path_text(paths[r][i]))` has a joint prior, so it takes no other"))
+            throw(ArgumentError("`$(_path_text(_shown_path(paths[r][i])))` has a joint prior, so it takes no other"))
         settings[r][i], defaults[r][i] = _Shared(), false
     end
     return (; law, at, middle, names = map(_path_text, names))
@@ -274,8 +331,9 @@ end
 )
 @noinline _throw_no_path(obj, written, paths) = throw(
     ArgumentError(
-        "there is no `$(_path_text(written))` in $(_kind(obj)). There is: " *
-            join(map(_path_text, Iterators.take(Iterators.flatten(paths), 20)), ", ")
+        "there is no `$(_path_text(written))` in $(_kind(obj)). " *
+            path_hint(obj, written) * "There is: " *
+            join(map(_path_text ∘ _shown_path, Iterators.take(Iterators.flatten(paths), 20)), ", ")
     )
 )
 @noinline function _throw_tie(a, b, path)
@@ -371,7 +429,7 @@ model_priors(::_Number) = Symbol[]
 reconstruct_rows(::_Number, x::AbstractVector) = x[1]
 _is_law(::Real) = true
 value_paths(::_Number, row) = [()]
-_settings(n::_Number) = (parameter_rows(n), [Any[n.value]], [[false]])
+named_rows(n::_Number) = [(; only(parameter_rows(n))..., prior = n.value)]
 _set(x::Real, changes) = _set(_Number(x), changes)
 _all_uncertain(x::Real) = throw(ArgumentError("a plain number has no default prior; write `uncertain($x, law)`"))
 _priors(x::Real) = _priors(_Number(x))
@@ -407,7 +465,7 @@ function _priors(obj)
     inner = _inner_names(base)
     for (row, setting, default) in zip(rows, settings, defaults)
         row.name in inner && continue
-        paths = value_paths(base, row)
+        paths = map(_shown_path, value_paths(base, row))
         if length(setting) > 1 && _labels_of(row) === nothing && paths[1][end] isa Level && allequal(setting)
             whole = (paths[1][1:(end - 1)]..., paths[1][end].name)
             push!(entries, whole => (setting[1], length(setting))); push!(marks, all(default))
