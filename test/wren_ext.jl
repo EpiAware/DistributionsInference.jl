@@ -122,3 +122,53 @@ end
     )
     @test isempty(gone)
 end
+
+@testitem "a Wren model copies what it is given, and nothing else" setup =
+    [Fits] begin
+    using Random: AbstractRNG
+    using Wren
+
+    # A change to the data or the object after the model is built.
+    struct Offset{V}
+        by::V
+        rate::Float64
+    end
+    InferenceAdapters.parameter_rows(d::Offset) =
+        [row(:rate, d.rate, LogNormal())]
+    InferenceAdapters.reconstruct_rows(d::Offset, x::AbstractVector) =
+        Offset(d.by, x[1])
+    Distributions.logpdf(d::Offset, y::Real) =
+        logpdf(Normal(d.by[1], d.rate), y)
+    obj, y, scale = Offset([1.0], 2.0), [1.5, 2.0], [1.0]
+    loglik = let scale = scale
+        (d, y) -> scale[1] * sum(v -> logpdf(d, v), y)
+    end
+    values = Wren.@vnt begin
+        θ.rate := 1.3
+    end
+    model = to_wren(obj, y; loglik)
+    before = Wren.logjoint(model, values)
+    obj.by[1], y[1], scale[1] = 5.0, -4.0, 3.0
+    @test Wren.logjoint(model, values) == before
+
+    # Julia can take minutes to compile a copy of the model's own tuples, which
+    # have a type for each parameter, once a plotting package is loaded.
+    struct NotCopied <: ContinuousUnivariateDistribution end
+    Distributions.minimum(::NotCopied) = -Inf
+    Distributions.maximum(::NotCopied) = Inf
+    Distributions.logpdf(::NotCopied, x::Real) = logpdf(Normal(), x)
+    Base.rand(rng::AbstractRNG, ::NotCopied) = randn(rng)
+    Base.deepcopy_internal(::NotCopied, ::IdDict) = error("a prior was copied")
+    struct Plain end
+    InferenceAdapters.parameter_rows(::Plain) =
+        [row(:mean, 0.0, NotCopied(), (-Inf, Inf))]
+    InferenceAdapters.reconstruct_rows(::Plain, x::AbstractVector) =
+        Normal(x[1], 1.0)
+    @test to_wren(Plain(), data) isa parentmodule(Wren.VecModel).Model
+    part = to_wren(Plain())
+    Wren.@wren function larger(part)
+        law = inner ~ part
+        return law
+    end
+    @test larger(part) isa parentmodule(Wren.VecModel).Model
+end
