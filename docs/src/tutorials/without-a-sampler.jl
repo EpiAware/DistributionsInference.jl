@@ -6,7 +6,7 @@
 
 using InferenceAdapters, Distributions, Random
 using InferenceAdapters: from_inference, logdensity, to_logdensity,
-    to_unconstrained, to_wren
+    to_unconstrained, to_wren, uncertain
 using Bijectors
 using AlgebraOfGraphics, CairoMakie
 
@@ -14,9 +14,10 @@ CairoMakie.activate!(type = "png", px_per_unit = 2)
 # ## Set up the fit
 #
 # The data are 50 delays with a shape of 2 and a scale of 1.5.
+# With no names, `uncertain` gives every parameter a default prior.
 # `unconstrained = true` puts the parameters on the whole real line, which both ways need.
 
-template = Gamma(1.0, 1.0)
+template = uncertain(Gamma(1.0, 1.0))
 delays = rand(Xoshiro(1), Gamma(2.0, 1.5), 50)
 
 problem = to_logdensity(template, delays; unconstrained = true);

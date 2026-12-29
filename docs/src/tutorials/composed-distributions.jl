@@ -4,7 +4,7 @@
 # This tutorial fits a hospital pathway, then shares information between districts.
 
 using InferenceAdapters, Distributions, Random
-using InferenceAdapters: from_inference, to_wren
+using InferenceAdapters: @uncertain, from_inference, priors, to_wren
 using ComposedDistributions
 using ComposedDistributions: event, pool
 using Wren, ForwardDiff
@@ -13,15 +13,19 @@ using AlgebraOfGraphics, CairoMakie
 CairoMakie.activate!(type = "png", px_per_unit = 2)
 # ## Say what is unknown
 #
-# [`uncertain`](https://composeddistributions.epiaware.org/dev/lib/public) gives a parameter a prior.
-# Here the shape of each delay is unknown and the scale is fixed.
+# [`@uncertain`](@ref InferenceAdapters.@uncertain) gives a parameter a prior, by its place in the tree.
+# Here the shape of each delay is unknown and the scale is known.
 
-tree = compose(
-    (
-        onset_admit = uncertain(Gamma(2.0, 1.0); alpha = LogNormal(1.0, 0.5)),
-        onset_report = uncertain(Gamma(2.0, 2.0); alpha = LogNormal(1.0, 0.5)),
-    )
-)
+tree = @uncertain compose(
+    (onset_admit = Gamma(2.0, 1.0), onset_report = Gamma(2.0, 2.0))
+) begin
+    onset_admit.alpha ~ LogNormal(1.0, 0.5)
+    onset_report.alpha ~ LogNormal(1.0, 0.5)
+end
+
+# [`priors`](@ref InferenceAdapters.priors) lists both.
+
+priors(tree)
 
 # ## Fit it
 #

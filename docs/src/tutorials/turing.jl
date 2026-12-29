@@ -3,11 +3,11 @@
 # [`to_turing`](@ref InferenceAdapters.to_turing) turns a distribution and its data into a Turing model.
 
 using InferenceAdapters, Distributions
-using InferenceAdapters: from_inference, to_turing
+using InferenceAdapters: @uncertain, from_inference, to_turing
 using DynamicPPL: @addlogprob!, @model, VarInfo, to_submodel
 
-template = with_priors(
-    Weibull(1.5, 5.0); alpha = LogNormal(0.5, 0.5), theta = LogNormal(1.5, 0.5)
+template = @uncertain Weibull(
+    alpha ~ LogNormal(0.5, 0.5), theta ~ LogNormal(1.5, 0.5)
 );
 delays = [1.5, 2.0, 3.2, 1.8, 2.6, 4.1, 5.3]
 

@@ -295,6 +295,32 @@ function _slopes_loglik(law, y)
     return total
 end
 
+# Parts of a model with priors given by name: a delay with a known number, an
+# array with one value known and a joint prior over two others, and a number.
+function named_model()
+    slopes = InferenceAdapters.uncertain(
+        Slopes(4, Normal()), (:slopes, 2) => 0.3,
+        (:slopes, 4) => Distributions.TDist(3),
+        [(:slopes, 1), (:slopes, 3)] =>
+            Distributions.MvNormal([0.1, 0.2], [1.0 0.3; 0.3 0.8])
+    )
+    delay = InferenceAdapters.uncertain(
+        Distributions.Gamma; alpha = LogNormal(0.7, 0.2), theta = 1.5
+    )
+    return InferenceAdapters.uncertain(
+        (; delay, slopes, shift = 1.0, fixed = Normal()),
+        :shift => LogNormal(0.0, 1.0)
+    )
+end
+function _named_loglik(model, data)
+    total = _slopes_loglik(model.slopes, data.values)
+    for y in data.delays
+        total += logpdf(model.delay, y)
+    end
+    return total + logpdf(model.fixed, model.shift)
+end
+_named_data() = (; values = _NORMAL_DATA, delays = [1.0, 2.5, 4.0])
+
 # --- Scenario construction -------------------------------------------------
 
 # ForwardDiff reference gradient for a scenario function.
@@ -607,6 +633,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             (Constant(slopes_prob),), "unconstrained logdensity ($label)"
         )
     end
+
+    named_prob = InferenceAdapters.to_logdensity(
+        named_model(), _named_data(); loglik = _named_loglik
+    )
+    scen(
+        _engine_target, [2.0, 0.3, 0.2, 0.5, 1.2, 0.8], (Constant(named_prob),),
+        "engine logdensity (priors by name)"
+    )
+    scen(
+        _unconstrained_target, [0.5, 0.3, -0.2, 0.5, 0.2, 0.1],
+        (Constant(named_prob),), "unconstrained logdensity (priors by name)"
+    )
 
     normal_prob = InferenceAdapters.to_logdensity(
         NormalFit(0.0, 1.0), _NORMAL_DATA
@@ -1129,6 +1167,19 @@ function _dynamicppl_scenarios(; with_reference::Bool)
             )
         )
     end
+    named_ldf = DynamicPPL.LogDensityFunction(
+        InferenceAdapters.to_turing(
+            named_model(), _named_data(); loglik = _named_loglik
+        ), DynamicPPL.getlogjoint_internal, DynamicPPL.LinkAll()
+    )
+    push!(
+        out,
+        _scenario(
+            _turing_target, [0.5, 0.3, -0.2, 0.5, 0.2, 0.1],
+            (Constant(named_ldf),), "to_turing unconstrained (priors by name)";
+            with_reference = with_reference
+        )
+    )
     # A larger model that uses the law the fit returns.
     counts_ldf = DynamicPPL.LogDensityFunction(
         _counts_model(

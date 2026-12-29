@@ -4,7 +4,7 @@
 # [`to_wren`](@ref InferenceAdapters.to_wren) builds the model from the distribution, so there is no model to write.
 
 using InferenceAdapters, Distributions, Random
-using InferenceAdapters: from_inference, to_wren
+using InferenceAdapters: @uncertain, from_inference, priors, to_wren
 using Wren, ForwardDiff
 using Wren: @addloglikelihood, @wren
 using AlgebraOfGraphics, CairoMakie
@@ -12,11 +12,13 @@ using AlgebraOfGraphics, CairoMakie
 CairoMakie.activate!(type = "png", px_per_unit = 2)
 # ## Choose what to estimate
 #
-# A parameter with a prior is estimated.
+# [`@uncertain`](@ref InferenceAdapters.@uncertain) gives a prior with `~`, and a parameter with a prior is estimated.
+# With `=` it would be a known value.
 
-template = with_priors(
-    Weibull(1.5, 5.0); alpha = LogNormal(0.5, 0.5), theta = LogNormal(1.5, 0.5)
-);
+template = @uncertain Weibull(
+    alpha ~ LogNormal(0.5, 0.5), theta ~ LogNormal(1.5, 0.5)
+)
+priors(template)
 
 # ## Sample
 #
@@ -67,13 +69,13 @@ from_inference(template, chain, mean)
 # ## Use one fit as the prior of another
 #
 # [`to_parameter_distribution`](@ref InferenceAdapters.to_parameter_distribution) gives the fitted parameters as one distribution, which keeps the correlation between them.
-# [`with_priors`](@ref) takes it as the prior of the parameters it names.
+# [`uncertain`](@ref InferenceAdapters.uncertain) takes it as the prior of the parameters it names.
 
 using Bijectors
-using InferenceAdapters: to_parameter_distribution
+using InferenceAdapters: to_parameter_distribution, uncertain
 
 learned = to_parameter_distribution(template, chain)
-updated = with_priors(Weibull(1.5, 5.0), learned)
+updated = uncertain(template, learned)
 
 # A second fit then starts from what the first one learned, without its data.
 
@@ -87,7 +89,6 @@ from_inference(updated, updated_chain, mean)
 # The answer is close to a fit of both sets of delays together, as long as the first fit is close to a normal distribution on the unconstrained scale.
 # For a group of effects fitted in the non-centred form it is not, and the result is too narrow, most of all for the spread of the group.
 # Fit the centred form to pass a result on.
-# In a tree, name the part that the parameters belong to, as in `with_priors(tree, :onset => learned)`.
 
 # ## Use your own likelihood
 #

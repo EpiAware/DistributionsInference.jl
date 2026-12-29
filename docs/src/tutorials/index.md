@@ -38,16 +38,14 @@ Every fit here is the same three steps, whatever the distribution and sampler.
 
 | Step | What you write | What it gives |
 |---|---|---|
-| Declare | [`parameter_rows`](@ref) and [`reconstruct_rows`](@ref InferenceAdapters.reconstruct_rows) on your type | one row per parameter, and a way back from a flat vector |
+| Declare | [`@uncertain`](@ref InferenceAdapters.@uncertain) | a model that knows which parameters to estimate, and their priors |
 | Score | [`to_logdensity`](@ref InferenceAdapters.to_logdensity), [`to_wren`](@ref InferenceAdapters.to_wren), or [`to_turing`](@ref InferenceAdapters.to_turing) | a `LogDensityProblems` problem, a `Wren` model, or a `DynamicPPL` model |
 | Read back | [`from_inference`](@ref InferenceAdapters.from_inference) | the fitted distribution |
 
-Only the first step is written per type, and a distribution from a package that already implements the protocol skips it.
+A type of your own also needs [`parameter_rows`](@ref) and [`reconstruct_rows`](@ref InferenceAdapters.reconstruct_rows), which list its parameters and build it from their values.
 Sampling and optimising are the package's own calls on what the second step returns: `Wren.nuts`, Turing's `sample`, or `Optim.optimize` on the problem from `to_logdensity(...; unconstrained = true)`.
 An object that estimates nothing is refused, since there is no parameter to fit.
-Read [`parameter_rows`](@ref) to see which rows are fixed, and give one a prior in your own method, or with `uncertain` in a composed tree.
-[`with_priors`](@ref) changes the prior of a parameter that is already estimated, and a prior of `nothing` holds it at its value.
-A parameter left out of `with_priors` keeps its default prior, and one left out of `uncertain` is fixed.
+[`priors`](@ref InferenceAdapters.priors) lists what a model estimates and what it takes as known.
 
 ## Tutorials
 
