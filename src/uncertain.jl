@@ -11,6 +11,8 @@ value.
 A row can have a field `default`, `true` where nobody chose its prior, and a
 field `together`, `true` where its values have one prior between them, such as
 probabilities that add to one.
+A field `usual` is the prior that a value gets where [`uncertain`](@ref) is
+given no names, instead of its [`default_prior`](@ref).
 A field `fixed`, `true`, says that [`uncertain`](@ref) cannot change it.
 The default is the [`parameter_rows`](@ref) of `obj`, with what it does not
 estimate as fixed.
@@ -213,7 +215,8 @@ function _with_settings(given)
         shaped(x) = reshape(map(identity, x), size(row.value))
         one_law = allequal(all_of) && !(first(all_of) isa Real)
         prior = one_law ? first(all_of) : shaped(all_of)
-        return (; row..., prior, default = shaped(own))
+        default = allequal(own) ? first(own) : shaped(own)
+        return (; row..., prior, default)
     end
 end
 
@@ -318,11 +321,19 @@ function _all_uncertain(obj)
     given = _given(obj)
     for (r, row) in enumerate(given.rows), i in eachindex(given.settings[r])
         _is_known(given.settings[r][i]) && !_is_fixed_row(row) || continue
-        law = _is_together_row(row) ? _flat_simplex(row.value) :
-            default_prior(row)
-        _set_value!(given, (r, i), law; default = true)
+        _set_value!(given, (r, i), _usual_prior(row, i); default = true)
     end
     return _finish(_unwrapped(obj), given)
+end
+
+# The prior of a value that nobody chose one for.
+function _usual_prior(row, i)
+    usual = get(row, :usual, _is_known(row.prior) ? nothing : row.prior)
+    usual isa AbstractArray && (usual = usual[i])
+    usual isa Distributions.Distribution && return usual
+    _is_together_row(row) && return _flat_simplex(row.value)
+    row.value isa Real && return default_prior(row)
+    return default_prior(merge(row, (; value = row.value[i])))
 end
 
 # `(path, setting)` for each thing given, where the path of a joint prior is its
@@ -380,11 +391,23 @@ end
 _path_at(paths, (r, i)) = _shown_path(paths[r][i])
 
 # The values that a path means. The name of a row means all of it.
-_reached(written, rows, paths) = [
-    (r, i) for r in eachindex(rows) for i in eachindex(paths[r])
-        if written == _row_path(rows[r]) ||
-        any(path -> _means(written, path), _all_paths(paths[r][i]))
-]
+function _reached(written, rows, paths)
+    is_row(r) = written == _row_path(rows[r])
+    found = [
+        (r, i) for r in eachindex(rows) for i in eachindex(paths[r])
+            if is_row(r) ||
+            any(path -> _means(written, path), _all_paths(paths[r][i]))
+    ]
+    owners = unique(map(first, found))
+    length(owners) > 1 && any(is_row, owners) && _throw_two(written)
+    return found
+end
+@noinline _throw_two(path) = throw(
+    ArgumentError(
+        "`$(_path_text(path))` is the name of two things in the model. " *
+            "Rename one of them"
+    )
+)
 
 function _check_reached(obj, rows, paths, lines, reached)
     inner = _inner_names(obj)
@@ -510,7 +533,7 @@ _split_path(name) = Tuple(
     more = length(known) > 20 ? ", and $(length(known) - 20) more" : ""
     throw(
         ArgumentError(
-            "there is no `$(_path_text(written))` in $(_kind(obj)). " *
+            "there is no `$(_path_text(written))`. " *
                 "$(path_hint(obj, written))There is: " *
                 join(first(known, 20), ", ") * more
         )

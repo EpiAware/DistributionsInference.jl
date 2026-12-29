@@ -89,7 +89,7 @@ end
         end
     )
     @test occursin(
-        "no `shape` in Gamma. There is: alpha, theta", message() do
+        "no `shape`. There is: alpha, theta", message() do
             uncertain(Gamma(2.0, 1.0); shape = law)
         end
     )
@@ -149,6 +149,51 @@ end
         end
     )
     @test !occursin("place.z", message(() -> uncertain(risk; plaice = a)))
+
+    # A name for two things is refused, and not given to both.
+    struct Twice end
+    InferenceAdapters.parameter_rows(::Twice) = [
+        row(:coef, [0.0], Normal(), (-Inf, Inf)),
+        row(:slopes, zeros(2), Normal(), (-Inf, Inf)),
+    ]
+    InferenceAdapters.value_paths(::Twice, row) =
+        row.name === :coef ? [(:coef,)] : [(:a,), (:coef,)]
+    @test occursin(
+        "the name of two things", message() do
+            uncertain(Twice(); coef = a)
+        end
+    )
+end
+
+@testitem "uncertain: with no names, each value gets its usual prior" setup = [
+    Fits, Named,
+] begin
+    # Known values go back to the prior that the type gave them.
+    held = uncertain(risk, :week => 0.3, (:place, :σ) => 0.1)
+    @test listed(uncertain(held))[5:6] ==
+        [
+        "week ~ $(Normal())    # default",
+        "place.σ ~ $(Exponential(0.5))    # default",
+    ]
+
+    struct Known end
+    usual = [Normal(0.0, 0.1), Normal(0.0, 0.2)]
+    InferenceAdapters.parameter_rows(::Known) = [
+        row(:a, [1.0, 2.0], Normal(), (-Inf, Inf)),
+        row(:b, [1.0, 2.0], Normal(), (-Inf, Inf)),
+    ]
+    InferenceAdapters.reconstruct_rows(::Known, x::AbstractVector) = x
+    InferenceAdapters.named_rows(d::Known) = map(parameter_rows(d)) do r
+        r = merge(r, (; prior = r.value))
+        r.name === :a ? (; r..., usual) : r
+    end
+    model = uncertain(Known())
+    @test [r.prior for r in estimated_rows(model)] ==
+        [usual, [Normal(1.0, 1.0), Normal(2.0, 2.0)]]
+    @test [r.default for r in InferenceAdapters.named_rows(model)] ==
+        [true, true]
+    @test reconstruct_rows(uncertain(Known(), :a => usual[1]), [5.0, 6.0]) ==
+        [5.0, 6.0, 1.0, 2.0]
 end
 
 @testitem "uncertain: the density of a part-known array" setup = [
