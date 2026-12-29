@@ -25,14 +25,18 @@ end
     for (layer, laws, start, new, names, values) in (
             (shift, (gamma, gamma_new), [], [], [], []),
             (d -> weight(d, 5.0), (gamma, gamma_new), [], [], [], []),
-            (d -> thin(d, 0.3), (gamma, gamma_new), [], [], [:thin], [0.3]),
             (
-                d -> thin(shift(d), 0.4), (gamma, gamma_new), [], [],
+                (d, p) -> thin(d, p), (gamma, gamma_new), [0.3], [0.6],
+                [:thin], [0.3],
+            ),
+            (
+                (d, p) -> thin(shift(d), p), (gamma, gamma_new), [0.4], [0.7],
                 [:thin], [0.4],
             ),
             # The outer factor comes first.
             (
-                d -> thin(thin(d, 0.3), 0.5), (gamma, gamma_new), [], [],
+                (d, outer, inner) -> thin(thin(d, inner), outer),
+                (gamma, gamma_new), [0.5, 0.3], [0.8, 0.6],
                 [:thin_1, :thin_2], [0.5, 0.3],
             ),
             (
@@ -170,7 +174,6 @@ end
     prob = b -> ccdf(b, 1.0)
     for wrap in (
             cumulative, d -> series_transform(d, double),
-            d -> thin(cumulative(d), 0.5),
             d -> conditioned_on(d, above_one; prob = prob, max_tries = 50),
         )
         @test reconstruct_rows(wrap(base), x) == wrap(rebuilt)

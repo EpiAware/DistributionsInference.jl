@@ -56,8 +56,13 @@ end
 
 # Whether the numbers of an object are known unless they are given a prior,
 # whatever prior its rows have.
-_is_plain(obj) = false
-_is_plain(d::Distributions.UnivariateDistribution) = _is_family(d)
+_is_plain(obj) = !_has_own_rows(obj) && _is_family(obj)
+_has_own_rows(obj) = !(
+    which(parameter_rows, Tuple{typeof(obj)}) in (
+        which(parameter_rows, Tuple{Any}),
+        which(parameter_rows, Tuple{Distributions.UnivariateDistribution}),
+    )
+)
 
 @doc "
 
@@ -103,8 +108,8 @@ end
 
 # --- The wrapper --------------------------------------------------------------
 
-# Any other object with the priors and known values that `uncertain` gave it, and
-# what a fit makes of a distribution with unknown parameters.
+# Any other object with the priors and known values that `uncertain` gave it,
+# and what a fit makes of a distribution with unknown parameters.
 #
 # - `obj`: the object.
 # - `given`: its named rows and the setting of each value, for `priors`.
@@ -169,7 +174,8 @@ model_priors(u::UncertainModel) = model_priors(u.obj)
 extra_logprior(u::UncertainModel, law, x, state) =
     _joint_logprior(u.joint, x) + _own_extra(u.joint, u, law, x, state)
 _kind(u::UncertainModel) = _kind(u.obj)
-_check_records(u::UncertainModel, data::AbstractVector) = _check_records(u.obj, data)
+_check_records(u::UncertainModel, data::AbstractVector) =
+    _check_records(u.obj, data)
 _prepare_default_loglik_data(u::UncertainModel, data) =
     _prepare_default_loglik_data(u.obj, data)
 # A joint prior over all that is unknown is the whole prior.
@@ -306,10 +312,11 @@ end
 # It is `nothing` where a distribution cannot say all that is given: a joint
 # prior, a prior for an array, or known values in a type that has priors of its
 # own for them.
-_uncertain_law(obj, given) = nothing
 function _uncertain_law(
-        d::Union{Distributions.UnivariateDistribution, _Number}, given
+        d, given
     )
+    d isa Union{Distributions.UnivariateDistribution, _Number} ||
+        _is_plain(d) || return nothing
     isempty(given.shared) || return nothing
     rows = filter(!_is_fixed_row, given.rows)
     all(row -> row.value isa Real, rows) || return nothing
@@ -468,7 +475,8 @@ function _add_change!(changes, outer, law)
             "`$law` has no name. Write what it is for, as in `:mu => $law`"
         )
     )
-    return push!(changes, ((outer..., _Together(collect(parameter_names(law)))), law))
+    names = _Together(collect(parameter_names(law)))
+    return push!(changes, ((outer..., names), law))
 end
 _is_together(path) = !isempty(path) && last(path) isa _Together
 
@@ -850,9 +858,9 @@ end
 
 Call a function that builds a distribution, with unknown parameters.
 
-`uncertain(f, args...)` calls `f`, such as a modifier of a delay, with a value of
-the prior for each argument `name => prior`, and then gives that parameter of the
-result its prior.
+`uncertain(f, args...)` calls `f`, such as a modifier of a delay, with a value
+of the prior for each argument `name => prior`, and then gives that parameter of
+the result its prior.
 A named argument goes where it is written, or by keyword where `f` has no method
 that takes it there.
 "
@@ -864,7 +872,10 @@ function uncertain(f::Function, arg, args...; keywords...)
     law = if applicable(f, in_place...)
         f(in_place...; keywords...)
     else
-        named = (only(_path(first(a))) => value(a) for a in all_args if is_named(a))
+        named = (
+            only(_path(first(a))) => value(a)
+                for a in all_args if is_named(a)
+        )
         f(filter(!is_named, all_args)...; named..., keywords...)
     end
     return uncertain(law, filter(is_named, all_args)...)

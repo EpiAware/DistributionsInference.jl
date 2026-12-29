@@ -13,9 +13,11 @@ module InferenceAdaptersReparameterisedDistributionsExt
 using ReparameterisedDistributions: ReparameterisedDistributions,
     Reparameterised, parameter_support, reparameterise
 using InferenceAdapters: InferenceAdapters, _kind
-import InferenceAdapters: _is_plain, parameter_rows, reconstruct_rows
+import InferenceAdapters: _is_family, _is_plain, parameter_rows,
+    reconstruct_rows
 
 _is_plain(::Reparameterised) = true
+_is_family(::Reparameterised) = false
 
 function parameter_rows(d::Reparameterised{D, names, N}) where {D, names, N}
     supports = parameter_support(D, Val(names))

@@ -70,10 +70,64 @@ end
     @test logdensity(prob, [0.4]) ≈ sum(logpdf.(Binomial(10, 0.4), [2, 4]))
 end
 
-@testitem "a law needs a known range for each parameter" setup = [Fits] begin
-    @test_throws ["ArgumentError", "mu", "param_supports"] parameter_rows(
+@testitem "a parameter with no known range needs a prior of its own" setup = [
+    Fits,
+] begin
+    using InferenceAdapters: uncertain
+
+    @test_throws ["`mu` is not known", "param_supports"] uncertain(
         VonMises(0.0, 1.0)
     )
+    law = uncertain(VonMises(0.0, 1.0); mu = Normal())
+    prob = to_logdensity(law, [0.1, 0.4])
+    @test logdensity(prob, [0.3]) ≈
+        logpdf(Normal(), 0.3) + sum(logpdf.(VonMises(0.3, 1.0), [0.1, 0.4]))
+
+    # A type that is not a distribution says that its values are parameters.
+    struct Pair2{A, B}
+        a::A
+        b::B
+    end
+    Distributions.params(d::Pair2) = (d.a, d.b)
+    Distributions.logpdf(d::Pair2, x::Real) = logpdf(Gamma(d.a, d.b), x)
+    @test_throws "no `parameter_rows`" uncertain(Pair2(2.0, 1.0); a = Gamma())
+    InferenceAdapters.param_supports(::Pair2) = ((0.0, Inf), (0.0, Inf))
+    law = uncertain(Pair2(2.0, 1.0); a = Gamma())
+    @test law isa InferenceAdapters.Uncertain
+    @test reconstruct_rows(law, [3.0]) == Pair2(3.0, 1.0)
+end
+
+@testitem "a law inside another keeps what is around it" setup = [Fits] begin
+    using ComposedDistributions: from_event
+    using InferenceAdapters: uncertain
+    using ModifiedDistributions: affine, thin, thin_factors
+
+    for wrap in (
+            d -> 2 * d + 1.0, d -> censored(d; upper = 3.0),
+            d -> censored(d, 0.5, 3.0), d -> from_event(:onset, d),
+        )
+        law = uncertain(wrap(Gamma(2.0, 1.0)); alpha = Exponential())
+        @test string(reconstruct_rows(law, [3.0])) ==
+            string(wrap(Gamma(3.0, 1.0)))
+    end
+    for wrap in (d -> 2 * d + 1.0, d -> censored(d; upper = 3.0))
+        prob = to_logdensity(
+            uncertain(wrap(Gamma(2.0, 1.0)); alpha = Exponential()), [1.5, 3.0]
+        )
+        @test logdensity(prob, [3.0]) ≈ logpdf(Exponential(), 3.0) +
+            sum(logpdf.(wrap(Gamma(3.0, 1.0)), [1.5, 3.0]))
+    end
+
+    # The chance of a thinned delay is a parameter like the others.
+    once = uncertain(thin(Gamma(2.0, 1.0), 0.3); thin = Beta(2.0, 2.0))
+    @test names_of(estimated_rows(once)) == [:thin]
+    @test thin_factors(reconstruct_rows(once, [0.6])) == (0.6,)
+    twice = affine(thin(thin(Gamma(2.0, 1.0), 0.3), 0.5); scale = 2.0)
+    names = names_of(parameter_rows(twice))
+    @test thin_factors(reconstruct_rows(twice, [2.0, 1.0, 0.6, 0.7])) ==
+        (0.6, 0.7)
+    inner = uncertain(twice, names[4] => Beta(2.0, 2.0))
+    @test thin_factors(reconstruct_rows(inner, [0.9])) == (0.5, 0.9)
 end
 
 @testitem "a law with a prior for each unknown is fitted by every route" setup =

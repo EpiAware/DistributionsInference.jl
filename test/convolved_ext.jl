@@ -241,5 +241,6 @@ end
     # A record with no probability still gives a score of -Inf.
     impossible = to_logdensity(uncertain(laws[1]), [3, -1, 3, 3])
     @test logdensity(impossible, [4.0, 2.0]) == -Inf
-    @test logdensity(to_logdensity(uncertain(laws[1]), Int[]), [4.0, 2.0]) isa Real
+    none = to_logdensity(uncertain(laws[1]), Int[])
+    @test logdensity(none, [4.0, 2.0]) isa Real
 end

@@ -93,7 +93,7 @@ round.((score(Normal(0, 1)), score(each)); digits = 3)
 function parameter_rows(obj)
     inner = _inner(obj)
     inner === nothing || return parameter_rows(inner)
-    return _throw_no_rows(obj)
+    return _is_family(obj) ? _family_rows(obj) : _throw_no_rows(obj)
 end
 
 @noinline function _throw_no_rows(obj)

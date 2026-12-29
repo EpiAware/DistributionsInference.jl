@@ -360,7 +360,8 @@ end
     text = "joint law of (alpha, theta) from 200 draws"
     @test sprint(show, law) == text
     template = uncertain(Gamma(2.0, 1.0), law)
-    @test sprint(show, MIME("text/plain"), InferenceAdapters.priors(template)) ==
+    listed = InferenceAdapters.priors(template)
+    @test sprint(show, MIME("text/plain"), listed) ==
         "(alpha, theta) ~ $text"
     prob = to_logdensity(template, data)
     shown = sprint(show, MIME"text/plain"(), prob)

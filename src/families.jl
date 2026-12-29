@@ -95,6 +95,7 @@ InferenceAdapters.param_supports(LogNormal(1.5, 0.4))
 function param_supports(d)
     known = _supports_of_leaf(d, nothing)
     known === nothing || return known
+    d isa Distributions.UnivariateDistribution || return nothing
     return map(_ -> nothing, Distributions.params(d))
 end
 # A range given to ComposedDistributions for a leaf of a tree counts here too:

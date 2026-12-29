@@ -572,8 +572,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     shape_scale = Gamma(2.0, 1.5)
     for (label, obj, law, data, point) in (
             (
-                "Gamma", shape_scale, law_near(shape_scale, [0.7, 0.3]),
-                _GAMMA_DATA, [2.2, 1.3],
+                "Gamma", shape_scale,
+                law_near(_unknown(shape_scale), [0.7, 0.3]), _GAMMA_DATA, [2.2, 1.3],
             ),
             (
                 "Beta", UnitIntervalFit(0.4, 5.0),
@@ -606,7 +606,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                         ),
                     )
                 ),
-                :second => law_near(shape_scale, [0.7, 0.3]), _COMPOSED_DATA,
+                :second => law_near(_unknown(shape_scale), [0.7, 0.3]),
+                _COMPOSED_DATA,
                 [2.0, 2.2, 1.3],
             ),
         )
@@ -781,7 +782,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             ),
             ("Binomial, trials fixed", Binomial(9, 0.4), [0.3], _COUNT_DATA),
         )
-        prob = InferenceAdapters.to_logdensity(d, data)
+        prob = InferenceAdapters.to_logdensity(_unknown(d), data)
         scen(
             _engine_target, x, (Constant(prob),),
             "built-in rows engine logdensity ($name)"
@@ -805,7 +806,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _unknown(thin(Gamma(2.0, 1.5), 0.7)), _GAMMA_DATA
     )
     scen(
-        _engine_target, [2.2, 1.3], (Constant(thin_prob),),
+        _engine_target, [2.2, 1.3, 0.6], (Constant(thin_prob),),
         "modified leaf engine logdensity (thinned Gamma)"
     )
 
@@ -910,7 +911,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     for (label, sizes) in (
             ("counted", [7, 0, 3, 7, 0, 7, 3, 0]), ("each once", [4, 0, 9]),
         )
-        prob = InferenceAdapters.to_logdensity(clusters, sizes)
+        prob = InferenceAdapters.to_logdensity(_unknown(clusters), sizes)
         scen(
             _engine_target, [1.7, 0.4, 1.2], (Constant(prob),),
             "compound engine logdensity (cluster sizes, $label)"
@@ -1001,7 +1002,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # --- A lowered phase-type leaf: rates rebuilt into a sub-generator ------
     phase_type = PhaseTypeDist(PhaseType([1.0, 0.0], [-2.0 2.0; 0.0 -2.0]), 1.0)
     phase_type_prob = InferenceAdapters.to_logdensity(
-        phase_type, _GAMMA_DATA
+        _unknown(phase_type), _GAMMA_DATA
     )
     scen(
         _engine_target, [2.2, 1.3], (Constant(phase_type_prob),),

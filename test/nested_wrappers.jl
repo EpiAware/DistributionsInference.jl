@@ -4,7 +4,8 @@
 @testsnippet Nested begin
     using CensoredDistributions, ConvolvedDistributions, ModifiedDistributions
     using ComposedDistributions: pool, sequential, shared, uncertain
-    row_names(d) = names_of(estimated_rows(d))
+    # Those of a fit, which takes the chance of a thinned delay as known.
+    row_names(d) = names_of(estimated_rows(InferenceAdapters._ready(d)))
 end
 
 @testitem "a pooled parameter is kept inside another law" setup = [

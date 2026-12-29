@@ -19,9 +19,11 @@ module InferenceAdaptersLoweredDistributionsExt
 using LoweredDistributions: LoweredDistributions, CTMC, Coxian, ErlangChain,
     PhaseType, PhaseTypeDist
 using InferenceAdapters: InferenceAdapters
-import InferenceAdapters: _is_plain, parameter_rows, reconstruct_rows
+import InferenceAdapters: _is_family, _is_plain, parameter_rows,
+    reconstruct_rows
 
 _is_plain(::Union{ErlangChain, Coxian, CTMC, PhaseType, PhaseTypeDist}) = true
+_is_family(::PhaseTypeDist) = false
 
 # An estimated row under the default prior of its kind.
 function _estimated(name::Symbol, value, support)

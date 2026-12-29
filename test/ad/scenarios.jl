@@ -359,3 +359,46 @@ end
         gradient, tape, [4.0, 1.0]
     )
 end
+
+# With no `adtype`, Wren uses Enzyme in reverse, in its strict mode.
+@testitem "Wren samples a likelihood over a table with its own backend" tags = [
+    :ad, :enzyme, :enzyme_reverse,
+] setup = [ADHelpers] begin
+    using InferenceAdapters
+    using InferenceAdapters: @uncertain, from_inference, to_wren
+    using InferenceAdapters.Distributions: Exponential, Gamma, LogNormal,
+        Normal, logpdf, mean, std
+    using Random: Xoshiro
+
+    # What studies report of a delay, with gaps.
+    studies = (;
+        n = [100, 200, 150], mean = [4.0, missing, 4.2],
+        sd = [2.1, 1.9, missing],
+    )
+    function loglik(law, table)
+        total = 0.0
+        for i in eachindex(table.n)
+            middle, spread = table.mean[i], table.sd[i]
+            ismissing(middle) || (
+                total += logpdf(
+                    Normal(mean(law), std(law) / sqrt(table.n[i])), middle
+                )
+            )
+            ismissing(spread) ||
+                (total += logpdf(Normal(std(law), 0.2), spread))
+        end
+        return total
+    end
+    shape = LogNormal(1.0, 0.5)
+    for delay in (
+            @uncertain(Gamma(alpha ~ shape, theta ~ Exponential())),
+            @uncertain(LogNormal(mu ~ Normal(1.5, 0.5), sigma ~ Exponential())),
+            @uncertain(Gamma(alpha ~ shape, theta = 1.0)),
+        )
+        chain = Wren.nuts(
+            Xoshiro(1), to_wren(delay, studies; loglik), 200, 1;
+            progress = false
+        )
+        @test mean(from_inference(delay, chain, mean)) ≈ 4.1 rtol = 0.1
+    end
+end

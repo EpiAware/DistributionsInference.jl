@@ -1,12 +1,19 @@
 # The fit protocol for standard `Distributions.jl` families, so a plain
 # `Gamma`, `LogNormal`, ... is fittable without hand-written methods.
 #
-# Whether `d` is a plain law with known ranges. A wrapper is not, as rebuilding
-# the law inside it would lose the wrapper.
-_is_family(d) = false
-function _is_family(d::Distributions.UnivariateDistribution)
-    return _inner(d) === nothing && all(!isnothing, param_supports(d))
+# Whether `d` is a plain law, made of its parameters and nothing else. A wrapper
+# is not, as rebuilding the law inside it would lose the wrapper. A type that is
+# not a distribution says that it is one by having a method of `param_supports`.
+function _is_family(d)
+    _inner(d) === nothing || return false
+    supports = param_supports(d)
+    return supports !== nothing && all(!isnothing, supports)
 end
+_is_family(d::Distributions.UnivariateDistribution) =
+    _inner(d) === nothing && !_holds_law(d) &&
+    _all_real(typeof(Distributions.params(d)))
+_is_family(::Distributions.AbstractMixtureModel) = false
+_all_real(::Type{P}) where {P} = all(T -> T <: Real, fieldtypes(P))
 
 # Whether each parameter can be estimated, as a `Val`. A sampler moves in real
 # numbers, so a parameter whose field is declared as an integer, such as the
@@ -41,9 +48,8 @@ is the parameter's own admissible domain and its `prior` is
 parameter as known until then. One that has to be an integer, such as the number
 of trials of a `Binomial`, is always known.
 
-A law with an unknown range is an `ArgumentError`. Give its type a
-[`param_supports`](@ref) method, or implement `parameter_rows` and
-`reconstruct_rows` for it.
+A parameter whose range is not known has no default prior, so it needs one of
+its own or a [`param_supports`](@ref) method for the type.
 
 # Arguments
 - `d`: the distribution.
@@ -70,16 +76,24 @@ function parameter_rows(d::Distributions.UnivariateDistribution)
     d isa Distributions.AbstractMixtureModel && _throw_mixture(d)
     inner = _inner(d)
     inner === nothing || return parameter_rows(inner)
-    _is_family(d) || !_holds_law(d) || _throw_no_rows(d)
+    _is_family(d) || _throw_no_rows(d)
+    return _family_rows(d)
+end
+function _family_rows(d)
     return map(
         param_names(d), Distributions.params(d), param_supports(d),
         _estimable(d)
     ) do name, value, support, estimable
         row = (; name, value, prior = nothing, support)
-        return estimable === Val(true) ?
-            merge(row, (; prior = default_prior(row))) : row
+        estimable === Val(true) || return row
+        prior = support === nothing ? _NoDefault() : default_prior(row)
+        return merge(row, (; prior))
     end
 end
+
+# In place of the default prior of a parameter whose range is not known. Only a
+# prior that is given to it can be fitted.
+struct _NoDefault end
 
 # A wrapper with no methods of its own, whose parameters are not those of a law.
 _holds_law(d) =
@@ -128,6 +142,16 @@ function _is_law(obj)
     return inner === nothing || _is_law(inner)
 end
 _is_law(d::Distributions.Uniform) = d.a < d.b
+
+# A law scaled and shifted by numbers.
+_inner(d::Distributions.AffineDistribution) = d.ρ
+reconstruct_rows(d::Distributions.AffineDistribution, x::AbstractVector) =
+    Distributions.AffineDistribution(d.μ, d.σ, reconstruct_rows(d.ρ, x))
+
+# A law censored to an interval.
+_inner(d::Distributions.Censored) = d.uncensored
+reconstruct_rows(d::Distributions.Censored, x::AbstractVector) =
+    Distributions.censored(reconstruct_rows(d.uncensored, x), d.lower, d.upper)
 
 # A truncated law is fitted through the law it truncates.
 _inner(d::Distributions.Truncated) = d.untruncated

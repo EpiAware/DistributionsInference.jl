@@ -37,12 +37,43 @@ _support_kind(
 _support_kind(::Type{L}) where {L} =
     eltype(L) <: Integer ? Distributions.Discrete : Distributions.Continuous
 
-# A prior that nobody chose, so that a list of priors can say so.
+@doc "
+
+A prior that nobody chose, which a list of priors marks as a default.
+
+# Fields
+- `law`: the prior, which [`prior_law`](@ref) gives.
+"
 struct DefaultPrior{D}
     law::D
 end
-_law_of_spec(spec) = spec
-_law_of_spec(spec::DefaultPrior) = spec.law
+
+@doc "
+
+The prior itself, without the mark of one that nobody chose.
+
+[`uncertain`](@ref) marks the default priors in [`uncertain_specs`](@ref), and
+`prior_law(spec)` takes the mark off.
+Any other prior is returned as it is.
+
+# Arguments
+- `spec`: one of the priors of `uncertain_specs`.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions
+using InferenceAdapters: prior_law, uncertain, uncertain_specs
+
+specs = uncertain_specs(uncertain(Normal(0.0, 1.0)))
+prior_law(specs.mu)
+
+# output
+
+Normal{Float64}(μ=0.0, σ=1.0)
+```
+"
+prior_law(spec) = spec
+prior_law(spec::DefaultPrior) = spec.law
 Base.show(io::IO, spec::DefaultPrior) = print(io, spec.law)
 
 @doc "
@@ -107,7 +138,7 @@ function _with_specs(rows, specs, field = (;))
         spec === nothing && return row
         default = haskey(field, :default) ?
             (; default = spec isa DefaultPrior) : (;)
-        return (; row..., prior = _law_of_spec(spec), default...)
+        return (; row..., prior = prior_law(spec), default...)
     end
 end
 parameter_rows(d::Uncertain) = _with_specs(
@@ -171,7 +202,7 @@ Distributions.insupport(d::Uncertain, x::Real) =
 Distributions.sampler(d::Uncertain) = d
 Base.rand(rng::Random.AbstractRNG, d::Uncertain) = rand(
     rng, reconstruct_rows(
-        d, [rand(rng, _law_of_spec(spec)) for spec in values(d.specs)]
+        d, [rand(rng, prior_law(spec)) for spec in values(d.specs)]
     )
 )
 EpiAwareADTools.map_params(g::G, d::Uncertain) where {G} =
@@ -186,7 +217,8 @@ EpiAwareADTools.map_params(g::G, d::Uncertain) where {G} =
     )
 )
 for f in (:logpdf, :pdf, :cdf, :logcdf, :ccdf, :logccdf, :quantile)
-    @eval Distributions.$f(d::Uncertain, ::Real) = _throw_unknown(d, $(QuoteNode(f)))
+    @eval Distributions.$f(d::Uncertain, ::Real) =
+        _throw_unknown(d, $(QuoteNode(f)))
 end
 # These would answer from the range of the template alone.
 for f in (:logpdf, :pdf, :cdf, :logcdf, :ccdf, :logccdf)

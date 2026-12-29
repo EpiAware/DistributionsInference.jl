@@ -101,6 +101,13 @@ _is_member(t, i) = t.prior[i] isa ComposedDistributions.CentredPoolPrior ||
 # through the tree it wraps, and the truncation is put back on the rebuilt tree.
 _inner(d::ComposedDistributions.TruncatedTree) = d.tree
 
+# A delay that starts at a named event.
+_inner(d::ComposedDistributions.FromEvent) = d.dist
+reconstruct_rows(
+    d::ComposedDistributions.FromEvent{name}, x::AbstractVector
+) where {name} =
+    ComposedDistributions.from_event(name, reconstruct_rows(d.dist, x))
+
 # A chain truncated or censored on its total time keeps its tree until its
 # uncertain parameters have values.
 _inner(d::ComposedDistributions._LoweredTime) = d.tree
@@ -216,7 +223,7 @@ end
 
 # A range that a leaf type has for use in a tree. A wrapper has none, as
 # rebuilding the law inside it would lose the wrapper.
-function _supports_of_leaf(d, ::Nothing)
+function _supports_of_leaf(d::Distributions.UnivariateDistribution, ::Nothing)
     ComposedDistributions.free_leaf(d) === d || return nothing
     return ComposedDistributions.param_supports(d)
 end

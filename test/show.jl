@@ -34,9 +34,9 @@ end
         rows = [row(:alpha, 2.0, prior)]
         @test_throws "prior of :alpha" to_logdensity(rows, data)
     end
-    @test_throws ["`alpha` takes", "got $LogNormal"] InferenceAdapters.uncertain(
-        law; alpha = LogNormal
-    )
+    @test_throws ["`alpha` takes", "got $LogNormal"] begin
+        InferenceAdapters.uncertain(law; alpha = LogNormal)
+    end
     @test_throws "not its type: `Gamma`" to_logdensity(Gamma, data)
     @test_throws "every parameter of `Gamma` is known" to_logdensity(law, data)
     @test_throws "`from_inference(prob, x)`" from_inference(law, [2.0, 1.0])

@@ -16,16 +16,17 @@ end
         :InferenceAdapters, :parameter_rows,
     ]
     @test sort(setdiff(all_names, exported)) == [
-        Symbol("@uncertain"), :Cell, :FitLogDensity, :Level,
+        Symbol("@uncertain"), :Cell, :DefaultPrior, :FitLogDensity, :Level,
         :ParameterDistribution, :Priors, :Uncertain, :UnconstrainedLogDensity,
-        :default_loglik, :default_prior, :estimated_rows,
-        :extra_logprior, :extra_prior_state, :flat_priors, :from_inference,
-        :is_prior, :logdensity, :model_priors, :named_rows, :observations, :param_names,
-        :param_supports, :parameter_names, :path_hint, :prior_limits, :priors,
-        :reconstruct_rows, :reported_parameters, :template, :to_chain,
-        :to_constrained, :to_logdensity, :to_parameter_distribution,
-        :to_parameters, :to_turing, :to_unconstrained, :to_wren, :uncertain, :uncertain_specs,
-        :value_paths, :with_named_rows,
+        :default_loglik, :default_prior, :estimated_rows, :extra_logprior,
+        :extra_prior_state, :flat_priors, :from_inference, :is_prior,
+        :logdensity, :model_priors, :named_rows, :observations, :param_names,
+        :param_supports, :parameter_names, :path_hint, :prior_law,
+        :prior_limits, :priors, :reconstruct_rows, :reported_parameters,
+        :template, :to_chain, :to_constrained, :to_logdensity,
+        :to_parameter_distribution, :to_parameters, :to_turing,
+        :to_unconstrained, :to_wren, :uncertain, :uncertain_specs, :value_paths,
+        :with_named_rows,
     ]
 end
 

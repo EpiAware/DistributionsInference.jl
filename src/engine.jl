@@ -308,7 +308,8 @@ _group_read(group, k, x) =
 
 # With and without the priors are two functions, because Enzyme cannot follow a
 # problem built from rows that may have one of two types.
-FitLogDensity(given, data, loglik) = _assemble_with_priors(_ready(given), data, loglik)
+FitLogDensity(given, data, loglik) =
+    _assemble_with_priors(_ready(given), data, loglik)
 _assemble_with_priors(obj, data, loglik) = _assemble(
     obj, data, loglik, estimated_rows(obj), extra_prior_state(obj), true
 )
