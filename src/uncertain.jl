@@ -73,20 +73,29 @@ _index(i::CartesianIndex{1}) = i[1]
 
 # --- An object with its priors ------------------------------------------------
 
-struct Uncertain{O, R <: AbstractVector{<:NamedTuple}, F <: AbstractVector{<:NamedTuple}, H, J <: Tuple}
+struct Uncertain{O, S, F, H, J <: Tuple}
     obj::O
     # Every value with its setting, for `priors`.
-    rows::R
-    settings::Vector{Vector{Any}}
-    defaults::Vector{Vector{Bool}}
+    seen::S
     # What a fit reads.
     free::F
     held::H
     joint::J
 end
 
-parameter_rows(u::Uncertain) = u.free
-estimated_rows(u::Uncertain) = u.free
+_scored(obj) = obj
+_scored(u::Uncertain) =
+    Uncertain(u.obj, nothing, _Aside(u.free), u.held, u.joint)
+# Rows that a problem keeps for reading results and printing, and not for its
+# density. Mooncake goes through all that a problem holds for each gradient, and
+# its extension says that there is nothing to do here.
+struct _Aside{T}
+    rows::T
+end
+_rows_of(rows) = rows
+_rows_of(aside::_Aside) = aside.rows
+parameter_rows(u::Uncertain) = _rows_of(u.free)
+estimated_rows(u::Uncertain) = _rows_of(u.free)
 reconstruct_rows(u::Uncertain, x::AbstractVector) =
     reconstruct_rows(u.obj, _with_held(u.held, x))
 extra_prior_state(u::Uncertain) = extra_prior_state(u.obj)
@@ -119,7 +128,7 @@ function _settings(d::Distributions.UnivariateDistribution)
     return rows, [Any[row.value] for row in rows], [[false] for _ in rows]
 end
 _settings(u::Uncertain) =
-    u.rows, map(copy, u.settings), map(copy, u.defaults)
+    u.seen.rows, map(copy, u.seen.settings), map(copy, u.seen.defaults)
 
 function uncertain(obj, given...; named...)
     changes = _changes(given, named)
@@ -218,10 +227,11 @@ function _build(obj, rows, settings, defaults, joints)
     end
     held = all(is_free) ? nothing : _HeldValues(Symbol[], values, findall(is_free))
     free = map(identity, free)
-    isempty(joints) && return Uncertain(obj, rows, settings, defaults, free, held, ())
+    seen = (; rows, settings, defaults)
+    isempty(joints) && return Uncertain(obj, seen, free, held, ())
     laws = [_named_law(law, path[1]) for (path, law) in joints]
     covered = map(row -> any(l -> row.name in parameter_names(l), laws) ? merge(row, (; prior = nothing)) : row, free)
-    return Uncertain(obj, rows, settings, defaults, map(identity, covered), held, _locate(covered, laws))
+    return Uncertain(obj, seen, map(identity, covered), held, _locate(covered, laws))
 end
 _as_vec(v::Real) = [v]
 _as_vec(v) = vec(v)
@@ -388,6 +398,7 @@ estimated_rows(m::_Model) = estimated_rows(m.parts)
 parameter_rows(m::_Model) = estimated_rows(m.parts)
 _settled(part, ::Nothing, x) = part
 _settled(part, at, x) = reconstruct_rows(part, x[at])
+_scored(m::_Model) = _Model(map(_scored, m.parts), m.at)
 reconstruct_rows(m::_Model, x::AbstractVector) =
     map((part, at) -> _settled(part, at, x), m.parts, m.at)
 extra_prior_state(m::_Model) = map((part, at) -> at === nothing ? nothing : extra_prior_state(part), m.parts, m.at)

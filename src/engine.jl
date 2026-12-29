@@ -325,7 +325,7 @@ function _assemble(obj, data, loglik, rows, extra_state, priors)
     concrete_fields = _concrete_field_candidates(typeof(obj), rows)
     scored_data = _prepare_scored_data(obj, data, loglik)
     return FitLogDensity(
-        obj, data, loglik, scored_data, flat_priors, slots,
+        _scored(obj), data, loglik, scored_data, flat_priors, slots,
         _group_priors(flat_priors, slots), _flat_bounds(rows, flat_priors),
         extra_state, concrete_fields, priors
     )
