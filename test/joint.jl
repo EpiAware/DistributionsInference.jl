@@ -234,6 +234,49 @@ end
     end
 end
 
+@testitem "a joint law is refused where its values are other things" setup = [
+    Fits, Fitted, Trees,
+] begin
+    # Coefficients, with the names of the columns they belong to.
+    struct Columns
+        labels::Union{Nothing, Vector{String}}
+    end
+    function InferenceAdapters.parameter_rows(c::Columns)
+        fixed = row(:fixed, zeros(2), Normal(), (-Inf, Inf))
+        c.labels === nothing || (fixed = (; fixed..., c.labels))
+        return [fixed, row(:sigma, 1.0, Exponential(), (0.0, Inf))]
+    end
+    InferenceAdapters.reconstruct_rows(::Columns, x::AbstractVector) =
+        (; fixed = x[1:2], sigma = x[3])
+
+    a, b = Columns(["one", "a"]), Columns(["one", "b"])
+    z = randn(Xoshiro(1), 3, 40)
+    draws = [z[1:2, :]; exp.(z[3:3, :])]
+    law = to_parameter_distribution(a, draws)
+    template = with_priors(Columns(["one", "a"]), law)
+    prob = to_logdensity(template, data; loglik = no_data)
+    @test logdensity(prob, draws[:, 2]) ≈ logpdf(law, draws[:, 2])
+    # The labels go with the rows through another set of priors.
+    again = with_priors(a; sigma = LogNormal())
+    @test to_parameter_distribution(again, draws).normal == law.normal
+    @test with_priors(again, to_parameter_distribution(again, draws)) isa
+        InferenceAdapters.WithPriors
+
+    @test_throws ["ArgumentError", ":fixed", "one, a", "one, b"] begin
+        with_priors(b, law)
+    end
+    @test_throws ["one, a", "a, one"] with_priors(Columns(["a", "one"]), law)
+    @test_throws ["one, a", "no labels"] with_priors(Columns(nothing), law)
+    plain = to_parameter_distribution(Columns(nothing), draws)
+    @test_throws ["no labels", "one, a"] with_priors(a, plain)
+    # A law written by hand is taken by the names it was given.
+    struct ByHand <: ContinuousMultivariateDistribution end
+    Base.length(::ByHand) = 2
+    Distributions._logpdf(::ByHand, x::AbstractVector{<:Real}) = -sum(abs2, x)
+    InferenceAdapters.parameter_names(::ByHand) = [:fixed]
+    @test with_priors(a, ByHand()) isa InferenceAdapters.WithPriors
+end
+
 @testitem "a tied parameter and a pooled group are one parameter each" setup = [
     Fits, Fitted, Trees,
 ] begin
@@ -267,7 +310,7 @@ end
     # The group already scores a member with no prior of its own.
     draws = 0.2 .+ 0.1 .* rand(Xoshiro(1), 2, 50)
     centred = to_parameter_distribution(centred_tree, draws)
-    @test_throws ["no prior of its own", "non-centred"] begin
+    @test_throws ["no prior of its own", "give the pool a prior"] begin
         with_priors(centred_tree, centred)
     end
 end

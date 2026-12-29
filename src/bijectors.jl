@@ -328,6 +328,8 @@ as the prior for a fit to another.
 The approximation is a normal distribution on the unconstrained scale, brought
 back to the range of each parameter, so a draw is always in range.
 It is poor where the posterior is far from normal there, as with few data.
+For a group fitted in the non-centred form it is too narrow, most of all for the
+spread of the group.
 
 This has no method until `Bijectors` is loaded.
 

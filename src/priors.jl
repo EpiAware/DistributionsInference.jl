@@ -104,6 +104,8 @@ its parameters are under, `with_priors(tree, :onset => law)`. Any law with
 [`parameter_names`](@ref) is one, such as a fitted result from
 [`to_parameter_distribution`](@ref). It is the one prior of the parameters it
 names, matched by name, so giving one of them another is an `ArgumentError`.
+So is a fitted law whose parameters have other labels than those of `obj`; see
+[`parameter_rows`](@ref).
 
 A bare row vector is its own object ([`parameter_rows`](@ref)`(rows) === rows`),
 so `with_priors(rows; default)` returns a row vector of the same shape with

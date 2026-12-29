@@ -211,7 +211,7 @@ function InferenceAdapters.parameter_rows(d::ArrayFit)
         (
             name = :z, value = d.z,
             prior = MvNormal(zeros(length(d.z)), [1.0 0.3; 0.3 1.0]),
-            support = (-Inf, Inf),
+            support = (-Inf, Inf), labels = ["first", "second"],
         ),
         (
             name = :w, value = d.w, prior = product_distribution(priors),
@@ -484,11 +484,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
 
     # A fitted result as the prior of a second fit, over each kind of range and
     # over one part of a tree.
-    wobble = [sin(i * k) / 5 for i in 1:2, k in 1:20]
+    wobble(n) = [sin(i * k) / 5 for i in 1:n, k in 1:20]
     law_near(obj, z) = InferenceAdapters.to_parameter_distribution(
         InferenceAdapters.to_logdensity(
             obj, nothing; loglik = (law, data) -> 0.0, unconstrained = true
-        ), z .+ wobble
+        ), z .+ wobble(length(z))
     )
     shape_scale = Gamma(2.0, 1.5)
     for (label, obj, law, data, point) in (
@@ -500,6 +500,14 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 "Beta", UnitIntervalFit(0.4, 5.0),
                 law_near(UnitIntervalFit(0.4, 5.0), [-0.4, 1.6]), _UNIT_DATA,
                 [0.45, 6.0],
+            ),
+            (
+                "array rows with labels", ArrayFit(0.3, zeros(2), ones(2, 2)),
+                law_near(
+                    ArrayFit(0.3, zeros(2), ones(2, 2)),
+                    [-1.0, 0.1, 0.2, 0.0, 0.1, -0.1, 0.2]
+                ),
+                [[2, 4]], [0.4, 0.2, -0.3, 1.1, 0.8, 1.3, 0.9],
             ),
             (
                 "one leaf of a tree",
