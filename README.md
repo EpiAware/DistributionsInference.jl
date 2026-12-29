@@ -22,10 +22,11 @@ Fit a delay, a time series or any other EpiAware model with Turing, Wren or an o
 ## Getting started
 
 See the [documentation](https://distributionsinference.epiaware.org/dev/) for worked examples.
-Beside this package, the code below needs `Distributions`, `Bijectors`, `Optim` and `ComposedDistributions`.
+Besides this package, the code below needs `Distributions`, `Bijectors`, `Optim` and `ComposedDistributions`.
 
 Three steps find the peak of the posterior of any model with an optimiser.
 `to_logdensity` joins a template and the data, `to_unconstrained` gives a place to start, and `from_inference` turns the answer back into a model.
+`unconstrained = true` lets each parameter take any value, so the peak is the one on that scale.
 
 ```julia
 using InferenceAdapters, Distributions, Random
