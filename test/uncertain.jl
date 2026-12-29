@@ -773,6 +773,19 @@ end
     )
 end
 
+@testitem "uncertain: a prior without a mean" setup = [Fits, Named] begin
+    using ModifiedDistributions: affine
+
+    for (prior, start) in (
+            Cauchy(3.0, 1.0) => 3.0, Levy(0.0, 1.0) => median(Levy(0.0, 1.0)),
+            truncated(Cauchy(0.0, 1.0); lower = 0.0) => 1.0,
+        )
+        @test uncertain(LogNormal; mu = prior, sigma = 1.0).template.μ ≈ start
+        d = uncertain(affine, Gamma(2.0, 1.0), :scale => prior)
+        @test mean(d.template) ≈ 2 * start
+    end
+end
+
 @testitem "uncertain: a plain number" setup = [Fits, Named] begin
     using Random: Xoshiro
 
@@ -782,4 +795,5 @@ end
     @test repr(seeds) == "uncertain(10.0, $law)"
     # A draw of it is a draw of its prior.
     @test rand(Xoshiro(1), seeds) == rand(Xoshiro(1), law)
+    @test occursin("finite value; got NaN", message(() -> uncertain(NaN, law)))
 end

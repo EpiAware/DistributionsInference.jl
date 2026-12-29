@@ -23,7 +23,9 @@ end
     # and after the rebuild. Then come the names and values of all its rows, of
     # which the estimated ones are first.
     for (layer, laws, start, new, names, values) in (
-            (shift, (gamma, gamma_new), [], [], [], []),
+            (
+                shift, (gamma, gamma_new), [], [], [:scale, :shift], [2.0, 1.0],
+            ),
             (d -> weight(d, 5.0), (gamma, gamma_new), [], [], [], []),
             (
                 (d, p) -> thin(d, p), (gamma, gamma_new), [0.3], [0.6],
@@ -31,7 +33,7 @@ end
             ),
             (
                 (d, p) -> thin(shift(d), p), (gamma, gamma_new), [0.4], [0.7],
-                [:thin], [0.4],
+                [:thin, :scale, :shift], [0.4, 2.0, 1.0],
             ),
             # The outer factor comes first.
             (
@@ -249,7 +251,7 @@ end
 @testitem "ModifiedDistributions: a scale, shift or rate with a prior" setup = [
     Fits,
 ] begin
-    using InferenceAdapters: priors, uncertain
+    using InferenceAdapters: param_names, param_supports, priors, uncertain
     using ConvolvedDistributions: convolved
     using ModifiedDistributions: affine, thin, tilt
 
@@ -262,6 +264,8 @@ end
 
     @test listed(delay) ==
         ["alpha = 2.0", "theta = 1.0", "scale = 2.0", "shift = 1.0"]
+    @test param_names(delay) == (:alpha, :theta)
+    @test param_supports(delay) == ((0.0, Inf), (0.0, Inf))
     # They stay known unless they are named, as a free scale does nothing that
     # `theta` cannot do.
     @test filter(contains('~'), listed(uncertain(delay))) |> length == 2
@@ -289,6 +293,13 @@ end
     @test logdensity(to_logdensity(u, data), x) ≈
         logpdf(joint, reverse(x)) + sum(logpdf.(fitted, data))
 
+    # Around a delay with a prior of its own, it is one distribution with both.
+    inner = uncertain(Gamma(2.0, 1.0); alpha = prior)
+    around(d) = affine(d; scale = 2.0, shift = 1.0)
+    @test uncertain(around(inner); scale) ==
+        uncertain(around(Gamma(2.0, 1.0)); alpha = prior, scale)
+    @test listed(uncertain(thin(inner, 0.5); theta = 3.0)) ==
+        ["alpha ~ $prior", "theta = 3.0", "thin = 0.5"]
     # Several layers are numbered from the outermost, as in a tree.
     twice = affine(affine(thin(Gamma(2.0, 1.0), 0.5); scale = 2.0); shift = 1.0)
     @test listed(twice)[4:7] ==

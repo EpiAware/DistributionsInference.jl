@@ -30,7 +30,7 @@ using ModifiedDistributions: ModifiedDistributions,
 import InferenceAdapters: _flat_length, _is_law, _mark_all, _one_pass,
     _own_rows,
     estimated_rows, extra_logprior, extra_prior_state, model_priors,
-    parameter_rows, reconstruct_rows
+    param_names, param_supports, parameter_rows, reconstruct_rows
 
 # Whether the records are scored in one call: where any layer shares work
 # between them, such as an integrated hazard, and on a ReverseDiff tape, which
@@ -294,9 +294,16 @@ function InferenceAdapters.named_rows(d::AbstractModifiedDistribution)
 end
 
 _is_law(d::AbstractModifiedDistribution) = _is_law(_native(d))
+param_names(d::AbstractModifiedDistribution) = param_names(_native(d))
+param_supports(d::AbstractModifiedDistribution) = param_supports(_native(d))
 InferenceAdapters._has_own_rows(::AbstractModifiedDistribution) = false
 InferenceAdapters.uncertain_specs(d::AbstractModifiedDistribution) =
     InferenceAdapters.uncertain_specs(_native(d))
+function InferenceAdapters._with_template(d::AbstractModifiedDistribution)
+    native = _native(d)
+    native isa InferenceAdapters.Uncertain || return nothing
+    return _rewrap(d, native.template, nothing, (), nothing)
+end
 
 function extra_prior_state(d::AbstractModifiedDistribution)
     return extra_prior_state(_native(d))

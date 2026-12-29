@@ -820,6 +820,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _engine_target, [2.2, 1.3], (Constant(part_prob),),
         "convolved engine logdensity (affine part, unknown scale)"
     )
+    reparameterised = InferenceAdapters.uncertain(
+        reparameterise(Gamma; mean = 3.0, sd = 1.5); mean = LogNormal(1.0, 0.3)
+    )
+    mean_prob = InferenceAdapters.to_logdensity(
+        convolved(reparameterised, Exponential(1.2)), _AFFINE_DATA
+    )
+    scen(
+        _engine_target, [2.2], (Constant(mean_prob),),
+        "convolved engine logdensity (a part by its mean)"
+    )
     thin_prob = InferenceAdapters.to_logdensity(
         _unknown(thin(Gamma(2.0, 1.5), 0.7)), _GAMMA_DATA
     )
