@@ -905,6 +905,7 @@ end
         @test occursin("Set all of them", message(change))
     end
 
+    @test repr(priors(joint)) == "priors of 2 value(s)"
     @test repr(joint) == "uncertain($(LogNormal(1.0, 1.0)), " *
         "[:mu, :sigma] => $law)"
 

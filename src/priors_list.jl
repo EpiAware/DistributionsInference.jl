@@ -121,8 +121,11 @@ function _entry_text((; path, setting, default, n))
         _line_text(path, setting)
     return isempty(notes) ? text : "$text    # $(join(notes, ", "))"
 end
-Base.show(io::IO, p::Priors) =
-    print(io, "priors of ", length(_entries(p)), " value(s)")
+function Base.show(io::IO, p::Priors)
+    n = length(_entries(p)) +
+        sum(group -> length(group.names), getfield(p, :joint); init = 0)
+    return print(io, "priors of ", n, " value(s)")
+end
 
 Base.propertynames(p::Priors) =
     unique(_step_name(first(entry.path)) for entry in _entries(p))
