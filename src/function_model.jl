@@ -92,13 +92,15 @@ estimated_rows(c::_Call) = estimated_rows(c.args)
 parameter_rows(c::_Call) = parameter_rows(c.args)
 model_priors(c::_Call) = model_priors(c.args)
 _scored(c::_Call) = _Call(c.f, _scored(c.args))
-reconstruct_rows(c::_Call, x::AbstractVector) =
-    c.f(; reconstruct_rows(c.args, x)...)
+reconstruct_rows(c::_Call, x::AbstractVector) = first(_law_and_parts(c, x))
+function _law_and_parts(c::_Call, x)
+    args, parts = _law_and_parts(c.args, x)
+    return c.f(; args...), parts
+end
+_law_and_parts_of(c::_Call, ::Nothing, x) = _law_and_parts(c, x)
 extra_prior_state(c::_Call) = extra_prior_state(c.args)
-# The parts have no use for what the function made of them.
-extra_logprior(c::_Call, _, x, state) = extra_logprior(
-    c.args, map(_ -> nothing, c.args.parts), x, state
-)
+extra_logprior(c::_Call, parts, x, state) =
+    extra_logprior(c.args, parts, x, state)
 Base.show(io::IO, c::_Call) = print(io, _kind(c), "(...)")
 
 parameter_rows(m::FunctionModel) = parameter_rows(_ready(m))
@@ -107,8 +109,6 @@ model_priors(m::FunctionModel) = model_priors(_ready(m))
 reconstruct_rows(m::FunctionModel, x::AbstractVector) =
     reconstruct_rows(_ready(m), x)
 extra_prior_state(m::FunctionModel) = extra_prior_state(_ready(m))
-extra_logprior(m::FunctionModel, law, x, state) =
-    extra_logprior(_ready(m), law, x, state)
 
 # --- Priors by name -----------------------------------------------------------
 
@@ -175,8 +175,9 @@ function _attempt(call::_Call, m, x, name)
         _throw_failed_call(call, m, args, name, err)
     end
 end
-_attempt(part, given, x, name) =
-    _rebuilt_part(part, isempty(x) ? nothing : eachindex(x), x)
+_attempt(part, given, x, name) = first(
+    _law_and_parts_of(part, isempty(x) ? nothing : eachindex(x), x)
+)
 @noinline function _throw_failed_call(call, m, args, name, err)
     lines = map(collect(pairs(args))) do (k, value)
         given = _args(m)[k]

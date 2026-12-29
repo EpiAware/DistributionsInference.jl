@@ -97,12 +97,33 @@ model_priors(m::_Model) = Symbol[
 _scored(m::_Model) = _Model(map(_scored, m.parts), m.at)
 _is_law(::NamedTuple) = true
 
-reconstruct_rows(m::_Model, x::AbstractVector) =
-    map((part, at) -> _rebuilt_part(part, at, x), m.parts, m.at)
-_rebuilt_part(part, ::Nothing, x) = part
-_rebuilt_part(part::_Known, ::Nothing, x) = part.law
-_rebuilt_part(part::_Model, ::Nothing, x) = reconstruct_rows(part, x)
-_rebuilt_part(part, at, x) = reconstruct_rows(part, x[at])
+reconstruct_rows(m::_Model, x::AbstractVector) = first(_law_and_parts(m, x))
+# A line for each part, as Enzyme cannot follow a `map` over parts of different
+# types where some are known.
+@generated function _law_and_parts(m::_Model{<:NamedTuple{names}}, x) where {
+        names,
+    }
+    both = [
+        :(_law_and_parts_of(m.parts.$name, m.at.$name, x)) for name in names
+    ]
+    pairs = [gensym(name) for name in names]
+    return quote
+        $((:($pair = $code) for (pair, code) in zip(pairs, both))...)
+        return NamedTuple{names}(($((:($pair[1]) for pair in pairs)...),)),
+            NamedTuple{names}(($((:($pair[2]) for pair in pairs)...),))
+    end
+end
+_law_and_parts_of(part, ::Nothing, x) = part, part
+# Enzyme cannot tell a constant array from an active one in the same object.
+# Only numbers are copied: a copied table of whole numbers and decimals has a
+# wrong gradient under Enzyme forward, with no error.
+function _law_and_parts_of(part::Array{<:AbstractFloat}, ::Nothing, x)
+    own = copy(part)
+    return own, own
+end
+_law_and_parts_of(part::_Known, ::Nothing, x) = part.law, part.law
+_law_and_parts_of(part::_Model, ::Nothing, x) = _law_and_parts(part, x)
+_law_and_parts_of(part, at, x) = _law_and_parts(part, x[at])
 
 extra_prior_state(m::_Model) = map(m.parts, m.at) do part, at
     at === nothing ? nothing : extra_prior_state(part)
