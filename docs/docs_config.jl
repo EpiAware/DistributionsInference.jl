@@ -14,6 +14,7 @@ const LIGHT_TUTORIALS = String[
     "custom-distribution.jl",
     "wren.jl",
     "turing.jl",
+    "whole-models.jl",
     "composed-distributions.jl",
     "without-a-sampler.jl",
 ]
@@ -91,6 +92,7 @@ const TUTORIALS = Pair{String, Any}[
     "Fitting a custom distribution" => "custom-distribution.md",
     "Sampling with Wren" => "wren.md",
     "Sampling with Turing" => "turing.md",
+    "Fitting a whole model" => "whole-models.md",
     "Fitting a composed distribution" => "composed-distributions.md",
     "Fitting without a sampler" => "without-a-sampler.md",
 ]

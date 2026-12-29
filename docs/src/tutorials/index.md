@@ -52,6 +52,7 @@ An object that estimates nothing is refused, since there is no parameter to fit.
 - [Sampling with Wren](@ref wren-sampling) gives priors to a `Weibull`, samples it with `Wren.nuts`, and turns the draws back into a distribution.
 - [Fitting a custom distribution](@ref custom-distribution) writes the two methods a distribution of your own needs, samples it with Wren, and finds the most likely values with `Optim`.
 - [Sampling with Turing](@ref turing-sampling) builds the corresponding `DynamicPPL` model and conditions or reads `VarName`-keyed chains.
+- [Fitting a whole model](@ref whole-models) writes a model as a function of its arguments, says which are unknown, and reads the fit back by name.
 - [Fitting a composed distribution](@ref composed-distributions) runs `Wren` against a `ComposedDistributions` tree, partial pooling included.
   Its extension writes the protocol methods.
 
