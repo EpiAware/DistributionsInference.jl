@@ -1011,6 +1011,8 @@ these for data of the same names.
 is unknown.
 [`to_logdensity`](@ref), [`to_turing`](@ref) and [`to_wren`](@ref) call the
 function once first, so that an error names the argument.
+[`from_inference`](@ref) gives the model back with numbers in it, and `model()`
+is then what the function gives.
 
 With an argument that has no name, `uncertain(f, args...)` calls `f` now, such
 as a modifier of a delay, with a value of the prior for each argument

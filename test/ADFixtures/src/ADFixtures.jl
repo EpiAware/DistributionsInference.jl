@@ -321,6 +321,31 @@ function _named_loglik(model, data)
 end
 _named_data() = (; values = _NORMAL_DATA, delays = [1.0, 2.5, 4.0])
 
+# A model of two outputs that share a delay, as functions of their arguments:
+# reports by day, of cases that another function gives, and delays of people.
+function _reports(; cases, delay, s, days)
+    chance(k) = cdf(delay, k + 1.0) - cdf(delay, k)
+    return [Normal(cases[d.day] * chance(d.wait), s) for d in days]
+end
+_weekly(; base, share) = base .* share
+_joined(; counts, delay, people) =
+    (; counts = _reports(; delay, counts...), people = fill(delay, people))
+function function_model()
+    (; uncertain) = InferenceAdapters
+    share = Distributions.product_distribution(
+        fill(Distributions.Gamma(2.0, 0.5), 4)
+    )
+    cases = uncertain(_weekly, :share => share; base = [10.0, 20.0, 30.0, 40.0])
+    delay = uncertain(
+        LogNormal; mu = Normal(1.0, 1.0), sigma = Distributions.Exponential(0.5)
+    )
+    days = [(; day, wait) for day in 1:4 for wait in 1.0:3.0]
+    return uncertain(
+        _joined; delay, people = 3, counts = (; cases, s = 0.5, days)
+    )
+end
+_function_data() = (; counts = collect(1.0:12.0), people = [1.5, 2.0, 4.0])
+
 # A law with a default prior for every parameter.
 _unknown(law) = InferenceAdapters.uncertain(law)
 
@@ -651,6 +676,18 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scen(
         _unconstrained_target, [0.5, 0.3, -0.2, 0.5, 0.2, 0.1],
         (Constant(named_prob),), "unconstrained logdensity (priors by name)"
+    )
+    function_prob = InferenceAdapters.to_logdensity(
+        function_model(), _function_data()
+    )
+    scen(
+        _engine_target, [0.9, 0.6, 0.7, 1.2, 0.9, 1.1],
+        (Constant(function_prob),), "engine logdensity (a function model)"
+    )
+    scen(
+        _unconstrained_target, [0.9, -0.5, -0.3, 0.2, -0.1, 0.1],
+        (Constant(function_prob),),
+        "unconstrained logdensity (a function model)"
     )
 
     normal_prob = InferenceAdapters.to_logdensity(

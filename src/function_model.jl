@@ -108,6 +108,24 @@ extra_logprior(c::_Call, parts, x, state) =
     extra_logprior(c.args, parts, x, state)
 Base.show(io::IO, c::_Call) = print(io, _kind(c), "(...)")
 
+_with_numbers(c::_Call, x) = FunctionModel(c.f, _with_numbers(c.args, x))
+_with_numbers(m::_Model, x) = map(m.parts, m.at) do part, at
+    part isa Union{_Call, _Model} &&
+        return _with_numbers(part, at === nothing ? x : x[at])
+    return first(_law_and_parts_of(part, at, x))
+end
+# What the function gives, once every argument is known.
+function (m::FunctionModel)()
+    _has_unknown(m) && throw(
+        ArgumentError(
+            "`$(_kind(m))` still has unknown arguments. Fit it, or set each " *
+                "with `uncertain(model, name => value)`"
+        )
+    )
+    return _law(_args(m), _function(m))
+end
+_law(args, f) = f(; map(x -> x isa FunctionModel ? x() : x, args)...)
+
 parameter_rows(m::FunctionModel) = parameter_rows(_ready(m))
 estimated_rows(m::FunctionModel) = estimated_rows(_ready(m))
 model_priors(m::FunctionModel) = model_priors(_ready(m))
@@ -195,7 +213,7 @@ _attempt(part, given, x, name) = first(
             if _args(m)[k] isa Distributions.Distribution &&
             !_has_unknown(_args(m)[k])
     ]
-    hint = isempty(known) ? "" :
+    hint = isempty(known) || !(err isa MethodError) ? "" :
         "\n`$(first(known))` is a known distribution. If it is the prior of " *
         "a number, write `$(first(known)) ~ ...`."
     text = first(split(sprint(showerror, err), "\n"))

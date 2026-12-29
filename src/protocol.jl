@@ -324,6 +324,9 @@ function reconstruct_rows(obj, x::AbstractVector)
     return _throw_no_reconstruct(obj)
 end
 
+# What a fit gives back. A model that is a function comes back as that model.
+_with_numbers(obj, x) = reconstruct_rows(obj, x)
+
 @noinline function _throw_no_reconstruct(obj)
     throw(
         ArgumentError(
