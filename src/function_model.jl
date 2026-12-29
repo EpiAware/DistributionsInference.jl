@@ -55,6 +55,21 @@ function _function_model(f, given, known::NamedTuple)
     )
     return FunctionModel(f, merge(NamedTuple(unknown), known))
 end
+# The arguments in the order that they are written in the macro.
+_in_order_written(m, names) = m
+_in_order_written(m::FunctionModel, names) =
+    FunctionModel(_function(m), NamedTuple{names}(_args(m)))
+# What the macro writes for its whole expression, which has to have an unknown.
+# One can be inside an argument, as in a formula, which marks its own.
+function _outermost_call(f; args...)
+    any(_has_unknown, values(args)) || throw(
+        ArgumentError(
+            "nothing in `$(nameof(f))` is unknown. Write `name ~ prior` for " *
+                "each unknown. It has $(join(("`$k`" for k in keys(args)), ", "))"
+        )
+    )
+    return _call(f; args...)
+end
 # What the macro writes for a call with named arguments only.
 function _call(f; args...)
     f isa Function && any(_has_unknown, values(args)) || return f(; args...)

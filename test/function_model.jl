@@ -35,50 +35,91 @@ end
         logpdf(prior, mu) + logpdf(spread, sigma) + sum(
         logpdf.(reported(; cases, delay = LogNormal(mu, sigma), s, days), seen)
     )
-    @test names_in(model) == ["s", "delay.mu", "delay.sigma"]
-    @test logdensity(to_logdensity(model, seen), x) ≈ by_hand(x...)
+    @test names_in(model) == ["delay.mu", "delay.sigma", "s"]
+    in_order((s, mu, sigma)) = [mu, sigma, s]
+    @test logdensity(to_logdensity(model, seen), in_order(x)) ≈ by_hand(x...)
 
-    # The macro writes a plain call.
+    # The macro writes a plain call, and keeps the order of the arguments.
     plain = uncertain(
         reported, :s => half(0.5); cases = base,
         delay = uncertain(LogNormal, :mu => prior, :sigma => spread), days
     )
-    @test model == plain
+    @test logdensity(to_logdensity(plain, seen), x) ≈ by_hand(x...)
 
     # An array with one prior, in a function that gives an argument.
     shares = product_distribution(fill(Gamma(2.0, 0.5), 4))
     other = @set model.cases = @uncertain weekly(base = base, share ~ shares)
-    @test names_in(other) == ["s", "cases.share", "delay.mu", "delay.sigma"]
+    @test names_in(other) == ["cases.share", "delay.mu", "delay.sigma", "s"]
     share = [0.7, 1.2, 0.9, 1.1]
     @test logdensity(
-        to_logdensity(other, seen), [x[1]; share; x[2:3]]
+        to_logdensity(other, seen), [share; in_order(x)]
     ) ≈ by_hand(x...; cases = base .* share) + logpdf(shares, share)
 
     # The fitted function is called with numbers.
-    @test reconstruct_rows(model, x) ==
+    @test reconstruct_rows(model, in_order(x)) ==
         reported(; cases = base, delay = LogNormal(0.9, 0.6), s = 0.4, days)
 end
 
 @testitem "changing a model" setup = [Fits, Counts, Models] begin
     known = @set priors(model).delay.sigma = 0.6
-    @test listed(known) ==
-        ["s ~ $(half(0.5))", "delay.mu ~ $prior", "delay.sigma = 0.6"]
+    lines = ["delay.mu ~ $prior", "delay.sigma = 0.6", "s ~ $(half(0.5))"]
+    @test listed(known) == lines
+    # At any depth, also where the distribution has no unknown left.
+    @test (@set model.delay.sigma = 0.6) == known
+    @test (@set known.delay.mu = 0.9).delay == LogNormal(0.9, 0.6)
+    @test (@set known.delay.sigma = 0.7).delay ==
+        uncertain(LogNormal, :mu => prior; sigma = 0.7)
+    fixed = @set model.delay = LogNormal(0.9, 0.6)
+    @test (@set fixed.delay.sigma = 0.7).delay == LogNormal(0.9, 0.7)
+    both = @set model.delay = uncertain(
+        LogNormal(1.0, 0.5), [:mu, :sigma] => MvNormal([1.0, 0.5], 0.01)
+    )
+    @test_throws "`sigma` shares a prior with the others" @set(
+        both.delay.sigma = 0.6
+    )
+    @test_throws "gives a known value, which has to be a number" @set(
+        model.delay.sigma = Exponential()
+    )
+    @test_throws "there is no `sd`. There is: mu, sigma" @set(
+        model.delay.sd = 0.6
+    )
+    @test_throws "a known value is `@set model.delay.sigma = 0.6`" macroexpand(
+        @__MODULE__, :(@uncertain model.delay.sigma = 0.6)
+    )
     line = @uncertain model.delay.sigma ~ half(0.3)
     block = @uncertain model begin
         delay.sigma ~ half(0.3)
     end
     @test line == block == uncertain(model, (:delay, :sigma) => half(0.3))
-    @test listed(line)[3] == "delay.sigma ~ $(half(0.3))"
+    @test listed(line)[2] == "delay.sigma ~ $(half(0.3))"
     @test model.delay.template == LogNormal(1.0, 0.5)
     @test (@set model.days = days[1:2]).days == days[1:2]
-    @test_throws "`reported` has no argument `dealy` here. There is: s, " @set(
+    @test_throws "`reported` has no argument `dealy` here. There is: cases, " @set(
         model.dealy = 1.0
     )
     @test_throws "has no argument `dealy`" model.dealy
+    # The arguments stay in the order that they were written.
     @test startswith(
         sprint(show, MIME("text/plain"), model),
-        "reported(s, cases, delay, days) with\ns ~"
+        "reported(cases, delay, s, days) with\ndelay.mu ~"
     )
+end
+
+@testitem "an argument that brings its own unknowns" setup = [
+    Fits, Counts, Models,
+] begin
+    delay = uncertain(LogNormal, :mu => prior; sigma = 0.6)
+    model = @uncertain reported(; cases = base, delay = delay, s = 0.4, days)
+    @test names_in(model) == ["delay.mu"]
+    # An inner call with nothing unknown is just called.
+    twice(; x) = 2 .* x
+    inner = @uncertain reported(;
+        cases = twice(x = base), s ~ half(0.5), delay = Gamma(2.0, 1.0), days
+    )
+    @test inner.cases == 2 .* base
+    @test names_in(inner) == ["s"]
+    @test_throws "nothing in `twice` is unknown" @uncertain twice(x = base)
+    @test_throws "It has `x`" @uncertain twice(; x = base)
 end
 
 @testitem "a model of two outputs" setup = [Fits, Counts, Models] begin
@@ -170,7 +211,7 @@ end
     using Wren: Wren
     using DynamicPPL: @varname
 
-    x = [0.4, 0.9, 0.6]
+    x = [0.9, 0.6, 0.4]
     expected = logdensity(to_logdensity(model, seen), x)
     values = Wren.@vnt begin
         θ.s := 0.4
@@ -179,8 +220,8 @@ end
     end
     @test Wren.logjoint(to_wren(model, seen), values) ≈ expected
     given = DynamicPPL.condition(
-        to_turing(model, seen), @varname(d.s) => x[1],
-        @varname(d.delay.mu) => x[2], @varname(d.delay.sigma) => x[3]
+        to_turing(model, seen), @varname(d.s) => x[3],
+        @varname(d.delay.mu) => x[1], @varname(d.delay.sigma) => x[2]
     )
     @test DynamicPPL.logjoint(given, DynamicPPL.VarInfo(given)) ≈ expected
 end
@@ -194,7 +235,7 @@ end
         base = base, share ~ MvNormal(ones(4), 1.0)
     )
     share = [0.7, 1.2, 0.9, 1.1]
-    draws = repeat([0.4; share; 0.9; 0.6], 1, 3)
+    draws = repeat([share; 0.9; 0.6; 0.4], 1, 3)
     fit = from_inference(shared, draws, first)
     @test fit.delay == LogNormal(0.9, 0.6)
     @test fit.cases.share == share

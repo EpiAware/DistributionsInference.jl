@@ -15,6 +15,10 @@ There are two forms, and each writes a call of [`uncertain`](@ref).
   One line can go without the block, as in
   `@uncertain model.delay.sigma ~ Exponential(0.5)`.
 
+In a call with named arguments only, an argument can bring its own unknowns, as
+a formula does with the priors of its coefficients, and then needs no `~`.
+[`priors`](@ref) of the result lists every unknown by name.
+
 A name in a block is written as in a formula: `week`, `age` for all its levels
 and `age[\"Old\"]` for one, `age[\"Old\"] & sex[\"M\"]`, `log(x)`, and `place.σ`
 for a parameter of a group.
@@ -64,10 +68,16 @@ macro uncertain(x)
             :($uncertain($(object.value), ($(path...),) => $(_mark_calls(x.args[3]))))
         )
     end
-    _has_tilde(x) || error(
+    if Meta.isexpr(x, :(=)) && Meta.isexpr(x.args[1], :.)
+        error("@uncertain: a known value is `@set $(x.args[1]) = $(x.args[2])`")
+    end
+    _has_tilde(x) || _has_only_named(x) || error(
         "@uncertain: nothing is marked as unknown in `$x`. Write " *
             "`name ~ prior`, as in `Gamma(alpha ~ LogNormal(0, 1), theta = 1)`"
     )
+    if _has_only_named(x) && !any(_is_tilde, _all_arguments(x))
+        return esc(_call_code(_outermost_call, x))
+    end
     return esc(_mark_calls(x))
 end
 
@@ -82,16 +92,9 @@ function _mark_calls(ex)
         error("@uncertain: `$ex` has to be inside a call or a block")
     marked = Expr(ex.head, map(_mark_argument, ex.args)...)
     ex.head === :call || return marked
-    all_args = Any[]
-    for a in ex.args[2:end]
-        Meta.isexpr(a, :parameters) ? append!(all_args, a.args) :
-            push!(all_args, a)
-    end
+    all_args = _all_arguments(ex)
     if !any(_is_tilde, all_args)
-        only_named = !isempty(all_args) && all(a -> Meta.isexpr(a, :kw), all_args)
-        only_named || return marked
-        named = map(_mark_calls, all_args)
-        return Expr(:call, _call, Expr(:parameters, named...), marked.args[1])
+        return _has_only_named(ex) ? _call_code(_call, ex) : marked
     end
     is_keyword(a) = Meta.isexpr(a, (:kw, :...))
     keywords = map(_mark_calls, filter(is_keyword, all_args))
@@ -99,12 +102,37 @@ function _mark_calls(ex)
         _is_tilde(a) ? _line_pair(a) : _mark_calls(a)
             for a in all_args if !is_keyword(a)
     ]
-    return Expr(
+    call = Expr(
         :call, uncertain, Expr(:parameters, keywords...),
         _mark_calls(ex.args[1]), given...
     )
+    names = _argument_names(ex)
+    return names === nothing ? call : :($_in_order_written($call, $names))
 end
 _mark_argument(ex) = _is_tilde(ex) ? ex : _mark_calls(ex)
+
+_all_arguments(ex) = mapreduce(vcat, ex.args[2:end]; init = Any[]) do a
+    Meta.isexpr(a, :parameters) ? map(_written_out, a.args) : Any[a]
+end
+# After a semicolon `days` stands for `days = days`, and `fit.delay` for
+# `delay = fit.delay`.
+_written_out(a) = a
+_written_out(name::Symbol) = Expr(:kw, name, name)
+_written_out(a::Expr) =
+    Meta.isexpr(a, :.) ? Expr(:kw, a.args[2].value, a) : a
+# Whether a call has named arguments only, and so can be a model.
+_has_only_named(ex) = Meta.isexpr(ex, :call) && length(ex.args) > 1 &&
+    all(a -> Meta.isexpr(a, :kw) || _is_tilde(a), _all_arguments(ex))
+# Their names, where each is a plain one.
+function _argument_names(ex)
+    _has_only_named(ex) || return nothing
+    names = [_is_tilde(a) ? a.args[2] : a.args[1] for a in _all_arguments(ex)]
+    return all(name -> name isa Symbol, names) ? Tuple(names) : nothing
+end
+_call_code(call, ex) = Expr(
+    :call, call, Expr(:parameters, map(_mark_calls, _all_arguments(ex))...),
+    _mark_calls(ex.args[1])
+)
 
 function _line_pair(ex)
     _is_tilde(ex) &&
