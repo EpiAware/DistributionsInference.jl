@@ -125,6 +125,23 @@ method of [`uncertain`](@ref); for a parameter the first is an error.
 
 # Fields
 - `value`: the distribution.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions
+using InferenceAdapters: @uncertain, uncertain
+
+struct Pathway end
+InferenceAdapters.uncertain(::Pathway, lines::Pair...) = lines
+@uncertain Pathway() begin
+    onset = Gamma(2.0, 1.0)
+    share ~ Beta(3.0, 7.0)
+end
+
+# output
+
+((:onset,) => Gamma(2.0, 1.0), (:share,) => Beta(3.0, 7.0))
+```
 "
 struct Known{D}
     value::D

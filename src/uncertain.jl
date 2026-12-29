@@ -962,7 +962,14 @@ function _drawn(rng, ready)
     rows = estimated_rows(ready)
     drawn = _joint_draws(rng, ready)
     values = map(zip(rows, _row_slots(rows))) do (row, slot)
-        row.prior === nothing || return rand(rng, _flat_prior(row))
+        if row.prior !== nothing
+            own = rand(rng, _flat_prior(row))
+            row.value isa Real && return own
+            # Some values of an array can be under a joint prior.
+            at = findall(k -> haskey(drawn, k), slot)
+            own[at] = [drawn[k] for k in slot[at]]
+            return own
+        end
         all(k -> haskey(drawn, k), slot) || throw(
             ArgumentError(
                 "`$(row.name)` has no prior of its own, as the model scores " *

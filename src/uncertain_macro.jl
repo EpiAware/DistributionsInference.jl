@@ -98,6 +98,11 @@ function _line_pair(ex)
         "@uncertain: a line is `name ~ prior` or `name = value`; got `$ex`"
     )
     name, value = ex.args
+    Meta.isexpr(name, :tuple) && error(
+        "@uncertain: `($(join(name.args, ", "))) = ...` sets several values " *
+            "at once. Write a joint prior with `~`, and each known value on " *
+            "a line of its own"
+    )
     # `log(x) = 0` is read as a function, whose body is a block.
     Meta.isexpr(value, :block) && (value = last(value.args))
     # A delay that fills a place can have unknown parameters itself.
