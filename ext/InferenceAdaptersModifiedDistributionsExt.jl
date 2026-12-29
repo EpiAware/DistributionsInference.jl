@@ -247,13 +247,14 @@ function estimated_rows(d::AbstractModifiedDistribution)
     )
 end
 
-# The numbers of the native law are as known as they are there.
 function InferenceAdapters.named_rows(d::AbstractModifiedDistribution)
     own = map(vcat(_effect_rows(_effect_layer(d)), _extra_rows(d))) do row
         row.prior === nothing || return (; row..., default = true)
         (; row..., prior = row.value, fixed = true)
     end
-    return vcat(collect(InferenceAdapters.named_rows(_native(d))), own)
+    return vcat(
+        collect(InferenceAdapters._named_rows_of_part(_native(d))), own
+    )
 end
 
 _is_law(d::AbstractModifiedDistribution) = _is_law(_native(d))

@@ -342,6 +342,20 @@ end
     @test listed(affine(delay; scale = 2.0))[1:2] == own
     @test listed(convolved(delay, LogNormal(1.0, 0.5))) ==
         ["c1.alpha ~ $law", "c1.theta = 1.0", "c2.mu = 1.0", "c2.sigma = 0.5"]
+    # What a part has given is fixed there, and the rest can have a prior.
+    total = convolved(delay, LogNormal(1.0, 0.5))
+    changed = uncertain(total, (:c1, :alpha) => 2.0, (:c2, :mu) => law)
+    @test listed(changed) ==
+        ["c1.alpha = 2.0", "c1.theta = 1.0", "c2.mu ~ $law", "c2.sigma = 0.5"]
+    @test reconstruct_rows(changed, [1.5]) ==
+        convolved(Gamma(2.0, 1.0), LogNormal(1.5, 0.5))
+    @test listed(uncertain(affine(delay; scale = 2.0); alpha = Exponential()))[1] ==
+        "alpha ~ $(Exponential())"
+    @test occursin(
+        "is fixed in the object", message() do
+            uncertain(total, (:c1, :theta) => law)
+        end
+    )
     steps = sequential(:a => delay, :b => Gamma(1.0, 1.0))
     for whole in (truncated(steps; upper = 20.0), truncated(steps; on = :b))
         changed = uncertain(whole, (:b, :alpha) => law)

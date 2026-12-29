@@ -89,7 +89,7 @@ end
 parameter_rows(d::_Convolution) = _rows(parameter_rows, d)
 estimated_rows(d::_Convolution) = _rows(estimated_rows, d)
 InferenceAdapters.named_rows(d::_Convolution) =
-    _rows(InferenceAdapters.named_rows, d)
+    _rows(InferenceAdapters._named_rows_of_part, d)
 function model_priors(d::_Convolution)
     named(part) = [(; name) for name in model_priors(part)]
     return Symbol[row.name for row in _rows(named, d)]

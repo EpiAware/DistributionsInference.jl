@@ -166,6 +166,14 @@ _given(u::Uncertain) = _Given(
     copy(u.given.shared)
 )
 named_rows(u::Uncertain) = _with_settings(u.given)
+# The rows of a part, which its container cannot build again.
+function _named_rows_of_part(part)
+    rows = named_rows(part)
+    _has_own_method(with_named_rows, part, rows) || return rows
+    return map(rows) do row
+        _is_known(row.prior) ? (; row..., fixed = true) : row
+    end
+end
 _is_fixed_row(row) = get(row, :fixed, false)
 _is_together_row(row) = get(row, :together, false)
 _unwrapped(obj) = obj
