@@ -41,7 +41,8 @@
     shared_leaf = shared(:rate, free_gamma())
     shared_tree = compose((a = shared_leaf, b = shared_leaf))
 
-    export compose, composed_to_table, event, has_uncertain, pool, sequential, shared, uncertain
+    export compose, composed_to_table, event, has_uncertain, pool,
+        sequential, shared, uncertain
     export free_gamma, plain_tree, chain_tree, noncentred_tree, centred_pair,
         centred_pop, centred_tree, resolve_tree, shared_tree
 end
