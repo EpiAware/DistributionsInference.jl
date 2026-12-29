@@ -63,8 +63,8 @@ function _show_parameters(io, shown, prob)
     fits = !get(io, :limit, false) || length(rows) <= height - 6
     n = fits ? length(rows) : max(height - 7, 1)
     for row in first(rows, n)
-        text = "  $(row.name)$(_size_text(row)) $(_prior_text(row, prob.priors))"
-        print(io, "\n", _one_line(io, text, width))
+        name, prior = "$(row.name)$(_size_text(row))", _prior_text(row, prob)
+        print(io, "\n", _one_line(io, "  $name $prior", width))
     end
     return fits ? nothing : print(io, "\n  ⋮ ($(length(rows) - n) more)")
 end
@@ -72,7 +72,7 @@ end
 _size_text(row) =
     row.value isa AbstractArray ? " ($(join(size(row.value), "×")))" : ""
 
-function _prior_text(row, priors)
+function _prior_text(row, (; priors))
     if !priors || row.prior === nothing
         range = "in ($(join(row.support, ", ")))"
         return priors ? "$range, with no prior of its own" : range
