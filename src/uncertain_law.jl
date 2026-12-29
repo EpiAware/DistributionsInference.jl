@@ -179,6 +179,9 @@ _is_unresolved(::Uncertain) = true
 # follow a choice between the two for each one.
 function reconstruct_rows(d::Uncertain, x::AbstractVector)
     _has_only_laws(d) || return reconstruct_rows(_taken_over(d), x)
+    return _with_values(d, x)
+end
+function _with_values(d::Uncertain, x)
     length(x) == length(d.specs) || throw(
         DimensionMismatch(
             "$(_kind(d)) has $(length(d.specs)) unknown parameter(s), got " *
@@ -193,7 +196,7 @@ function reconstruct_rows(d::Uncertain, x::AbstractVector)
         k += 1
         full[i] = x[k]
     end
-    return reconstruct_rows(d.template, full)
+    return reconstruct_rows(d.template, _mark_all(d.template, full))
 end
 # What `reconstruct_rows` of a distribution takes, in its order.
 function _names_and_values(d)
@@ -207,9 +210,21 @@ function _names_and_values(d)
     )
 end
 function _names_and_values_of_rows(d)
-    rows = estimated_rows(d)
+    rows = [estimated_rows(d); _own_rows(d)]
     return [row.name for row in rows], Float64[row.value for row in rows]
 end
+
+# The numbers of a wrapper itself, such as a scale. They are known unless they
+# are given a prior, so a fit leaves them out of the flat vector until then, and
+# marks a vector that has them after all others.
+_own_rows(d) = _inner(d) === nothing ? NamedTuple[] : _own_rows(_inner(d))
+struct _WithOwn{T, V <: AbstractVector{T}} <: AbstractVector{T}
+    values::V
+end
+Base.size(x::_WithOwn) = size(x.values)
+Base.getindex(x::_WithOwn, i::Int) = x.values[i]
+_mark_all(d, x) = _inner(d) === nothing ? x : _mark_all(_inner(d), x)
+
 _only_estimable(::Tuple{}, ::Tuple{}) = ()
 _only_estimable(x::Tuple, keep::Tuple{Val{true}, Vararg}) =
     (first(x), _only_estimable(Base.tail(x), Base.tail(keep))...)
@@ -220,13 +235,15 @@ _only_estimable(x::Tuple, keep::Tuple{Val{false}, Vararg}) =
 
 Base.eltype(::Type{<:Uncertain{<:Any, L}}) where {L} = eltype(L)
 Distributions.params(d::Uncertain) = Distributions.params(d.template)
+param_names(d::Uncertain) = param_names(d.template)
+param_supports(d::Uncertain) = param_supports(d.template)
 Base.minimum(d::Uncertain) = minimum(d.template)
 Base.maximum(d::Uncertain) = maximum(d.template)
 Distributions.insupport(d::Uncertain, x::Real) =
     Distributions.insupport(d.template, x)
 Distributions.sampler(d::Uncertain) = d
 Base.rand(rng::Random.AbstractRNG, d::Uncertain) = rand(
-    rng, reconstruct_rows(
+    rng, _with_values(
         d, [rand(rng, prior_law(spec)) for spec in values(d.specs)]
     )
 )

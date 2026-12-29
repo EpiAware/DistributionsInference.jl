@@ -29,6 +29,13 @@ The names of the parameters of a law, in the order of `params`.
 They are the first fields of the law, with Greek letters spelt in Latin.
 Where the fields do not line up with `params`, the names are `:param_1`,
 `:param_2` and so on.
+A type of your own can say what its parameters are called:
+
+```julia
+InferenceAdapters.param_names(::MyDelay) = (:mean, :sd)
+```
+
+A wrapper, such as a truncated law, has the names of what is inside it.
 
 # Arguments
 - `d`: the law.
@@ -46,8 +53,13 @@ InferenceAdapters.param_names(Gamma(2.0, 1.0))
 
 # See also
 - [`param_supports`](@ref): the ranges of the same parameters.
+- [`rebuild_leaf`](@ref): the law with other values for them.
 """
-param_names(d) = _field_names(typeof(d), typeof(Distributions.params(d)))
+function param_names(d)
+    inner = _inner(d)
+    inner === nothing || return param_names(inner)
+    return _field_names(typeof(d), typeof(Distributions.params(d)))
+end
 # Its first field is another law, not its shape.
 param_names(::Distributions.InverseGamma) = (:alpha, :theta)
 
@@ -67,7 +79,8 @@ The range of each parameter of a law, in the order of `params`.
 
 `param_supports(d)` returns a tuple with a `(lower, upper)` pair for each
 parameter, or `nothing` in the place of a pair that is not known.
-The common laws of Distributions have theirs here.
+The common laws of Distributions have theirs here, and a wrapper has those of
+what is inside it.
 A type of your own can be fitted as it stands once it has them:
 
 ```julia
@@ -93,6 +106,8 @@ InferenceAdapters.param_supports(LogNormal(1.5, 0.4))
 - [`parameter_rows`](@ref): uses both.
 """
 function param_supports(d)
+    inner = _inner(d)
+    inner === nothing || return param_supports(inner)
     known = _supports_of_leaf(d, nothing)
     known === nothing || return known
     d isa Distributions.UnivariateDistribution || return nothing
@@ -141,12 +156,44 @@ for (families, supports) in (
     end
 end
 
-# The law of the same family with other parameters. One at the edge of a range
-# must not throw, so the checks of the constructor are left out where it has
-# them. This is found by dispatch, as Mooncake forward cannot follow
-# `hasmethod`.
-function _rebuild_law(d, values::Tuple)
+@doc raw"""
+
+The law of the same type with other values for its parameters.
+
+`rebuild_leaf(d, values)` takes them in the order of
+[`param_names`](@ref).
+It calls the constructor of the type, without its checks where it can, so that
+a sampler at the edge of a range gets a density and not an error.
+A type of your own needs a method if its parameters are not what its
+constructor takes:
+
+```julia
+InferenceAdapters.rebuild_leaf(::ByMoments{D}, values::Tuple) where {D} =
+    ByMoments{D}(values...)
+```
+
+# Arguments
+- `d`: the law, which is not a wrapper of another.
+- `values`: a tuple of the new values.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions
+
+println(InferenceAdapters.rebuild_leaf(Gamma(2.0, 1.0), (3.0, 1.5)))
+
+# output
+
+Gamma{Float64}(α=3.0, θ=1.5)
+```
+
+# See also
+- [`param_names`](@ref): the names of the values.
+"""
+function rebuild_leaf(d, values::Tuple)
     law = Base.typename(typeof(d)).wrapper
+    # The checks are found by dispatch, as Mooncake forward cannot follow
+    # `hasmethod`.
     return _has_checks(law) ? law(values...; check_args = false) :
         law(values...)
 end
