@@ -467,3 +467,41 @@ end
     @test logdensity(part, x) ≈ -0.04 - 0.64 +
         sum(logpdf.(Normal(0.2, 0.8), x[3:5])) + all_of(x[3:5], second_data)
 end
+
+@testitem "a law of a partly centred group is for the same centred places" setup =
+    [Fits, Fitted] begin
+    # The centred places have a level, and the others a scaled distance.
+    struct Partly
+        centred::Vector{Symbol}
+        others::Vector{Symbol}
+    end
+    InferenceAdapters.parameter_rows(p::Partly) = [
+        row(:spread, 1.0, Exponential(1.0), (0.0, Inf)),
+        (;
+            row(:level, zeros(length(p.centred)), nothing, (-Inf, Inf))...,
+            labels = p.centred,
+        ),
+        (;
+            row(:z, zeros(length(p.others)), Normal(), (-Inf, Inf))...,
+            labels = p.others,
+        ),
+    ]
+    InferenceAdapters.estimated_rows(p::Partly) = parameter_rows(p)
+    InferenceAdapters.reconstruct_rows(::Partly, x::AbstractVector) =
+        (; level = x[2:3], z = x[4])
+    InferenceAdapters.extra_logprior(::Partly, law, x, ::Any) =
+        sum(logpdf.(Normal(0.0, x[1]), law.level))
+
+    fitted = Partly([:north, :east], [:south])
+    draws = randn(Xoshiro(1), 4, 40)
+    draws[1, :] .= exp.(draws[1, :])
+    law = to_parameter_distribution(fitted, draws)
+    prob = to_logdensity(
+        with_priors(Partly([:north, :east], [:south]), law), data;
+        loglik = no_data
+    )
+    @test logdensity(prob, draws[:, 3]) ≈ logpdf(law, draws[:, 3])
+    @test_throws [":level", "north, east", "north, south"] with_priors(
+        Partly([:north, :south], [:east]), law
+    )
+end
