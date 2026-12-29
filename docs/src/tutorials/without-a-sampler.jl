@@ -7,7 +7,7 @@
 using InferenceAdapters, Distributions, Random
 using InferenceAdapters: from_inference, logdensity, to_logdensity,
     to_unconstrained, to_wren, uncertain
-using Bijectors
+using Bijectors, ForwardDiff
 using AlgebraOfGraphics, CairoMakie
 
 CairoMakie.activate!(type = "png", px_per_unit = 2)
@@ -43,7 +43,6 @@ from_inference(problem, quick_draws(problem), mean)
 # The same idea by hand is a normal distribution at the most likely values, as wide as the curvature there says.
 
 using LinearAlgebra: Symmetric
-using ForwardDiff
 using Optim: Optim, LBFGS
 
 function mode_draws(problem)

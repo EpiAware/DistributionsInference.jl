@@ -66,6 +66,8 @@ end
     end
     @test only(estimated_rows(delay)).value ≈ mean(law)
     @test sprint(show, delay) == sprint(show, Gamma(mean(law), 1.0))
+    @test sprint(show, MIME("text/plain"), delay) ==
+        "$delay with\nalpha ~ $law\ntheta = 1.0"
 
     # Nothing is changed in place.
     uncertain(delay; alpha = 3.0)
