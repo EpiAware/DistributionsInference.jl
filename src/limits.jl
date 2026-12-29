@@ -1,12 +1,12 @@
-# An array prior whose values are each changed to the unconstrained scale by their
-# own limits, for laws that the packages with changes of scale do not know.
+# An array prior whose values are each changed to the unconstrained scale by
+# their own limits, for laws that no package with changes of scale knows.
 
 @doc "
 
 The limits of each value of an array prior.
 
-`prior_limits(law)` returns `(lower, upper)`, each a number for all the values or
-an array of the size of `law`, or `nothing` for a law that has not said.
+`prior_limits(law)` returns `(lower, upper)`, each a number for all the values
+or an array of the size of `law`, or `nothing` for a law that has not said.
 Samplers work on an unconstrained scale, and the packages that change to it go
 by the type of a law, so one of your own is an error there.
 With a method, [`to_turing`](@ref), [`to_wren`](@ref) and
@@ -47,7 +47,7 @@ prior_limits(law) = nothing
 const _ArrayLaw{N, F} =
     Distributions.Distribution{Distributions.ArrayLikeVariate{N}, F}
 
-# A law with the limits of its values, for the extensions to change the scale by.
+# A law with the limits of its values, by which the extensions change the scale.
 # `limits` is `nothing` where every one is infinite, so that the type says that
 # there is nothing to change.
 struct _Limited{N, F <: Distributions.ValueSupport, D, L} <: _ArrayLaw{N, F}
@@ -62,7 +62,10 @@ Base.eltype(::Type{<:_Limited{<:Any, <:Any, D}}) where {D} = eltype(D)
 Base.show(io::IO, d::_Limited) = show(io, d.law)
 Distributions.insupport(d::_Limited{N}, x::AbstractArray{<:Real, N}) where {N} =
     Distributions.insupport(d.law, x)
-Distributions.logpdf(d::_Limited{N}, x::AbstractArray{<:Real, N}) where {N} =
+Distributions._logpdf(d::_Limited{N}, x::AbstractArray{<:Real, N}) where {N} =
+    Distributions.logpdf(d.law, x)
+# Distributions has a method of its own for a matrix.
+Distributions._logpdf(d::_Limited{2}, x::AbstractMatrix{<:Real}) =
     Distributions.logpdf(d.law, x)
 Base.rand(rng::Random.AbstractRNG, d::_Limited) = rand(rng, d.law)
 
@@ -107,8 +110,11 @@ Base.eltype(::Type{<:_Separate}) = Float64
 Base.show(io::IO, d::_Separate) = print(io, "[", join(d.laws, ", "), "]")
 Distributions.insupport(
     d::_Separate{N}, x::AbstractArray{<:Real, N}
-) where {N} = size(x) == size(d) && all(splat(Distributions.insupport), zip(d.laws, x))
-Distributions.logpdf(d::_Separate{N}, x::AbstractArray{<:Real, N}) where {N} =
+) where {N} = size(x) == size(d) &&
+    all(splat(Distributions.insupport), zip(d.laws, x))
+Distributions._logpdf(d::_Separate{N}, x::AbstractArray{<:Real, N}) where {N} =
+    _score_groups(d.groups, x)
+Distributions._logpdf(d::_Separate{2}, x::AbstractMatrix{<:Real}) =
     _score_groups(d.groups, x)
 _score_groups(::Tuple{}, x) = zero(float(eltype(x)))
 _score_groups(groups::Tuple, x) =

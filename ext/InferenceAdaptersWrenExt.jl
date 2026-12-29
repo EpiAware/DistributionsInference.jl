@@ -10,7 +10,8 @@ using InferenceAdapters: InferenceAdapters, FitLogDensity,
     default_loglik,
     flat_priors, estimated_rows, to_logdensity, _checked_score_law,
     _require_estimated, _check_keywords, _flatten, _part_chain, _part_problem,
-    _template_values, _NearValue, _start_values, _Limited, _ToFree, _reversed, _with_slope
+    _template_values, _NearValue, _start_values, _Limited, _ToFree,
+    _reversed, _with_slope
 import InferenceAdapters: to_wren,
     from_inference, to_parameters
 using Distributions: Distributions

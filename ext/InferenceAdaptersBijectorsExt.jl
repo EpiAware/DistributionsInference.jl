@@ -6,7 +6,8 @@ module InferenceAdaptersBijectorsExt
 using InferenceAdapters: InferenceAdapters, FitLogDensity,
     ParameterDistribution, UnconstrainedLogDensity, estimated_rows, template,
     flat_priors, _dimension, _flatten, _group_read, _kind, _past_the_ends,
-    _read_slot, _scale_of, _write_slot!, _Limited, _ToFree, _reversed, _with_slope
+    _read_slot, _scale_of, _write_slot!, _Limited, _ToFree, _reversed,
+    _with_slope
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 using Distributions: Distributions, Gamma, MvNormal
 using PrecompileTools: @compile_workload, @setup_workload
