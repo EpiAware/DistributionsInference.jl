@@ -329,7 +329,7 @@ The approximation is a normal distribution on the unconstrained scale, brought
 back to the range of each parameter, so a draw is always in range.
 It is poor where the posterior is far from normal there, as with few data.
 For a group fitted in the non-centred form it is too narrow, most of all for the
-spread of the group.
+spread of the group. Fit the centred form to pass a result on.
 
 This has no method until `Bijectors` is loaded.
 

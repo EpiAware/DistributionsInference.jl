@@ -307,11 +307,32 @@ end
         logdensity(prob, x) ≈
         logpdf(pooled, x) - sum(logpdf.([r.prior for r in rows], x))
 
-    # The group already scores a member with no prior of its own.
+    # The members of a centred pool have no prior of their own, so the law has
+    # to be the whole prior.
     draws = 0.2 .+ 0.1 .* rand(Xoshiro(1), 2, 50)
     centred = to_parameter_distribution(centred_tree, draws)
-    @test_throws ["no prior of its own", "give the pool a prior"] begin
-        with_priors(centred_tree, centred)
+    x = [0.3, 0.6]
+    record = [[0.4, 0.7], [0.6, 0.5]]
+    template = with_priors(centred_tree, centred)
+    likelihood = logdensity(to_logdensity(centred_tree, record), x) -
+        sum(logpdf.(centred_pop, x))
+    @test logdensity(to_logdensity(template, record), x) ≈
+        logpdf(centred, x) + likelihood
+    # One member is held, and the law is over the other.
+    held = with_priors(centred_tree, Symbol("south.alpha") => nothing)
+    alone = to_parameter_distribution(held, draws[1:1, :])
+    for template in (
+            with_priors(held, alone),
+            with_priors(centred_tree, alone, Symbol("south.alpha") => nothing),
+        )
+        prob = to_logdensity(template, record)
+        @test logdensity(prob, [0.3]) - logdensity(prob, [0.5]) ≈
+            logpdf(alone, [0.3]) - logpdf(alone, [0.5]) +
+            sum(y -> logpdf(Gamma(0.3, 1.0), y[1]), record) -
+            sum(y -> logpdf(Gamma(0.5, 1.0), y[1]), record)
+    end
+    @test_throws ["ArgumentError", "no prior of its own", "all the"] begin
+        with_priors(centred_tree, alone)
     end
 end
 
@@ -396,4 +417,91 @@ end
         # The first data set made a difference.
         @test moments(alone, at)[2] > 1.4 * wanted_spread
     end
+end
+
+@testitem "a law over a centred group is the whole prior" setup = [
+    Fits, Fitted,
+] begin
+    # A mean for each place, around a shared one.
+    struct Places
+        n::Int
+    end
+    InferenceAdapters.parameter_rows(p::Places) = [
+        row(:mean, 0.0, Normal(0.0, 2.0), (-Inf, Inf)),
+        row(:spread, 1.0, Exponential(1.0), (0.0, Inf)),
+        row(:level, zeros(p.n), nothing, (-Inf, Inf)),
+    ]
+    InferenceAdapters.estimated_rows(p::Places) = parameter_rows(p)
+    InferenceAdapters.reconstruct_rows(::Places, x::AbstractVector) = x[3:end]
+    InferenceAdapters.extra_logprior(::Places, level, x, ::Any) =
+        sum(logpdf.(Normal(x[1], x[2]), level))
+    score(level, y) = sum(logpdf.(Normal.(level, 0.5), y))
+
+    first_data = [[0.3, 1.2, -0.4], [0.1, 1.5, -0.9]]
+    second_data = [[0.5, 0.9, -0.2]]
+    all_of(level, records) = sum(y -> score(level, y), records)
+    problem(obj, records) = to_logdensity(obj, records; loglik = all_of)
+    once = problem(Places(3), [first_data; second_data])
+
+    # The first posterior as it is, so passing it on loses nothing.
+    struct Posterior{P} <: ContinuousMultivariateDistribution
+        prob::P
+    end
+    Base.length(::Posterior) = 5
+    Distributions._logpdf(d::Posterior, x::AbstractVector{<:Real}) =
+        logdensity(d.prob, x)
+    InferenceAdapters.parameter_names(::Posterior) = [:mean, :spread, :level]
+    exact = Posterior(problem(Places(3), first_data))
+    in_turn = problem(with_priors(Places(3), exact), second_data)
+    for x in ([0.2, 0.8, 0.4, 1.1, -0.5], [-1.0, 2.0, 0.0, 0.3, 0.1])
+        @test logdensity(in_turn, x) ≈ logdensity(once, x)
+    end
+
+    # The mean and the spread alone leave the members to the group.
+    struct Shared <: ContinuousMultivariateDistribution end
+    Base.length(::Shared) = 2
+    Distributions._logpdf(::Shared, x::AbstractVector{<:Real}) = -sum(abs2, x)
+    InferenceAdapters.parameter_names(::Shared) = [:mean, :spread]
+    part = problem(with_priors(Places(3), Shared()), second_data)
+    x = [0.2, 0.8, 0.4, 1.1, -0.5]
+    @test logdensity(part, x) ≈ -0.04 - 0.64 +
+        sum(logpdf.(Normal(0.2, 0.8), x[3:5])) + all_of(x[3:5], second_data)
+end
+
+@testitem "a law of a partly centred group is for the same centred places" setup =
+    [Fits, Fitted] begin
+    # The centred places have a level, and the others a scaled distance.
+    struct Partly
+        centred::Vector{Symbol}
+        others::Vector{Symbol}
+    end
+    InferenceAdapters.parameter_rows(p::Partly) = [
+        row(:spread, 1.0, Exponential(1.0), (0.0, Inf)),
+        (;
+            row(:level, zeros(length(p.centred)), nothing, (-Inf, Inf))...,
+            labels = p.centred,
+        ),
+        (;
+            row(:z, zeros(length(p.others)), Normal(), (-Inf, Inf))...,
+            labels = p.others,
+        ),
+    ]
+    InferenceAdapters.estimated_rows(p::Partly) = parameter_rows(p)
+    InferenceAdapters.reconstruct_rows(::Partly, x::AbstractVector) =
+        (; level = x[2:3], z = x[4])
+    InferenceAdapters.extra_logprior(::Partly, law, x, ::Any) =
+        sum(logpdf.(Normal(0.0, x[1]), law.level))
+
+    fitted = Partly([:north, :east], [:south])
+    draws = randn(Xoshiro(1), 4, 40)
+    draws[1, :] .= exp.(draws[1, :])
+    law = to_parameter_distribution(fitted, draws)
+    prob = to_logdensity(
+        with_priors(Partly([:north, :east], [:south]), law), data;
+        loglik = no_data
+    )
+    @test logdensity(prob, draws[:, 3]) ≈ logpdf(law, draws[:, 3])
+    @test_throws [":level", "north, east", "north, south"] with_priors(
+        Partly([:north, :south], [:east]), law
+    )
 end

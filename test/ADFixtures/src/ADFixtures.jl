@@ -510,6 +510,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 [[2, 4]], [0.4, 0.2, -0.3, 1.1, 0.8, 1.3, 0.9],
             ),
             (
+                "a centred pool", _centred_pool_tree(),
+                law_near(_centred_pool_tree(), [0.6, 0.8]), _COMPOSED_DATA,
+                [1.9, 2.3],
+            ),
+            (
                 "one leaf of a tree",
                 compose(
                     (
