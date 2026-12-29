@@ -224,3 +224,31 @@ end
         @test_throws ArgumentError verb(fixed_leaf)
     end
 end
+
+@testitem "the score of a model is compiled for its own types" setup = [
+    Fits,
+] begin
+    using DynamicPPL, Wren
+    using InferenceAdapters: _checked_score_law
+
+    # Compiled for any argument, it is looked up again in every gradient, which
+    # costs more than the rest of a small model.
+    ours(law, data) = sum(logpdf.(law, data))
+    law = Gamma(2.0, 1.0)
+    in_wren = to_wren(law, data; loglik = ours)
+    Wren.logjoint(
+        in_wren, Wren.@vnt begin
+            θ.alpha := 2.1
+            θ.theta := 0.9
+        end
+    )
+    in_turing = to_turing(law, data; loglik = ours)
+    DynamicPPL.logjoint(in_turing, DynamicPPL.VarInfo(in_turing))
+    compiled = [
+        instance.specTypes for method in methods(_checked_score_law)
+            for instance in Base.specializations(method)
+            if instance !== nothing
+    ]
+    @test any(types -> typeof(ours) in types.parameters, compiled)
+    @test !any(types -> Base.isvatuple(types), compiled)
+end

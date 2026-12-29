@@ -865,7 +865,20 @@ _start_values(obj) = Tuple(
 # A compiled ReverseDiff tape keeps the side of a branch it was recorded on, so
 # the ReverseDiff extension checks the score of each replay. `logdensity` has
 # the same check around `_score`.
-_checked_score_law(args...) = _score_law(args...)
+#
+# The arguments are named, and the type of `loglik` is a parameter, because
+# Julia compiles one method for any `args...`, and for any function that is only
+# passed on. A gradient then looks the call up each time, which costs more than
+# the rest of a small model.
+@inline function _checked_score_law(
+        template, scored_data, loglik::L, bounds, extra_state, concrete_fields,
+        x, values = nothing
+    ) where {L}
+    return _score_law(
+        template, scored_data, loglik, bounds, extra_state, concrete_fields, x,
+        values
+    )
+end
 
 # The summed row priors, group by group. A `sum` over a generator of loaded
 # priors needs runtime activity under Enzyme, a plain loop does not; and a loop
