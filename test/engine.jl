@@ -526,6 +526,9 @@ end
             parts, [1.0, 2.0]
         )
     end
+    # With no data the priors are scored alone.
+    @test logdensity(to_logdensity(parts, Float64[]), [0.3]) ≈
+        logpdf(Normal(), 0.3)
     # A function that scores them, one number, and an iterator are fine.
     all_medians(law, data) = sum(logpdf.(law, data.median))
     prob = to_logdensity(delay, table; loglik = all_medians)

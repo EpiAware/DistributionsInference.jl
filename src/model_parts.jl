@@ -101,7 +101,8 @@ _no_score(::_Model) = throw(
     )
 )
 _check_records(m::_Model, data) = _no_score(m)
-_check_records(m::_Model, data::AbstractVector) = _no_score(m)
+_check_records(m::_Model, data::AbstractVector) =
+    isempty(data) ? nothing : _no_score(m)
 
 reconstruct_rows(m::_Model, x::AbstractVector) = first(_law_and_parts(m, x))
 # A line for each part, as Enzyme cannot follow a `map` over parts of different
