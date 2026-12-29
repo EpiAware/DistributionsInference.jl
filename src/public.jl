@@ -31,7 +31,8 @@ public FitLogDensity, UnconstrainedLogDensity, logdensity, template,
 # Raw sampler draws keyed into a dotted-name `FlexiChain`.
 public to_chain
 
-# The parameter draws themselves, and a Gaussian fitted to them.
+# The parameter draws themselves, as an object reports them, and a law fitted to
+# them that can be the prior of another fit.
 public to_parameters, reported_parameters, to_parameter_distribution
 
 # The unconstrained transform.
