@@ -134,15 +134,14 @@ problem = to_logdensity(both, (; counts = seen, people = [2.5, 3.1, 4.8]));
 
 # ## When the density is `-Inf`
 #
-# With a very narrow delay, a wait that was seen can have no chance at all under the model.
-# The data are then impossible, and the log density is `-Inf`.
+# With a very narrow delay, a wait that was seen can have a chance so small that it rounds to 0, and the log density is then `-Inf`.
 
 narrow = [2.0, 0.0, -3.0, 0.05]
 logdensity(to_logdensity(model, seen), narrow)
 
-# That is the right answer for those values, and priors that allow a narrow delay allow it too.
+# Priors that allow a narrow delay allow this too.
 # A sampler that starts at random in such a place stops at once.
-# With `init = Xoshiro(1)`, as above, Wren draws a start again until the data are possible.
+# With `init = Xoshiro(1)`, as above, Wren draws a start again until the log density is finite.
 # For any other sampler, start from the model's own values, which [`to_unconstrained`](@ref InferenceAdapters.to_unconstrained) gives:
 
 using Bijectors
@@ -152,19 +151,19 @@ to_unconstrained(unconstrained)
 
 # ## Keep the gradient fast
 #
-# Give each value inside the function a name of its own.
+# Give each value inside the function a name of its own, as in `fast` and not as in `slow`.
 # Julia can't tell the type of a variable that is assigned twice and then used in a comprehension, and here the gradient takes five times as long.
-
-function slow(; cases, delay, table)
-    p = pdf.(interval_censored(delay, 1.0), 0:9)
-    p = p ./ sum(p)
-    return [Poisson(cases[row.onset] * p[row.wait + 1]) for row in table]
-end
 
 function fast(; cases, delay, table)
     p = pdf.(interval_censored(delay, 1.0), 0:9)
     chances = p ./ sum(p)
     return [Poisson(cases[row.onset] * chances[row.wait + 1]) for row in table]
+end
+
+function slow(; cases, delay, table)
+    p = pdf.(interval_censored(delay, 1.0), 0:9)
+    p = p ./ sum(p)
+    return [Poisson(cases[row.onset] * p[row.wait + 1]) for row in table]
 end
 
 # ## Next
