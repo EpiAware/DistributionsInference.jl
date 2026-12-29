@@ -12,6 +12,8 @@ There are two forms, and each writes a call of [`uncertain`](@ref).
   `@uncertain Gamma(alpha ~ LogNormal(0.7, 0.2), theta = 1.0)`.
   It works in every call inside the expression, so also in a whole tree.
 - For an object that is there already, with a block, which gives a changed copy.
+  One line can go without the block, as in
+  `@uncertain model.delay.sigma ~ Exponential(0.5)`.
 
 A name in a block is written as in a formula: `week`, `age` for all its levels
 and `age[\"Old\"]` for one, `age[\"Old\"] & sex[\"M\"]`, `log(x)`, and `place.σ`
@@ -54,6 +56,14 @@ macro uncertain(x, block)
     return esc(:($uncertain($x, $(map(_line_pair, lines)...))))
 end
 macro uncertain(x)
+    # One line for a finished object, as in `model.delay.sigma ~ law`.
+    if _is_tilde(x) && Meta.isexpr(x.args[2], :.)
+        steps = _steps(x.args[2])
+        object, path = first(steps), Base.tail(Tuple(steps))
+        object isa QuoteNode && return esc(
+            :($uncertain($(object.value), ($(path...),) => $(_mark_calls(x.args[3]))))
+        )
+    end
     _has_tilde(x) || error(
         "@uncertain: nothing is marked as unknown in `$x`. Write " *
             "`name ~ prior`, as in `Gamma(alpha ~ LogNormal(0, 1), theta = 1)`"

@@ -56,8 +56,13 @@ function _function_model(f, given, known::NamedTuple)
     return FunctionModel(f, merge(NamedTuple(unknown), known))
 end
 # What the macro writes for a call with named arguments only.
-_call(f; args...) = f isa Function && any(_has_unknown, values(args)) ?
-    _function_model(f, (), values(args)) : f(; args...)
+function _call(f; args...)
+    f isa Function && any(_has_unknown, values(args)) || return f(; args...)
+    model = _function_model(f, (), values(args))
+    # A wrong length or name shows here, and not later in a fit.
+    _checked_call(model, _ready(model))
+    return model
+end
 _has_unknown(x) = !isempty(_part_rows(_ready_part(x)))
 
 # --- An array with one prior --------------------------------------------------
