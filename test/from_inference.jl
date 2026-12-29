@@ -131,8 +131,8 @@ end
         @test shape.(from_inference(gamma_leaf, raw; second..., each = true)) ==
             draws[4:6]
         @test to_parameters(gamma_leaf, raw; second...).shape == draws[4:6]
-        gaussian = to_parameter_distribution(gamma_leaf, raw; nchains = 2)
-        @test mean(gaussian) ≈ [mean(log.(draws))]
+        law = to_parameter_distribution(gamma_leaf, raw; nchains = 2)
+        @test mean(law.normal) ≈ [mean(log.(draws))]
         # The draws must divide between the chains.
         @test_throws ["ArgumentError", "6", "4"] from_inference(
             gamma_leaf, raw; nchains = 4, each = true
@@ -140,7 +140,7 @@ end
     end
 end
 
-@testitem "to_parameter_distribution is a Gaussian on the unconstrained scale" setup =
+@testitem "to_parameter_distribution is normal on the unconstrained scale" setup =
     [Fits] begin
     using Bijectors
     using Statistics: cov
@@ -154,13 +154,14 @@ end
     )
     log_scale = 2 .* log_shape .+ offsets
     chain = two_chain(log_shape, log_scale)
-    gaussian = to_parameter_distribution(two_leaf, chain)
+    law = to_parameter_distribution(two_leaf, chain)
+    gaussian = law.normal
     @test gaussian isa MvNormal
     @test mean(gaussian) ≈ [mean(log_shape), mean(log_scale)]
     @test cov(gaussian) ≈ cov([log_shape log_scale])
     @test abs(cov(gaussian)[1, 2]) > 1.0
     first_chain = to_parameter_distribution(two_leaf, chain; draws = 1:3)
-    @test mean(first_chain) ≈ [mean(log_shape[1:3]), mean(log_scale[1:3])]
+    @test mean(first_chain.normal) ≈ [mean(log_shape[1:3]), mean(log_scale[1:3])]
 
     # No Gaussian fits one parameter that is a multiple of the other, or as
     # many draws as parameters.

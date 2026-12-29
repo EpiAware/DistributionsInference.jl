@@ -134,9 +134,11 @@ end
     each = from_inference(rows, chain; each = true)
     @test each[7][1].value == reshape(draws[1:4, 7], 2, 2)
 
-    gaussian = to_parameter_distribution(rows, chain)
-    @test mean(gaussian)[1] ≈ mean(log.(draws[1, :]))
-    @test mean(gaussian)[5] ≈ mean(log.(draws[5, :] ./ (1 .- draws[5, :])))
+    law = to_parameter_distribution(rows, chain)
+    @test InferenceAdapters.parameter_names(law) == [:A, :c]
+    @test mean(law.normal)[1] ≈ mean(log.(draws[1, :]))
+    @test mean(law.normal)[5] ≈
+        mean(log.(draws[5, :] ./ (1 .- draws[5, :])))
 end
 
 @testitem "array rows: a concretely typed array field is refused under AD" setup =

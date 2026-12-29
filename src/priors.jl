@@ -99,6 +99,12 @@ holds fixed (for example the thinning probability `p` of a `thin` layer, whose
 `ArgumentError`. A fixed row is estimated by giving `obj` itself a prior for it,
 for example with `uncertain` on a composed tree.
 
+A joint prior is given as it is, `with_priors(obj, law)`, or with the name that
+its parameters are under, `with_priors(tree, :onset => law)`. Any law with
+[`parameter_names`](@ref) is one, such as a fitted result from
+[`to_parameter_distribution`](@ref). It is the one prior of the parameters it
+names, matched by name, so giving one of them another is an `ArgumentError`.
+
 A bare row vector is its own object ([`parameter_rows`](@ref)`(rows) === rows`),
 so `with_priors(rows; default)` returns a row vector of the same shape with
 every row's `prior` filled instead: an override for that row's `name`, else the
@@ -108,7 +114,7 @@ refuses to invent one).
 
 # Arguments
 - `obj`: the fittable object, or a bare row vector.
-- `overrides`: `name => prior` pairs, for any name.
+- `given`: `name => prior` pairs, for any name, and joint priors.
 
 # Keyword Arguments
 - `name = prior`: the same for a name with no dot.
@@ -133,9 +139,10 @@ fitted = InferenceAdapters.reconstruct_rows(template, [3.0, 1.5])
 - [`default_prior`](@ref): the support-derived per-row default.
 - [`parameter_rows`](@ref): the row inventory read and replaced.
 "
-function with_priors(
-        obj, overrides::Pair{Symbol}...; default = missing, priors...
-    )
+function with_priors(obj, given...; default = missing, priors...)
+    joints = filter(_is_joint, given)
+    overrides = filter(!_is_joint, given)
+    all(prior -> prior isa Pair{Symbol}, overrides) || _throw_not_named()
     ismissing(default) || throw(
         ArgumentError(
             "with_priors: `default` applies to a bare row vector only"
@@ -143,6 +150,7 @@ function with_priors(
     )
     rows = collect(parameter_rows(obj))
     chosen = _overrides(obj, rows, overrides, priors)
+    _check_joint(obj, rows, joints, chosen)
     for row in rows
         get(chosen, row.name, nothing) !== nothing && row.prior === nothing &&
             throw(
@@ -157,13 +165,18 @@ function with_priors(
         merge(row, (; prior = get(chosen, row.name, row.prior)))
     end
     held = [name for (name, prior) in chosen if prior === nothing]
-    return WithPriors(obj, overridden, _hold(estimated_rows(obj), held))
+    held_values = _hold(estimated_rows(obj), held)
+    isempty(joints) && return WithPriors(obj, overridden, held_values, ())
+    covered = _cover(overridden, joints)
+    free = estimated_rows(WithPriors(obj, covered, held_values, ()))
+    return WithPriors(obj, covered, held_values, _locate(free, joints))
 end
 
 function with_priors(
         rows::AbstractVector{<:NamedTuple}, overrides::Pair{Symbol}...;
         default = default_prior, priors...
     )
+    _refuse_joint(overrides)
     chosen = _overrides(rows, rows, overrides, priors)
     return map(rows) do row
         prior = if haskey(chosen, row.name)
@@ -184,7 +197,17 @@ function with_priors(
 end
 
 # Priors in any other form, such as `"onset.alpha" => prior`.
-with_priors(obj, overrides...; keywords...) = throw(
+function with_priors(rows::AbstractVector{<:NamedTuple}, given...; keywords...)
+    _refuse_joint(given)
+    return _throw_not_named()
+end
+_refuse_joint(given) = any(_is_joint, given) && throw(
+    ArgumentError(
+        "with_priors: a joint prior needs an object, as bare rows have no " *
+            "place for it"
+    )
+)
+@noinline _throw_not_named() = throw(
     ArgumentError(
         "with_priors takes each prior by the name of its parameter, as in " *
             "`with_priors(obj; alpha = prior)`, or " *
@@ -235,11 +258,13 @@ preparation and the concrete-field guard) forward to `obj`.
 - `obj`: the wrapped object.
 - `rows`: its rows with the overrides applied.
 - `held`: the values that are held, or `nothing` where there are none.
+- `joint`: the joint priors, each with where its parameters are.
 "
-struct WithPriors{O, R <: AbstractVector{<:NamedTuple}, H}
+struct WithPriors{O, R <: AbstractVector{<:NamedTuple}, H, J <: Tuple}
     obj::O
     rows::R
     held::H
+    joint::J
 end
 
 # The parameters of an object that are held at a value. `values` is a whole flat
@@ -298,10 +323,14 @@ extra_prior_state(w::WithPriors) = extra_prior_state(w.obj)
 default_loglik(w::WithPriors) = default_loglik(w.obj)
 model_priors(w::WithPriors) = model_priors(w.obj)
 function extra_logprior(w::WithPriors, reconstructed, x, state)
-    return extra_logprior(
+    return _joint_logprior(w.joint, x) + extra_logprior(
         w.obj, reconstructed, _with_held(w.held, x), state
     )
 end
+_jointly_covered(w::WithPriors) = Symbol[
+    _jointly_covered(w.obj);
+    reduce(vcat, [joint.names for joint in w.joint]; init = Symbol[])
+]
 _check_records(w::WithPriors, data::AbstractVector) =
     _check_records(w.obj, data)
 function _prepare_default_loglik_data(w::WithPriors, data)

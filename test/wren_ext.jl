@@ -54,9 +54,8 @@ end
     @test ncomponents(mixture) == 400
     @test mean(mixture) ≈ mean(mean, each)
     @test to_parameters(template, chain) == (; shape = shape.(each))
-    gaussian = to_parameter_distribution(template, chain)
-    @test gaussian isa MvNormal
-    @test length(gaussian) == 1
+    law = to_parameter_distribution(template, chain)
+    @test InferenceAdapters.parameter_names(law) == [:shape]
 
     # Two parameters with dotted names.
     chain = Wren.nuts(

@@ -64,6 +64,29 @@ draw(
 
 from_inference(template, chain, mean)
 
+# ## Use one fit as the prior of another
+#
+# [`to_parameter_distribution`](@ref InferenceAdapters.to_parameter_distribution) gives the fitted parameters as one distribution, which keeps the correlation between them.
+# [`with_priors`](@ref) takes it as the prior of the parameters it names.
+
+using Bijectors
+using InferenceAdapters: to_parameter_distribution
+
+learned = to_parameter_distribution(template, chain)
+updated = with_priors(Weibull(1.5, 5.0), learned)
+
+# A second fit then starts from what the first one learned, without its data.
+
+more_delays = rand(Xoshiro(3), Weibull(2.0, 4.0), 50)
+updated_chain = Wren.nuts(
+    Xoshiro(1), to_wren(updated, more_delays), 500, 1;
+    adtype = Wren.AutoForwardDiff(), progress = false
+)
+from_inference(updated, updated_chain, mean)
+
+# The answer is close to a fit of both sets of delays together, as long as the first fit is close to a normal distribution on the unconstrained scale.
+# In a tree, name the part that the parameters belong to, as in `with_priors(tree, :onset => learned)`.
+
 # ## Use your own likelihood
 #
 # `loglik` takes a function of the distribution and the data.

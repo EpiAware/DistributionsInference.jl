@@ -16,7 +16,7 @@ public estimated_rows, reconstruct_rows,
 # that name, so exporting it here would make `using InferenceAdapters,
 # ComposedDistributions` ambiguous on first use.
 export with_priors
-public default_prior, WithPriors
+public default_prior, WithPriors, ParameterDistribution, parameter_names
 
 # A model or log density to sample or optimise, and the result read back.
 # `logdensity` is a second spelling of `LogDensityProblems.logdensity`.

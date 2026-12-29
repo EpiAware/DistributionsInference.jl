@@ -341,16 +341,22 @@ function _check_free_of_priors(obj, rows)
                 "priors"
         )
     )
-    for row in rows
-        row.prior isa _MayTie && !(row.prior isa _Untied) && throw(
-            ArgumentError(
-                "`priors = false` cannot leave out the prior of " *
-                    "`$(row.name)`, as a $(nameof(typeof(row.prior))) can " *
-                    "tie its values together"
-            )
+    row = _tied(rows)
+    row === nothing || throw(
+        ArgumentError(
+            "`priors = false` cannot leave out the prior of " *
+                "`$(row.name)`, as a $(nameof(typeof(row.prior))) can " *
+                "tie its values together"
         )
-    end
+    )
     return nothing
+end
+# A row whose prior can tie its values together, or `nothing`.
+function _tied(rows)
+    i = findfirst(
+        row -> row.prior isa _MayTie && !(row.prior isa _Untied), rows
+    )
+    return i === nothing ? nothing : rows[i]
 end
 const _MayTie = Union{
     Distributions.MultivariateDistribution, Distributions.MatrixDistribution,

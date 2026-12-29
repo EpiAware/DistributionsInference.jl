@@ -482,6 +482,54 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     end
 
+    # A fitted result as the prior of a second fit, over each kind of range and
+    # over one part of a tree.
+    wobble = [sin(i * k) / 5 for i in 1:2, k in 1:20]
+    law_near(obj, z) = InferenceAdapters.to_parameter_distribution(
+        InferenceAdapters.to_logdensity(
+            obj, nothing; loglik = (law, data) -> 0.0, unconstrained = true
+        ), z .+ wobble
+    )
+    shape_scale = Gamma(2.0, 1.5)
+    for (label, obj, law, data, point) in (
+            (
+                "Gamma", shape_scale, law_near(shape_scale, [0.7, 0.3]),
+                _GAMMA_DATA, [2.2, 1.3],
+            ),
+            (
+                "Beta", UnitIntervalFit(0.4, 5.0),
+                law_near(UnitIntervalFit(0.4, 5.0), [-0.4, 1.6]), _UNIT_DATA,
+                [0.45, 6.0],
+            ),
+            (
+                "one leaf of a tree",
+                compose(
+                    (
+                        first = uncertain(
+                            Gamma(2.0, 1.0); alpha = LogNormal(0.7, 0.2)
+                        ),
+                        second = uncertain(
+                            shape_scale;
+                            alpha = LogNormal(), theta = LogNormal()
+                        ),
+                    )
+                ),
+                :second => law_near(shape_scale, [0.7, 0.3]), _COMPOSED_DATA,
+                [2.0, 2.2, 1.3],
+            ),
+        )
+        prob = InferenceAdapters.to_logdensity(with_priors(obj, law), data)
+        scen(
+            _engine_target, point, (Constant(prob),),
+            "engine logdensity with a joint prior ($label)"
+        )
+        scen(
+            _unconstrained_target, InferenceAdapters.to_unconstrained(prob, point),
+            (Constant(prob),),
+            "unconstrained logdensity with a joint prior ($label)"
+        )
+    end
+
     normal_prob = InferenceAdapters.to_logdensity(
         NormalFit(0.0, 1.0), _NORMAL_DATA
     )

@@ -256,8 +256,8 @@ each_draw = from_inference(leaf, chain; each = true)
 # See also
 - [`to_parameters`](@ref): the exact parameter draws, with no
   `reconstruct_rows`.
-- [`to_parameter_distribution`](@ref): the joint Gaussian
-  approximation to the posterior.
+- [`to_parameter_distribution`](@ref): the joint posterior as one
+  law, to pass on to another fit.
 - [`to_chain`](@ref): the raw-draws-to-chain step.
 - `from_inference(prob, values)`: the same for the answer of an optimiser.
 "
@@ -386,8 +386,8 @@ to_parameters(leaf, chain)
 ```
 
 # See also
-- [`to_parameter_distribution`](@ref): the joint Gaussian
-  approximation fitted to these same draws, on the unconstrained scale.
+- [`to_parameter_distribution`](@ref): one law fitted to these
+  same draws, to pass on to another fit.
 - [`from_inference`](@ref): the reconstructed-object analogue of
   this function.
 "
