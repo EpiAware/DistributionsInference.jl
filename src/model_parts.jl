@@ -114,12 +114,23 @@ reconstruct_rows(m::_Model, x::AbstractVector) = first(_law_and_parts(m, x))
     end
 end
 _law_and_parts_of(part, ::Nothing, x) = part, part
-# Enzyme cannot tell a constant array from an active one in the same object.
-# Only numbers are copied: a copied table of whole numbers and decimals has a
-# wrong gradient under Enzyme forward, with no error.
-function _law_and_parts_of(part::Array{<:AbstractFloat}, ::Nothing, x)
-    own = copy(part)
+# Enzyme cannot tell a constant array from an active one in the same object, so
+# one with decimals in it is copied.
+function _law_and_parts_of(part::Array, ::Nothing, x)
+    own = _own_array(part)
     return own, own
+end
+@generated _own_array(part::Array{T}) where {T} =
+    isbitstype(T) && _holds_floats(T) ? :(_copied(part)) : :part
+_holds_floats(T) = T <: AbstractFloat || any(_holds_floats, fieldtypes(T))
+# One element at a time: after `copy` of a table of whole numbers and decimals,
+# Enzyme forward gives a wrong gradient with no error.
+function _copied(part)
+    own = similar(part)
+    for i in eachindex(part)
+        own[i] = part[i]
+    end
+    return own
 end
 _law_and_parts_of(part::_Known, ::Nothing, x) = part.law, part.law
 _law_and_parts_of(part::_Model, ::Nothing, x) = _law_and_parts(part, x)
