@@ -110,7 +110,7 @@ function _entry_text((; path, setting, default, n))
     return isempty(notes) ? text : "$text    # $(join(notes, ", "))"
 end
 Base.show(io::IO, p::Priors) =
-    print(io, "priors of ", _count(length(_entries(p)), "value"))
+    print(io, "priors of ", length(_entries(p)), " value(s)")
 
 Base.propertynames(p::Priors) =
     unique(_step_name(first(entry.path)) for entry in _entries(p))

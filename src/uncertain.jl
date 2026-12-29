@@ -150,6 +150,7 @@ _is_together_row(row) = get(row, :together, false)
 _unwrapped(obj) = obj
 _unwrapped(u::Uncertain) = u.obj
 
+_flat_simplex(value) = Distributions.Dirichlet(ones(length(value)))
 _is_known(setting) = setting isa Union{Real, AbstractVector{<:Real}}
 
 function _set_value!(given, (r, i), setting; default = false)
@@ -250,7 +251,7 @@ function _all_uncertain(obj)
     given = _given(obj)
     for (r, row) in enumerate(given.rows), i in eachindex(given.settings[r])
         _is_known(given.settings[r][i]) && !_is_fixed_row(row) || continue
-        law = _is_together_row(row) ? Distributions.Dirichlet(ones(length(row.value))) :
+        law = _is_together_row(row) ? _flat_simplex(row.value) :
             default_prior(row)
         _set_value!(given, (r, i), law; default = true)
     end
@@ -354,10 +355,12 @@ end
 # Values that a model uses inside and that nobody chooses, such as the scaled
 # effects of a group. A type says so with a method of `model_priors`.
 function _inner_names(obj)
-    own = which(model_priors, Tuple{typeof(obj)})
-    own === which(model_priors, Tuple{Any}) || return model_priors(obj)
+    _has_own_method(model_priors, obj) && return model_priors(obj)
     return [row.name for row in estimated_rows(obj) if row.prior === nothing]
 end
+
+_has_own_method(f, x) =
+    which(f, Tuple{typeof(x)}) !== which(f, Tuple{Any})
 
 # Of the lines that set one value, the one whose values are all among those of
 # each other line. Of two for the same values, the name of a row is broader.
@@ -562,23 +565,27 @@ function _in_order(D::_Family, given, named)
 end
 
 function _set(D::_Family, changes)
-    names = collect(param_names(D()))
-    values = [_starting_value(D, name, changes) for name in names]
+    d = D()
+    values = map(param_names(d), Distributions.params(d)) do name, value
+        _starting_value(D, name, value, changes)
+    end
     return _set(D(values...), changes)
 end
-function _starting_value(D, name, changes)
+function _starting_value(D, name, value, changes)
     for (path, setting) in changes
-        path == (name,) && return _center(setting)
+        path == (name,) && return _center(setting, value)
         _is_together(path) || continue
         i = findfirst(==((name,)) ∘ _path, last(path).names)
-        i === nothing || return _center(setting)[i]
+        i === nothing || return _center(setting, nothing)[i]
     end
     throw(ArgumentError("`$(nameof(D))` needs a prior or a number for `$name`"))
 end
-_center(x) = x
-function _center(law::Distributions.Distribution)
+_center(x, value) = x
+function _center(law::Distributions.Distribution, value)
     middle = _middle(law)
     middle === nothing || return middle
+    # A flat law has no mean.
+    _has_own_method(Distributions.mean, law) || return value
     center = Distributions.mean(law)
     all(isfinite, center) && return center
     return Distributions.median(law)

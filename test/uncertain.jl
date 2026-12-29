@@ -1,0 +1,445 @@
+# Priors and known values by name.
+
+@testsnippet Named begin
+    using InferenceAdapters: @uncertain, Cell, Level, path_hint, priors,
+        uncertain, value_paths
+
+    listed(obj) = split(sprint(show, MIME("text/plain"), priors(obj)), "\n")
+    message(f) =
+    try
+        f()
+        "no error"
+    catch err
+        err isa Union{ArgumentError, DimensionMismatch} || rethrow()
+        sprint(showerror, err)
+    end
+
+    # A linear predictor over `1 + age * sex + week + (1 | place)`.
+    struct Risk{F, S, Z}
+        fixed::F
+        σ::S
+        z::Z
+    end
+    risk = Risk(zeros(5), 0.3, zeros(2))
+    InferenceAdapters.parameter_rows(r::Risk) = [
+        row(:fixed, r.fixed, Normal(), (-Inf, Inf)),
+        row(Symbol("place.σ"), r.σ, Exponential(0.5)),
+        row(Symbol("place.z"), r.z, Normal(), (-Inf, Inf)),
+    ]
+    InferenceAdapters.reconstruct_rows(::Risk, x::AbstractVector) =
+        Risk(x[1:5], x[6], x[7:8])
+    InferenceAdapters.model_priors(::Risk) = [Symbol("place.z")]
+    old, male = Level(:age, "old"), Level(:sex, "M")
+    names = [:intercept, old, male, Cell([old, male]), :week]
+    function InferenceAdapters.value_paths(r::Risk, row)
+        row.name === :fixed ||
+            return invoke(value_paths, Tuple{Any, Any}, r, row)
+        return [
+            n === :intercept ? (n,) : [(n,), (:coef,)] for n in names
+        ]
+    end
+    InferenceAdapters.path_hint(::Risk, path) = path == (Level(:age, "young"),) ?
+        "The other levels are compared with it. " : ""
+    risk_loglik(r, y) = logpdf(Normal(sum(r.fixed) + r.σ * sum(r.z), 1.0), y)
+end
+
+@testitem "uncertain: a family and a distribution" setup = [
+    Fits, Named,
+] begin
+    using Statistics: mean
+
+    law = LogNormal(0.7, 0.2)
+    delay = @uncertain Gamma(alpha ~ law, theta = 1.0)
+    @test listed(delay) == ["alpha ~ $law", "theta = 1.0"]
+    for same in (
+            uncertain(Gamma; alpha = law, theta = 1.0),
+            uncertain(Gamma, :theta => 1.0, :alpha => law),
+            uncertain(Gamma, :alpha => law, 1.0),
+            @uncertain(Gamma(alpha ~ law, 1.0)),
+            uncertain(Gamma(2.0, 1.0); alpha = law),
+            uncertain(uncertain(Gamma(2.0, 1.0)); alpha = law, theta = 1.0),
+        )
+        @test listed(same) == listed(delay)
+        @test logdensity(to_logdensity(same, [2.0, 3.0]), [2.5]) ≈
+            logpdf(law, 2.5) + sum(logpdf.(Gamma(2.5, 1.0), [2.0, 3.0]))
+    end
+    @test only(estimated_rows(delay)).value ≈ mean(law)
+    @test sprint(show, delay) == sprint(show, Gamma(mean(law), 1.0))
+
+    # Nothing is changed in place.
+    uncertain(delay; alpha = 3.0)
+    @test listed(delay)[1] == "alpha ~ $law"
+    # Every number gets its default, and what was chosen stays.
+    @test listed(uncertain(delay)) == [
+        "alpha ~ $law",
+        "theta ~ $(last(estimated_rows(Gamma(2.0, 1.0))).prior)    # default",
+    ]
+
+    @test occursin(
+        "needs a prior or a number for `theta`", message() do
+            uncertain(Gamma; alpha = law)
+        end
+    )
+    @test occursin(
+        "one value too many", message() do
+            uncertain(Gamma, :alpha => law, 1.0, 2.0)
+        end
+    )
+    @test occursin(
+        "no `shape` in Gamma. There is: alpha, theta", message() do
+            uncertain(Gamma(2.0, 1.0); shape = law)
+        end
+    )
+    @test occursin("has no name", message(() -> uncertain(Gamma(2.0, 1.0), law)))
+    @test occursin(
+        "or a number; got", message() do
+            uncertain(Gamma(2.0, 1.0); alpha = "2")
+        end
+    )
+end
+
+@testitem "uncertain: the more specific name wins, in any order" setup = [
+    Fits, Named,
+] begin
+    a, b, c = Normal(0.0, 2.0), Normal(0.0, 0.5), Normal(1.0, 0.1)
+    lines = [:coef => a, :age => b, Cell([male, :age]) => c, :sex => 0]
+    want = [
+        "intercept ~ $(Normal())    # default", "age[\"old\"] ~ $b",
+        "sex[\"M\"] = 0", "age[\"old\"] & sex[\"M\"] ~ $c", "week ~ $a",
+        "place.σ ~ $(Exponential(0.5))    # default",
+    ]
+    @test listed(uncertain(risk, lines...)) == want
+    @test listed(uncertain(risk, reverse(lines)...)) == want
+    @test want == listed(
+        @uncertain risk begin
+            sex = 0
+            sex["M"] & age ~ c
+            age ~ b
+            coef ~ a
+        end
+    )
+    # The name of a row is all of its values, and broader than any term.
+    @test listed(uncertain(risk, :fixed => a, :coef => b))[[1, 5]] ==
+        ["intercept ~ $a", "week ~ $b"]
+
+    @test occursin(
+        "`age[\"old\"]` is set twice, by `age ~ $a` and by `age = 0`",
+        message(() -> uncertain(risk, :age => a, :age => 0))
+    )
+    @test occursin(
+        "is set twice", message() do
+            uncertain(risk, Cell([old, :sex]) => a, Cell([:age, male]) => b)
+        end
+    )
+    @test occursin(
+        "is part of the model and not a choice", message() do
+            uncertain(risk, (:place, :z) => a)
+        end
+    )
+    @test occursin(
+        "The other levels are compared with it. There is:", message() do
+            uncertain(risk, (:age, "young") => a)
+        end
+    )
+    @test !occursin("place.z", message(() -> uncertain(risk; plaice = a)))
+end
+
+@testitem "uncertain: the density of a part-known array" setup = [
+    Fits, Named,
+] begin
+    t = TDist(4)
+    model = @uncertain risk begin
+        age ~ t
+        week = 0.25
+        place.σ ~ Gamma(2.0, 0.2)
+    end
+    problem = to_logdensity(model, 0.4; loglik = risk_loglik)
+    x = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
+    @test logdensity(problem, x) ≈ sum(logpdf.(Normal(), x[[1, 3, 4, 6, 7]])) +
+        logpdf(t, 0.2) + logpdf(Gamma(2.0, 0.2), 0.5) +
+        risk_loglik(Risk([x[1:4]; 0.25], 0.5, x[6:7]), 0.4)
+    @test from_inference(problem, x).fixed == [x[1:4]; 0.25]
+    @test @inferred(logdensity(problem, x)) isa Float64
+end
+
+@testitem "uncertain: joint priors" setup = [Fits, Named] begin
+    using Bijectors: Bijectors
+    using Random: Xoshiro
+
+    law = MvNormal([1.5, 0.5], [0.04 0.01; 0.01 0.02])
+    y, x = [2.0, 5.0], [1.4, 0.6]
+    delay = @uncertain LogNormal((mu, sigma) ~ law)
+    @test listed(delay) == ["(mu, sigma) ~ $law"]
+    want = logpdf(law, x) + sum(logpdf.(LogNormal(x...), y))
+    @test logdensity(to_logdensity(delay, y), x) ≈ want
+    @test [row.value for row in estimated_rows(delay)] ≈ [1.5, 0.5]
+    # In the order of its names, whatever the order in the object.
+    turned = uncertain(LogNormal(1.5, 0.5), [:sigma, :mu] => law)
+    @test logdensity(to_logdensity(turned, y), x) ≈
+        logpdf(law, reverse(x)) + sum(logpdf.(LogNormal(x...), y))
+
+    # Beside other priors, and over part of an array.
+    model = uncertain(risk, [old, (:place, :σ)] => law)
+    z = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+    @test logdensity(to_logdensity(model, 0.4; loglik = risk_loglik), z) ≈
+        logpdf(law, z[[2, 6]]) + sum(logpdf.(Normal(), z[[1, 3, 4, 5, 7, 8]])) +
+        risk_loglik(Risk(z[1:5], z[6], z[7:8]), 0.4)
+
+    # The posterior of one fit is the prior of the next, by its own names.
+    draws = [1.5, 0.5] .+ 0.1 .* randn(Xoshiro(1), 2, 50)
+    posterior = to_parameter_distribution(LogNormal(1.5, 0.5), draws)
+    again = uncertain(LogNormal(1.5, 0.5), posterior)
+    @test logdensity(to_logdensity(again, y), x) ≈
+        logpdf(posterior, x) + sum(logpdf.(LogNormal(x...), y))
+
+    @test occursin("shares a prior", message(() -> uncertain(delay; mu = 1.0)))
+    @test occursin(
+        "takes no other", message() do
+            uncertain(LogNormal(), [:mu, :sigma] => law, :mu => 1.0)
+        end
+    )
+    @test occursin(
+        "2 value(s) and `(mu)` has 1", message() do
+            uncertain(LogNormal(), [:mu] => law)
+        end
+    )
+end
+
+@testitem "uncertain: a model as a named tuple" setup = [Fits, Named] begin
+    using Statistics: mean
+
+    delay = @uncertain Gamma(alpha ~ LogNormal(0.7, 0.2), theta = 1.0)
+    parts = (; delay, seed = 10.0, known = Gamma(3.0, 2.0), table = [1, 2])
+    model = @uncertain parts begin
+        seed ~ LogNormal(2.0, 1.0)
+        delay.theta ~ Exponential(1.0)
+    end
+    @test listed(model) == [
+        "delay.alpha ~ $(LogNormal(0.7, 0.2))",
+        "delay.theta ~ $(Exponential(1.0))",
+        "seed ~ $(LogNormal(2.0, 1.0))", "known.alpha = 3.0", "known.theta = 2.0",
+    ]
+    @test listed(parts)[3] == "seed = 10.0"
+    loglik(m, y) = sum(logpdf.(m.delay, y)) - m.seed / mean(m.known) + m.table[2]
+    problem = to_logdensity(model, [2.0]; loglik)
+    @test logdensity(problem, [2.0, 1.5, 9.0]) ≈
+        logpdf(LogNormal(0.7, 0.2), 2) +
+        logpdf(Exponential(1.0), 1.5) + logpdf(LogNormal(2.0, 1.0), 9) +
+        logpdf(Gamma(2.0, 1.5), 2.0) - 1.5 + 2
+    @test @inferred(logdensity(problem, [2.0, 1.5, 9.0])) isa Float64
+    fitted = from_inference(problem, [2.0, 1.5, 9.0])
+    @test fitted.delay == Gamma(2.0, 1.5)
+    @test fitted.seed == 9.0
+    @test fitted.known === parts.known
+    # A group of settings in one.
+    @test listed(uncertain(parts; delay = (; theta = 2.0)))[2] ==
+        "delay.theta = 2.0"
+
+    @test occursin(
+        "There is: delay, seed", message() do
+            uncertain(parts, (:dealy, :alpha) => 1.0)
+        end
+    )
+    @test occursin(
+        "goes to one part", message() do
+            uncertain(parts, [:seed, :known] => MvNormal([1.0, 1.0]))
+        end
+    )
+end
+
+@testitem "uncertain: a tree" setup = [Fits, Named] begin
+    using ComposedDistributions: compose, pool, resolve, sequential, shared,
+        update
+    import ComposedDistributions
+
+    law = LogNormal(1.0, 0.1)
+    tree = compose((a = Gamma(2.0, 1.0), b = LogNormal(1.0, 0.5)))
+    first_known = uncertain(tree, (:a, :alpha) => 3.0)
+    @test first_known == compose((a = Gamma(3.0, 1.0), b = LogNormal(1.0, 0.5)))
+    fitted = uncertain(first_known, (:b, :mu) => law)
+    @test listed(fitted) ==
+        ["a.alpha = 3.0", "a.theta = 1.0", "b.mu ~ $law", "b.sigma = 0.5"]
+    @test uncertain(fitted, (:b, :mu) => 1.0) == first_known
+
+    # A shared delay is one, under its tag and every place that it has.
+    both = shared(:rate, Gamma(2.0, 1.0))
+    tied = compose((a = both, b = sequential(:c => both, :d => Gamma(1.0, 1.0))))
+    for path in ((:rate, :alpha), (:a, :alpha), (:b, :c, :alpha))
+        changed = uncertain(tied, path => law)
+        @test listed(changed)[1:2] == ["rate.alpha ~ $law", "rate.theta = 1.0"]
+        @test length(estimated_rows(changed)) == 1
+        @test uncertain(tied, path => 3.0) == compose(
+            (
+                a = shared(:rate, Gamma(3.0, 1.0)),
+                b = sequential(
+                    :c => shared(:rate, Gamma(3.0, 1.0)), :d => Gamma(1.0, 1.0)
+                ),
+            )
+        )
+    end
+    for other in ((:b, :c, :alpha), (:rate, :alpha))
+        @test occursin(
+            "`rate.alpha` is set twice", message() do
+                uncertain(tied, (:a, :alpha) => 3.0, other => 2.0)
+            end
+        )
+    end
+
+    # A pool has the numbers of its population.
+    member = ComposedDistributions.uncertain(Gamma(2.0, 1.0); alpha = pool(:town))
+    towns = compose((north = member, south = member))
+    narrow = uncertain(towns, (:town, :sigma) => Exponential(0.1))
+    @test "town.sigma ~ $(Exponential(0.1))" in listed(narrow)
+    known = uncertain(narrow, (:town, :sigma) => 0.2)
+    @test "town.sigma = 0.2" in listed(known)
+    @test length(estimated_rows(known)) == length(estimated_rows(towns)) - 1
+    @test listed(uncertain(known, (:town, :sigma) => Exponential(0.1))) |> sort ==
+        sort(listed(narrow))
+
+    # Probabilities are one thing, as they add to one.
+    outcome = resolve(:death => (Gamma(1.5, 1.0), 0.3), :home => Gamma(2.0, 1.5))
+    course = sequential(:x => Gamma(2.0, 1.0), :out => outcome)
+    @test last(listed(course)) == "out.branch_probs = [0.3, 0.7]"
+    flat = uncertain(course, (:out, :branch_probs) => Dirichlet([2.0, 3.0]))
+    @test last(listed(flat)) == "out.branch_probs ~ $(Dirichlet([2.0, 3.0]))"
+    @test uncertain(flat, (:out, :branch_probs) => [0.3, 0.7]) == course
+    @test last(listed(uncertain(course))) ==
+        "out.branch_probs ~ $(Dirichlet(ones(2)))"
+    @test occursin(
+        "is 2 numbers with one prior", message() do
+            uncertain(course, (:out, :branch_probs) => 0.3)
+        end
+    )
+end
+
+@testitem "uncertain: what a wrapper holds is listed as it is" setup = [
+    Fits, Named,
+] begin
+    using ComposedDistributions: sequential
+    using ConvolvedDistributions: convolved
+    using ModifiedDistributions: affine
+    import ComposedDistributions
+
+    law = LogNormal(0.7, 0.2)
+    delay = ComposedDistributions.uncertain(Gamma(2.0, 1.0); alpha = law)
+    own = ["alpha ~ $law", "theta = 1.0"]
+    @test listed(delay) == own
+    @test listed(truncated(delay; upper = 9.0)) == own
+    @test listed(affine(delay; scale = 2.0))[1:2] == own
+    @test listed(convolved(delay, LogNormal(1.0, 0.5))) ==
+        ["c1.alpha ~ $law", "c1.theta = 1.0", "c2.mu = 1.0", "c2.sigma = 0.5"]
+    steps = sequential(:a => delay, :b => Gamma(1.0, 1.0))
+    for whole in (truncated(steps; upper = 20.0), truncated(steps; on = :b))
+        changed = uncertain(whole, (:b, :alpha) => law)
+        @test typeof(changed).name === typeof(whole).name
+        @test listed(changed) ==
+            ["a.alpha ~ $law", "a.theta = 1.0", "b.alpha ~ $law", "b.theta = 1.0"]
+    end
+    @test listed(uncertain(truncated(delay; upper = 9.0); theta = 2.0)) ==
+        ["alpha ~ $law", "theta = 2.0"]
+    # Whole numbers are not estimated.
+    @test occursin(
+        "is fixed in the object", message() do
+            uncertain(Binomial(10, 0.3); n = 5.0)
+        end
+    )
+end
+
+@testitem "priors: reading, and changing with `@set`" setup = [
+    Fits, Named,
+] begin
+    using Accessors: @set
+
+    law = Normal(0.0, 0.1)
+    model = uncertain(risk, :age => law)
+    p = priors(model)
+    @test p.age["old"] == law
+    @test p.place.σ == Exponential(0.5)
+    @test propertynames(p) == [:intercept, :age, :sex, names[4], :week, :place]
+    @test occursin("no `place.tau`", message(() -> p.place.tau))
+    @test sprint(show, p) == "priors of 6 value(s)"
+
+    @test listed(@set priors(model).place.σ = 0.2)[6] == "place.σ = 0.2"
+    @test listed(@set priors(model).week = law)[5] == "week ~ $law"
+    @test listed(@set priors(model).age["old"] = 1.0)[2] == "age[\"old\"] = 1.0"
+    nested = (; risk = model, seed = 10.0)
+    @test listed(@set priors(nested).risk.place.σ = 0.2)[6] ==
+        "risk.place.σ = 0.2"
+    @test listed(@set priors(nested).seed = LogNormal())[end] ==
+        "seed ~ $(LogNormal())"
+end
+
+@testitem "@uncertain: what is written wrongly" setup = [Named, Fits] begin
+    expand(ex) =
+    try
+        macroexpand(@__MODULE__, ex)
+        "no error"
+    catch err
+        sprint(showerror, err)
+    end
+    @test occursin("nothing is marked", expand(:(@uncertain Gamma(2.0, 1.0))))
+    @test occursin("takes an object and a block", expand(:(@uncertain x y)))
+    @test occursin(
+        "a line is `name ~ prior`", expand(
+            :(
+                @uncertain x begin
+                    age
+                end
+            )
+        )
+    )
+    @test occursin(
+        "is not a name", expand(
+            :(
+                @uncertain x begin
+                    2.0 ~ Normal()
+                end
+            )
+        )
+    )
+    # A `~` in any call, and in a call inside another.
+    pair = @uncertain (; a = Gamma(alpha ~ Exponential(), 1.0), b = 2.0)
+    @test listed(pair)[1] == "a.alpha ~ $(Exponential())"
+    # A call among the terms of a formula, which Julia reads as a function.
+    line = @macroexpand @uncertain x begin
+        log(week) = 0
+    end
+    @test occursin("log(week)", string(line))
+end
+
+@testitem "uncertain: flat priors through each sampler" setup = [
+    Fits, Named,
+] begin
+    using Random: Xoshiro
+    using Statistics: mean
+    using DynamicPPL: VarName
+    using FlexiChains: FlexiChain
+    using Turing: Flat, FlatPos, NUTS, sample
+    using Wren: Wren
+
+    y = rand(Xoshiro(1), LogNormal(1.0, 0.5), 200)
+    peak = mean(log.(y))
+    spread = sqrt(mean(abs2, log.(y) .- peak))
+    # A flat law has no mean, so the fit starts at the usual value.
+    delay = uncertain(LogNormal; mu = Flat(), sigma = FlatPos(0.0))
+    @test [row.value for row in estimated_rows(delay)] == [0.0, 1.0]
+    parts = (; delay, scale = 2.0)
+    loglik(m, y) = sum(logpdf.(m.delay, y))
+    @test logdensity(to_logdensity(parts, y; loglik), [1.0, 0.5]) ≈
+        sum(logpdf.(LogNormal(1.0, 0.5), y))
+
+    turing = sample(
+        Xoshiro(2), InferenceAdapters.to_turing(parts, y; loglik), NUTS(), 400;
+        chain_type = FlexiChain{VarName}, progress = false
+    )
+    wren = Wren.nuts(
+        Xoshiro(3), InferenceAdapters.to_wren(parts, y; loglik), 400, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
+    for chain in (turing, wren)
+        fitted = from_inference(parts, chain, mean)
+        @test fitted.scale == 2.0
+        @test fitted.delay.μ ≈ peak atol = 0.05
+        @test fitted.delay.σ ≈ spread atol = 0.05
+    end
+end

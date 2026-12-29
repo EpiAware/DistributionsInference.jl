@@ -7,10 +7,7 @@ const _Parts = NamedTuple{<:Any, <:Tuple{Any, Vararg}}
 _part_rows(::Distributions.UnivariateDistribution) = ()
 _part_rows(part) = _has_rows(part) ? estimated_rows(part) : ()
 _has_rows(::_Parts) = true
-function _has_rows(part)
-    own = which(parameter_rows, Tuple{typeof(part)})
-    return own !== which(parameter_rows, Tuple{Any})
-end
+_has_rows(part) = _has_own_method(parameter_rows, part)
 _in_part(name, row) = merge(
     row, (; name = row.name === :value ? name : Symbol(name, ".", row.name))
 )

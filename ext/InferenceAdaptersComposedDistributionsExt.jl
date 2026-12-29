@@ -273,9 +273,10 @@ function _named_row(t, i)
 end
 function _probability_row(path, node)
     value = collect(Float64, Distributions.probs(node))
-    law = get(ComposedDistributions.node_attributes(node), :branch_prob_prior, value)
+    attributes = ComposedDistributions.node_attributes(node)
+    law = get(attributes, :branch_prob_prior, value)
     default = law isa ComposedDistributions.NoPrior
-    prior = default ? Distributions.Dirichlet(ones(length(value))) : law
+    prior = default ? InferenceAdapters._flat_simplex(value) : law
     return (;
         name = Symbol(join(path, ".")), value, prior, support = (0.0, 1.0),
         together = true, default,
@@ -345,14 +346,15 @@ function _rebuilt(d::_ComposedTree, path, given, changed, used)
     here in changed || return ComposedDistributions.node_rebuild(d, children)
     push!(used, here)
     names = ComposedDistributions.component_names(d)
-    probabilities = last(given[findfirst(==(here) ∘ first, given)])
-    probabilities isa Distributions.Distribution &&
-        return ComposedDistributions.resolve(
-        map(=>, names, children)...; branch_probs = probabilities
-    )
-    return ComposedDistributions.resolve(
-        map((name, x, p) -> name => (x, p), names, children, Tuple(probabilities))...
-    )
+    setting = last(given[findfirst(==(here) ∘ first, given)])
+    if setting isa Distributions.Distribution
+        outcomes = map(=>, names, children)
+        return ComposedDistributions.resolve(outcomes...; branch_probs = setting)
+    end
+    outcomes = map(names, children, Tuple(setting)) do name, child, p
+        name => (child, p)
+    end
+    return ComposedDistributions.resolve(outcomes...)
 end
 function _rebuilt(leaf, path, given, changed, used)
     tag = ComposedDistributions.shared_tag(leaf)
@@ -418,7 +420,8 @@ _nested(path::Tuple{Symbol}, x) = NamedTuple{path}((x,))
 _nested(path, x) = NamedTuple{(first(path),)}((_nested(Base.tail(path), x),))
 _nested_merge(a, b) = b
 _nested_merge(a::NamedTuple, b::NamedTuple) =
-    merge(a, map((k, x) -> haskey(a, k) ? _nested_merge(a[k], x) : x, _keyed(b), b))
-_keyed(x) = NamedTuple{keys(x)}(keys(x))
+    foldl(pairs(b); init = a) do all, (k, x)
+    merge(all, NamedTuple{(k,)}((haskey(a, k) ? _nested_merge(a[k], x) : x,)))
+end
 
 end # module InferenceAdaptersComposedDistributionsExt
