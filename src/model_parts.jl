@@ -21,6 +21,9 @@ model_priors(::_Known) = Symbol[]
 Base.show(io::IO, part::_Known) = print(io, part.law)
 _has_rows(::_Parts) = true
 _has_rows(::Real) = false
+# A table of data is a vector of rows too.
+_has_rows(::AbstractVector{T}) where {T <: NamedTuple} =
+    hasfield(T, :name) && hasfield(T, :prior)
 _has_rows(part) = _has_own_method(parameter_rows, part) ||
     _has_own_method(named_rows, part)
 _in_part(name, row) = merge(

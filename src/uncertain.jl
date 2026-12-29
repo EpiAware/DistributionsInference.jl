@@ -982,17 +982,46 @@ end
 
 @doc "
 
-Call a function that builds a distribution, with unknown parameters.
+A model that is a function, or a distribution that a function builds.
 
-`uncertain(f, args...)` calls `f`, such as a modifier of a delay, with a value
-of the prior for each argument `name => prior`, and then gives that parameter of
-the result its prior.
+With named arguments only, `uncertain(f, name => prior, ...; name = value)` is a
+model: a fit calls `f` at each step, with a value for each unknown.
+An argument can be a number or an array, a distribution or another object with
+unknown parameters, a named tuple of those, or another such model.
+The function gives a distribution, one for each data point, or a named tuple of
+these for data of the same names.
+`@set model.name = value` changes an argument, and [`priors`](@ref) lists what
+is unknown.
+[`to_logdensity`](@ref), [`to_turing`](@ref) and [`to_wren`](@ref) call the
+function once first, so that an error names the argument.
+
+With an argument that has no name, `uncertain(f, args...)` calls `f` now, such
+as a modifier of a delay, with a value of the prior for each argument
+`name => prior`, and then gives that parameter of the result its prior.
 A named argument goes where it is written, or by keyword where `f` has no method
 that takes it there.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions
+using InferenceAdapters: @uncertain, to_logdensity
+
+counts(; cases, share) = [Poisson(share * n) for n in cases]
+model = @uncertain counts(cases = [120.0, 90.0], share ~ Beta(2, 2))
+to_logdensity(model, [55, 48]);
+model
+
+# output
+
+counts(share, cases) with
+share ~ Beta(2.0, 2.0)
+```
 "
 function uncertain(f::Function, arg, args...; keywords...)
     all_args = (arg, args...)
     is_named(a) = a isa Pair
+    all(is_named, all_args) &&
+        return _function_model(f, all_args, values(keywords))
     value((_, setting)) = _center(setting, nothing)
     in_place = map(a -> is_named(a) ? value(a) : a, all_args)
     law = if applicable(f, in_place...)
@@ -1006,6 +1035,7 @@ function uncertain(f::Function, arg, args...; keywords...)
     end
     return uncertain(law, filter(is_named, all_args)...)
 end
+uncertain(f::Function; args...) = _call(f; args...)
 
 # --- Plain numbers ------------------------------------------------------------
 

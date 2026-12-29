@@ -77,7 +77,12 @@ function _mark_calls(ex)
         Meta.isexpr(a, :parameters) ? append!(all_args, a.args) :
             push!(all_args, a)
     end
-    any(_is_tilde, all_args) || return marked
+    if !any(_is_tilde, all_args)
+        only_named = !isempty(all_args) && all(a -> Meta.isexpr(a, :kw), all_args)
+        only_named || return marked
+        named = map(_mark_calls, all_args)
+        return Expr(:call, _call, Expr(:parameters, named...), marked.args[1])
+    end
     is_keyword(a) = Meta.isexpr(a, (:kw, :...))
     keywords = map(_mark_calls, filter(is_keyword, all_args))
     given = [
