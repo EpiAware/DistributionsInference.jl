@@ -386,8 +386,21 @@ function to_parameter_distribution(obj, chain; kwargs...)
     _check_keywords(
         :to_parameter_distribution, kwargs, (:draws, :nchains, :prefix, :rng)
     )
-    return _gaussian(obj, to_parameters(obj, chain; kwargs...))
+    return _gaussian(obj, _drawn_parameters(obj, chain; kwargs...))
 end
+# The draws of the rows themselves, and not what the object reports.
+struct _AsDrawn{O}
+    obj::O
+end
+parameter_rows(d::_AsDrawn) = parameter_rows(d.obj)
+estimated_rows(d::_AsDrawn) = estimated_rows(d.obj)
+_kind(d::_AsDrawn) = _kind(d.obj)
+_drawn_parameters(obj, chain; kwargs...) =
+    to_parameters(_AsDrawn(obj), chain; kwargs...)
+_drawn_parameters(prob::_Problem, draws::_RawDraws; kwargs...) =
+    _drawn_parameters(
+    template(prob), _parameter_draws(prob, draws); kwargs...
+)
 # The parameters fitted by an `MvNormal`, from the Bijectors extension.
 function _gaussian(obj, parameters)
     return _extension_required(

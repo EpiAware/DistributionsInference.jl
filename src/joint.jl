@@ -175,7 +175,9 @@ function _check_joint(obj, rows, joints, chosen)
             ArgumentError(
                 "with_priors: $(repr(name)) has no prior of its own in " *
                     "$(_kind(obj)), which scores it with other parameters, " *
-                    "so a joint prior would count twice"
+                    "so a joint prior would count twice. For a pooled " *
+                    "group, use the non-centred form, or leave its members " *
+                    "out and give the pool a prior from the first fit"
             )
         )
         push!(taken, name)

@@ -176,6 +176,64 @@ end
         logpdf(law, x[1:2]) - own(x[1:2])
 end
 
+@testitem "a joint law covers parameters that are vectors, in groups" setup = [
+    Fits, Fitted,
+] begin
+    # Coefficients, and a group with a spread and a value for each member.
+    struct Terms
+        n::Int
+    end
+    InferenceAdapters.parameter_rows(t::Terms) = [
+        row(:fixed, zeros(2), MvNormal([1.0 0.2; 0.2 1.0]), (-Inf, Inf)),
+        row(Symbol("place.σ"), 0.5, Exponential(1.0), (0.0, Inf)),
+        row(
+            Symbol("place.z"), zeros(t.n),
+            product_distribution(fill(Normal(), t.n)), (-Inf, Inf)
+        ),
+        row(:noise, 1.0, Exponential(1.0), (0.0, Inf)),
+    ]
+    InferenceAdapters.reconstruct_rows(t::Terms, x::AbstractVector) =
+        (; fixed = x[1:2], place = x[3] .* x[4:(3 + t.n)], noise = last(x))
+    score(law, y) = sum(
+        logpdf.(Normal.(sum(law.fixed) .+ law.place, law.noise), y)
+    )
+
+    y = [0.3, -0.2, 1.1]
+    prob = to_logdensity(Terms(3), y; loglik = score)
+    z = 0.2 .* randn(Xoshiro(4), 7, 60)
+    draws = reduce(hcat, [first(to_constrained(prob, c)) for c in eachcol(z)])
+    names = [:fixed, Symbol("place.σ"), Symbol("place.z"), :noise]
+
+    # One law over all of them.
+    all_of_them = to_parameter_distribution(Terms(3), draws)
+    @test parameter_names(all_of_them) == names
+    template = with_priors(Terms(3), all_of_them)
+    next = to_logdensity(template, y; loglik = score)
+    x = draws[:, 5]
+    fitted = reconstruct_rows(Terms(3), x)
+    @test logdensity(next, x) ≈ logpdf(all_of_them, x) + score(fitted, y)
+    @test reduce(vcat, values_of(estimated_rows(template))) ≈
+        first(to_constrained(prob, all_of_them.normal.μ))
+    @test from_inference(next, x) == fitted
+
+    # A law over some of them leaves the others with their own priors.
+    struct Some <: ContinuousMultivariateDistribution end
+    Base.length(::Some) = 4
+    Distributions._logpdf(::Some, x::AbstractVector{<:Real}) =
+        logpdf(MvNormal([1.0 0.0; 0.0 4.0]), x[2:3]) - x[1] - 2 * x[4]
+    InferenceAdapters.parameter_names(::Some) =
+        [:noise, :fixed, Symbol("place.σ")]
+    some = with_priors(Terms(3), Some())
+    @test logdensity(to_logdensity(some, y; loglik = score), x) ≈
+        logpdf(Some(), x[[7, 1, 2, 3]]) + sum(logpdf.(Normal(), x[4:6])) +
+        score(fitted, y)
+
+    # One for a group of another size does not fit.
+    @test_throws ["DimensionMismatch", "7", "8"] begin
+        with_priors(Terms(4), all_of_them)
+    end
+end
+
 @testitem "a tied parameter and a pooled group are one parameter each" setup = [
     Fits, Fitted, Trees,
 ] begin
@@ -209,7 +267,7 @@ end
     # The group already scores a member with no prior of its own.
     draws = 0.2 .+ 0.1 .* rand(Xoshiro(1), 2, 50)
     centred = to_parameter_distribution(centred_tree, draws)
-    @test_throws ["ArgumentError", "no prior of its own"] begin
+    @test_throws ["no prior of its own", "non-centred"] begin
         with_priors(centred_tree, centred)
     end
 end

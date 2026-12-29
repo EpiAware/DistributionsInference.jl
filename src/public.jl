@@ -32,7 +32,7 @@ public FitLogDensity, UnconstrainedLogDensity, logdensity, template,
 public to_chain
 
 # The parameter draws themselves, and a Gaussian fitted to them.
-public to_parameters, to_parameter_distribution
+public to_parameters, reported_parameters, to_parameter_distribution
 
 # The unconstrained transform.
 public to_constrained, to_unconstrained

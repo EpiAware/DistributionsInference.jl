@@ -329,6 +329,24 @@ function extra_logprior(w::WithPriors, reconstructed, x, state)
         w.obj, reconstructed, _with_held(w.held, x), state
     )
 end
+# The object may need every parameter, so the ones that are held go in too.
+function reported_parameters(w::WithPriors, draws)
+    w.held === nothing && return reported_parameters(w.obj, draws)
+    rows = estimated_rows(w.obj)
+    n = length(first(draws))
+    all_draws = map(rows, _row_slots(rows)) do row, slot
+        haskey(draws, row.name) && return draws[row.name]
+        value = row.value isa AbstractArray ?
+            _read_slot(w.held.values, slot, _row_size(row)) :
+            w.held.values[only(slot)]
+        return fill(value, n)
+    end
+    names = Tuple(row.name for row in rows)
+    reported = reported_parameters(w.obj, NamedTuple{names}(Tuple(all_draws)))
+    return Base.structdiff(
+        reported, NamedTuple{Tuple(w.held.names)}(w.held.names)
+    )
+end
 _jointly_covered(w::WithPriors) = Symbol[
     _jointly_covered(w.obj);
     reduce(vcat, [joint.names for joint in w.joint]; init = Symbol[])

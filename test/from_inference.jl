@@ -174,3 +174,45 @@ end
         to_parameter_distribution(two_leaf, chain; draws = 1:2)
     end
 end
+
+@testitem "an object reports its parameters in a form of its own" setup = [
+    Fits,
+] begin
+    using Bijectors
+
+    # Fitted by a turned pair, and reported by the pair itself.
+    struct Turned end
+    InferenceAdapters.parameter_rows(::Turned) = [
+        row(:sum, [3.0, -1.0], Normal(), (-Inf, Inf)),
+        row(:spread, 0.5, Exponential(), (0.0, Inf)),
+    ]
+    InferenceAdapters.reconstruct_rows(::Turned, x::AbstractVector) =
+        (; pair = [x[1] + x[2], x[1] - x[2]], spread = x[3])
+    InferenceAdapters.reported_parameters(::Turned, draws) = (;
+        pair = [[s[1] + s[2], s[1] - s[2]] for s in draws.sum], draws.spread,
+    )
+
+    draws = [1.0 2.0 0.5 0.1; 0.5 1.0 0.2 0.3; 0.4 0.6 0.5 0.9]
+    chain = to_chain(Turned(), draws)
+    prob = to_logdensity(Turned(), data; loglik = no_data)
+    for (obj, given) in (
+            (Turned(), draws), (Turned(), chain), (prob, draws), (prob, chain),
+            (with_priors(Turned(); spread = Exponential(2.0)), draws),
+        )
+        reported = to_parameters(obj, given)
+        @test keys(reported) == (:pair, :spread)
+        @test reported.pair[2] == [3.0, 1.0]
+        @test reported.spread == draws[3, :]
+        @test from_inference(obj, given; each = true)[2].pair == [3.0, 1.0]
+        law = to_parameter_distribution(obj, given; draws = 1:4)
+        @test InferenceAdapters.parameter_names(law) == [:sum, :spread]
+        @test law.normal.μ[1:2] ≈ vec(mean(draws[1:2, :]; dims = 2))
+    end
+
+    # A parameter held at its value is there to be used, and is not reported.
+    held = with_priors(Turned(); sum = nothing)
+    @test to_parameters(held, draws[3:3, :]) ==
+        (; pair = fill([2.0, 4.0], 4), spread = draws[3, :])
+    held = with_priors(Turned(); spread = nothing)
+    @test keys(to_parameters(held, draws[1:2, :])) == (:pair,)
+end
