@@ -972,9 +972,8 @@ end
         [row(:member, 0.3, nothing, (-Inf, Inf))]
     InferenceAdapters.estimated_rows(c::Centred) = parameter_rows(c)
     InferenceAdapters.reconstruct_rows(::Centred, x::AbstractVector) = only(x)
-    @test occursin(
-        "`member` has no prior of its own", message(() -> draw_priors(Centred()))
-    )
+    said = message(() -> draw_priors(Centred()))
+    @test occursin("`member` has no prior of its own", said)
 end
 
 @testitem "a table of rows in a model is data" setup = [Fits, Named] begin
