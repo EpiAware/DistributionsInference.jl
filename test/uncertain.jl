@@ -833,6 +833,32 @@ end
         "thin ~ $(Beta(2, 2))"
 end
 
+@testitem "uncertain: another prior in place of a joint one" setup = [
+    Fits, Named,
+] begin
+    law = MvNormal([1.0, 1.0], [0.1 0.0; 0.0 0.1])
+    joint = uncertain(LogNormal(1.0, 1.0), [:mu, :sigma] => law)
+    @test uncertain(joint; mu = 1.5, sigma = 2.0) == LogNormal(1.5, 2.0)
+    @test listed(uncertain(joint; mu = Normal(), sigma = 2.0)) ==
+        ["mu ~ $(Normal())", "sigma = 2.0"]
+    other = MvNormal([0.0, 1.0], [1.0 0.2; 0.2 0.5])
+    again = uncertain(joint, [:sigma, :mu] => other)
+    @test listed(again) == ["(sigma, mu) ~ $other"]
+    @test logdensity(to_logdensity(again, [2.0]), [0.4, 0.7]) ≈
+        logpdf(other, [0.7, 0.4]) + logpdf(LogNormal(0.4, 0.7), 2.0)
+    for change in (
+            () -> uncertain(joint; mu = 1.0),
+            () -> uncertain(joint, [:mu] => MvNormal([1.0], [1.0;;])),
+        )
+        @test occursin("Set all of them", message(change))
+    end
+
+    # A function takes a joint prior for its arguments too.
+    build(; mu, sigma) = LogNormal(mu, sigma)
+    @test listed(uncertain(build, [:mu, :sigma] => law)) == listed(joint)
+    @test listed(@uncertain build((mu, sigma) ~ law)) == listed(joint)
+end
+
 @testitem "uncertain: a plain number" setup = [Fits, Named] begin
     using Random: Xoshiro
 
