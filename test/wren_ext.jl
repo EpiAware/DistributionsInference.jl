@@ -153,7 +153,9 @@ end
 
     # Julia can take minutes to compile a copy of the model's own tuples, which
     # have a type for each parameter, once a plotting package is loaded.
-    struct NotCopied <: ContinuousUnivariateDistribution end
+    struct NotCopied <: ContinuousUnivariateDistribution
+        held::Vector{Float64}
+    end
     Distributions.minimum(::NotCopied) = -Inf
     Distributions.maximum(::NotCopied) = Inf
     Distributions.logpdf(::NotCopied, x::Real) = logpdf(Normal(), x)
@@ -161,7 +163,7 @@ end
     Base.deepcopy_internal(::NotCopied, ::IdDict) = error("a prior was copied")
     struct Plain end
     InferenceAdapters.parameter_rows(::Plain) =
-        [row(:mean, 0.0, NotCopied(), (-Inf, Inf))]
+        [row(:mean, 0.0, NotCopied([1.0]), (-Inf, Inf))]
     InferenceAdapters.reconstruct_rows(::Plain, x::AbstractVector) =
         Normal(x[1], 1.0)
     @test to_wren(Plain(), data) isa parentmodule(Wren.VecModel).Model
