@@ -772,3 +772,14 @@ end
         "Level", message(() -> uncertain(Ages(), (:age, :new) => 0.5))
     )
 end
+
+@testitem "uncertain: a plain number" setup = [Fits, Named] begin
+    using Random: Xoshiro
+
+    law = LogNormal(1.0, 0.2)
+    seeds = uncertain(10, law)
+    @test seeds.template === 10.0
+    @test repr(seeds) == "uncertain(10.0, $law)"
+    # A draw of it is a draw of its prior.
+    @test rand(Xoshiro(1), seeds) == rand(Xoshiro(1), law)
+end

@@ -13,7 +13,8 @@ It prints as it is written with [`@uncertain`](@ref).
 
 # Fields
 - `template`: the distribution, with every value that is known. The unknown ones
-  have the value that a fit starts from.
+  have the value that a fit starts from. It is a number where that is all there
+  is, as in `uncertain(10.0, law)`.
 - `specs`: a `NamedTuple` with the prior of each unknown parameter, in the order
   that `template` has them.
 "
@@ -156,7 +157,7 @@ _taken_over(d) = throw(
 function parameter_rows(d::Uncertain)
     _has_only_laws(d) || return parameter_rows(_taken_over(d))
     return _with_specs(
-        [merge(row, (; prior = nothing)) for row in parameter_rows(d.template)],
+        [merge(row, (; prior = nothing)) for row in parameter_rows(_base(d))],
         d.specs
     )
 end
@@ -172,8 +173,10 @@ extra_prior_state(d::Uncertain) =
     _has_only_laws(d) ? nothing : extra_prior_state(_taken_over(d))
 extra_logprior(d::Uncertain, law, x, state) = _has_only_laws(d) ?
     zero(float(eltype(x))) : extra_logprior(_taken_over(d), law, x, state)
-_kind(d::Uncertain) = _kind(d.template)
+_kind(d::Uncertain) = _kind(_base(d))
 _is_unresolved(::Uncertain) = true
+_base(d::Uncertain) =
+    d.template isa Real ? _Number(d.template) : d.template
 
 # The estimated values are written over those of the template, as Enzyme cannot
 # follow a choice between the two for each one.
@@ -188,7 +191,7 @@ function _with_values(d::Uncertain, x)
                 "a flat vector of length $(length(x))"
         )
     )
-    names, values = _names_and_values(d.template)
+    names, values = _names_and_values(_base(d))
     full = Vector{promote_type(eltype(values), eltype(x))}(values)
     k = 0
     for (i, name) in enumerate(names)
@@ -196,7 +199,7 @@ function _with_values(d::Uncertain, x)
         k += 1
         full[i] = x[k]
     end
-    return reconstruct_rows(d.template, _mark_all(d.template, full))
+    return reconstruct_rows(_base(d), _mark_all(_base(d), full))
 end
 # What `reconstruct_rows` of a distribution takes, in its order.
 function _names_and_values(d)
@@ -242,11 +245,13 @@ Base.maximum(d::Uncertain) = maximum(d.template)
 Distributions.insupport(d::Uncertain, x::Real) =
     Distributions.insupport(d.template, x)
 Distributions.sampler(d::Uncertain) = d
-Base.rand(rng::Random.AbstractRNG, d::Uncertain) = rand(
+Base.rand(rng::Random.AbstractRNG, d::Uncertain) = _draw(
     rng, _with_values(
         d, [rand(rng, prior_law(spec)) for spec in values(d.specs)]
     )
 )
+_draw(rng, d) = rand(rng, d)
+_draw(rng, x::Real) = x
 EpiAwareADTools.map_params(g::G, d::Uncertain) where {G} =
     Uncertain(EpiAwareADTools.map_params(g, d.template), d.specs)
 
@@ -291,6 +296,8 @@ Base.hash(d::Uncertain, h::UInt) =
 
 # As it is written in `@uncertain`, where the template is a call by name.
 function Base.show(io::IO, d::Uncertain)
+    d.template isa Real &&
+        return print(io, "uncertain($(d.template), $(d.specs.value))")
     if _is_family(d.template)
         print(io, nameof(typeof(d.template)), "(")
         named = zip(param_names(d.template), Distributions.params(d.template))
@@ -300,8 +307,6 @@ function Base.show(io::IO, d::Uncertain)
         end
         return print(io, join(texts, ", "), ")")
     end
-    d.template isa _Number &&
-        return print(io, "uncertain($(d.template), $(d.specs.value))")
     texts = ["$name = $spec" for (name, spec) in pairs(d.specs)]
     return print(io, "uncertain($(d.template); $(join(texts, ", ")))")
 end
