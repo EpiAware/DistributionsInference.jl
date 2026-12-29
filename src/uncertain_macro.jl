@@ -18,6 +18,7 @@ and `age[\"Old\"]` for one, `age[\"Old\"] & sex[\"M\"]`, `log(x)`, and `place.σ
 for a parameter of a group.
 What is in the brackets is ordinary code.
 `(mu, sigma) ~ law` is a joint prior.
+What is known is a number, so `mu = Normal()` is an error for a parameter.
 
 # Arguments
 - `x`: the object, or an expression that builds one.
@@ -100,7 +101,7 @@ function _line_pair(ex)
     # `log(x) = 0` is read as a function, whose body is a block.
     Meta.isexpr(value, :block) && (value = last(value.args))
     # A delay that fills a place can have unknown parameters itself.
-    return :($(_path_code(name)) => $(_mark_calls(value)))
+    return :($(_path_code(name)) => $_known($(_mark_calls(value))))
 end
 
 _path_code(ex) = Meta.isexpr(ex, :tuple) ?

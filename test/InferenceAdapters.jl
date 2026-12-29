@@ -16,7 +16,8 @@ end
         :InferenceAdapters, :parameter_rows,
     ]
     @test sort(setdiff(all_names, exported)) == [
-        Symbol("@uncertain"), :Cell, :DefaultPrior, :FitLogDensity, :Level,
+        Symbol("@uncertain"), :Cell, :DefaultPrior, :FitLogDensity, :Known,
+        :Level,
         :ParameterDistribution, :Priors, :Uncertain, :UnconstrainedLogDensity,
         :default_loglik, :default_prior, :estimated_rows, :extra_logprior,
         :extra_prior_state, :flat_priors, :from_inference, :is_prior,

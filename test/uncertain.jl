@@ -775,19 +775,68 @@ end
 end
 
 @testitem "@uncertain: a line that builds a distribution" setup = [Fits, Named] begin
+    using InferenceAdapters: Known
+
     # An object with places to fill reads the lines in its own way.
     struct Blank end
     InferenceAdapters.uncertain(::Blank, lines::Pair...) = lines
     law = LogNormal(0.7, 0.2)
     lines = @uncertain Blank() begin
         onset = Gamma(alpha ~ law, theta = 1.0)
+        death ~ Gamma(2.0, 1.0)
         death.share ~ Beta(3, 7)
         icu.share = 0.3
     end
     @test lines == (
-        (:onset,) => uncertain(Gamma; alpha = law, theta = 1.0),
+        (:onset,) => Known(uncertain(Gamma; alpha = law, theta = 1.0)),
+        (:death,) => Gamma(2.0, 1.0),
         (:death, :share) => Beta(3, 7), (:icu, :share) => 0.3,
     )
+
+    # What it has no value for yet is listed, and a fit refuses it by name.
+    InferenceAdapters.named_rows(::Blank) = [
+        (; name = :onset, value = missing, prior = missing, support = nothing),
+        (;
+            name = Symbol("death.share"), value = missing, prior = missing,
+            support = (0.0, 1.0),
+        ),
+        row(Symbol("icu.share"), 0.3, 0.3, (0.0, 1.0)),
+    ]
+    all_lines = [
+        "onset    # not given", "death.share    # not given", "icu.share = 0.3",
+    ]
+    @test listed(Blank()) == all_lines
+    @test listed((; path = Blank(), seed = 1.0)) ==
+        ["path." .* all_lines; "seed = 1.0"]
+    for model in (Blank(), (; path = Blank(), seed = 1.0))
+        @test occursin(
+            "Blank has no value yet for `onset` and `death.share`",
+            message(() -> to_logdensity(model, [1.0]; loglik = (m, y) -> 0.0))
+        )
+    end
+end
+
+@testitem "@uncertain: a known value is a number" setup = [Fits, Named] begin
+    delay = Gamma(2.0, 1.0)
+    @test occursin(
+        "Write `alpha ~ $(LogNormal())` for a prior", message() do
+            @uncertain delay begin
+                alpha = LogNormal()
+            end
+        end
+    )
+    @test occursin(
+        "Write `@set model.delay = Exponential(1.0)`", message() do
+            @uncertain (; delay, seed = 1.0) begin
+                delay = Exponential(1.0)
+            end
+        end
+    )
+    group = @uncertain (; delay, seed = 1.0) begin
+        delay = (; alpha = 3.0)
+        seed = 2
+    end
+    @test group == (; delay = Gamma(3.0, 1.0), seed = 2.0)
 end
 
 @testitem "uncertain: a prior without a mean" setup = [Fits, Named] begin

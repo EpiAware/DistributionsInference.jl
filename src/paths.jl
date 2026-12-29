@@ -116,6 +116,26 @@ _shown_path(entry) = first(_all_paths(entry))
 
 @doc "
 
+A distribution that a line of [`@uncertain`](@ref) gives with `=`.
+
+`onset = Gamma(2.0, 1.0)` is `(:onset,) => Known(Gamma(2.0, 1.0))` and
+`onset ~ Gamma(2.0, 1.0)` is `(:onset,) => Gamma(2.0, 1.0)`.
+A type with places for whole distributions needs to tell the two apart in its
+method of [`uncertain`](@ref); for a parameter the first is an error.
+
+# Fields
+- `value`: the distribution.
+"
+struct Known{D}
+    value::D
+end
+Base.show(io::IO, x::Known) = show(io, x.value)
+_known(x) = Known(x)
+_known(x::Union{Real, AbstractArray{<:Real}}) = x
+_known(x::NamedTuple) = map(_known, x)
+
+@doc "
+
 What to add to the error for a path that an object does not have, or that
 cannot be set.
 

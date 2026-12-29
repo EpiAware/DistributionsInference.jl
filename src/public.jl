@@ -17,7 +17,8 @@ public default_prior, ParameterDistribution, parameter_names
 # Priors by name, and what a package adds for a type of its own.
 public uncertain, var"@uncertain", priors, Uncertain, Priors
 public uncertain_specs, is_prior, prior_law, DefaultPrior
-public named_rows, with_named_rows, value_paths, path_hint, Level, Cell
+public named_rows, with_named_rows, value_paths, path_hint, Level, Cell,
+    Known
 
 # What makes a law of a type of your own fittable as it stands.
 public param_names, param_supports, rebuild_leaf

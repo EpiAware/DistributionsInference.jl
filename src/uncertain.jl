@@ -14,6 +14,7 @@ probabilities that add to one.
 A field `usual` is the prior that a value gets where [`uncertain`](@ref) is
 given no names, instead of its [`default_prior`](@ref).
 A field `fixed`, `true`, says that [`uncertain`](@ref) cannot change it.
+`missing` in `prior` is something that is not given yet, which a fit refuses.
 The default is the [`parameter_rows`](@ref) of `obj`, with what it does not
 estimate as fixed.
 Add a method where a fit works on other rows than the ones a user names, or
@@ -53,6 +54,11 @@ function named_rows(obj)
         return (; row..., default = true)
     end
 end
+
+# The names of what an object still has to be given.
+_not_given(obj) = _has_own_method(named_rows, obj) ?
+    ["`$(row.name)`" for row in named_rows(obj) if row.prior === missing] :
+    String[]
 
 # Whether the numbers of an object are known unless they are given a prior,
 # whatever prior its rows have.
@@ -599,6 +605,13 @@ function _check_reached(obj, rows, paths, lines, reached)
     return nothing
 end
 function _check_setting(row, path, setting)
+    setting isa Known && throw(
+        ArgumentError(
+            "`$(_path_text(path)) = $setting` gives a known value, which has " *
+                "to be a number. Write `$(_path_text(path)) ~ $setting` for " *
+                "a prior"
+        )
+    )
     if _is_together_row(row)
         n = length(row.value)
         setting isa Union{
@@ -634,6 +647,8 @@ end
 # effects of a group. A type says so with a method of `model_priors`.
 function _inner_names(obj)
     _has_own_method(model_priors, obj) && return model_priors(obj)
+    # One with places to fill has nothing to fit yet.
+    _has_own_method(parameter_rows, obj) || return Symbol[]
     return [row.name for row in estimated_rows(obj) if row.prior === nothing]
 end
 
@@ -775,8 +790,8 @@ end
         )
     )
 )
-_line_text(path, setting) =
-    "$(_path_text(path)) $(_is_known(setting) ? "=" : "~") $setting"
+_line_text(path, setting) = "$(_path_text(path)) " *
+    "$(_is_known(setting) || setting isa Known ? "=" : "~") $setting"
 
 # --- What a fit reads ---------------------------------------------------------
 
