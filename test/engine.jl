@@ -513,7 +513,9 @@ end
     rows = [(; median = 5.5, n = 10)]
     parts = (; delay, seed = 1.0)
     for verb in (to_logdensity, to_wren)
-        @test_throws ["the data are a NamedTuple", "`loglik = "] verb(delay, table)
+        @test_throws ["the data are a NamedTuple", "`loglik = "] verb(
+            delay, table
+        )
         @test_throws ["the data are a LogNormal", "`loglik = "] verb(
             delay, LogNormal()
         )
