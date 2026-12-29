@@ -811,7 +811,8 @@ end
     tied(; mu) = LogNormal(mu, mu / 2)
     squared(; mu) = LogNormal(mu^2, 0.5)
     cut(; mu) = truncated(LogNormal(mu, 0.5); upper = 5.0 + mu)
-    for f in (shifted, tied, squared, cut)
+    capped(; mu) = LogNormal(max(mu, 0.0), 0.5)
+    for f in (shifted, tied, squared, cut, capped)
         @test occursin(
             "$(nameof(f))` does not give a distribution whose `mu` is the",
             message(() -> uncertain(f, :mu => prior))
@@ -853,6 +854,26 @@ end
         @test occursin("Set all of them", message(change))
     end
 
+    @test repr(joint) == "uncertain($(LogNormal(1.0, 1.0)), " *
+        "[:mu, :sigma] => $law)"
+
+    # A law that knows its names is matched to them.
+    struct Named2 <: Distributions.ContinuousMultivariateDistribution end
+    Base.length(::Named2) = 2
+    Distributions.mean(::Named2) = [1.0, 2.0]
+    Distributions._logpdf(::Named2, x::AbstractVector) = -x[1]^2 - 3x[2]
+    InferenceAdapters.parameter_names(::Named2) = [:mu, :sigma]
+    for names in ([:mu, :sigma], [:sigma, :mu])
+        u = uncertain(LogNormal(1.0, 1.0), names => Named2())
+        @test first(listed(u)) == "(mu, sigma) ~ $(Named2())"
+        @test logdensity(to_logdensity(u, [2.0]), [0.4, 0.7]) ≈
+            -0.4^2 - 3 * 0.7 + logpdf(LogNormal(0.4, 0.7), 2.0)
+    end
+    # Other names say which is which by their order.
+    u = uncertain(Gamma(1.0, 1.0), [:theta, :alpha] => Named2())
+    @test logdensity(to_logdensity(u, [2.0]), [0.4, 0.7]) ≈
+        -0.7^2 - 3 * 0.4 + logpdf(Gamma(0.4, 0.7), 2.0)
+
     # A function takes a joint prior for its arguments too.
     build(; mu, sigma) = LogNormal(mu, sigma)
     @test listed(uncertain(build, [:mu, :sigma] => law)) == listed(joint)
@@ -869,4 +890,18 @@ end
     # A draw of it is a draw of its prior.
     @test rand(Xoshiro(1), seeds) == rand(Xoshiro(1), law)
     @test occursin("finite value; got NaN", message(() -> uncertain(NaN, law)))
+end
+
+@testitem "a table of rows in a model is data" setup = [Fits, Named] begin
+    law = Normal(1.0, 0.5)
+    rows = [(; day = 1, count = 3.0), (; day = 2, count = 4.0)]
+    # Even with the columns that a parameter has.
+    alike = [(; name = :a, value = 1.0, prior = law, support = (-Inf, Inf))]
+    for table in (rows, alike)
+        model = uncertain((; mu = 0.0, table), :mu => law)
+        @test listed(model) == ["mu ~ $law"]
+        prob = to_logdensity(model, 2.0; loglik = (m, y) -> m.mu * y)
+        @test logdensity(prob, [0.3]) ≈ logpdf(law, 0.3) + 0.6
+        @test reconstruct_rows(model, [0.3]) == (; mu = 0.3, table)
+    end
 end

@@ -346,8 +346,16 @@ end
 
 # A distribution prints as it is written, and its problem does too.
 function Base.show(io::IO, u::UncertainModel)
-    law = _uncertain_law(u.obj, _rows_of(u.given))
-    return print(io, law === nothing ? u.obj : law)
+    given = _rows_of(u.given)
+    law = _uncertain_law(u.obj, given)
+    law === nothing || return print(io, law)
+    isempty(given.shared) && return print(io, u.obj)
+    # Without its joint prior it would look like one that is known.
+    print(io, "uncertain(", u.obj)
+    for (; names, law) in given.shared
+        print(io, ", [", join((":$name" for name in names), ", "), "] => ", law)
+    end
+    return print(io, ")")
 end
 
 # A distribution with its new values, and with the priors of the unknown ones.
@@ -533,7 +541,14 @@ function _add_change!(changes, outer, (name, setting)::Pair)
     return changes
 end
 _add_change!(changes, outer, (names, law)::Pair{<:AbstractVector}) =
-    push!(changes, ((outer..., _Together(names)), law))
+    push!(changes, ((outer..., _Together(_in_order_of(law, names))), law))
+# A law that knows its names is over those, in whatever order they are written.
+function _in_order_of(law, names)
+    known = parameter_names(law)
+    same = known !== nothing && length(known) == length(names) &&
+        issetequal(known, names)
+    return same ? collect(Any, known) : names
+end
 function _add_change!(changes, outer, law)
     _is_joint(law) || throw(
         ArgumentError(
@@ -992,7 +1007,10 @@ A named argument goes where it is written, or by keyword where `f` has no method
 that takes it there.
 "
 function uncertain(f::Function, arg, args...; keywords...)
-    all_args = (arg, args...)
+    all_args = map((arg, args...)) do a
+        a isa Pair{<:AbstractVector} || return a
+        return _in_order_of(last(a), first(a)) => last(a)
+    end
     given = filter(a -> a isa Pair, all_args)
     built(values) = _built(f, all_args, values, keywords)
     law = uncertain(built([_center(last(a), nothing) for a in given]), given...)
@@ -1019,29 +1037,39 @@ _numbers_of(a, x) = Pair{Symbol, Any}[
 
 # A function can change a value before the distribution has it, and then a prior
 # for the parameter of that name is another prior. The start alone does not show
-# it, as 1 squared is 1.
+# it, as 1 squared is 1, and a limit shows only in the tails.
 function _check_built(f, law, built, given)
     names = [name for a in given for name in _names_of(a)]
     shown = join(("`$name`" for name in names), ", ")
-    for k in 1:2
+    failed, compared = nothing, 0
+    for k in 1:4
         values = [_other_value(last(a), k) for a in given]
+        # A prior can reach values that the function refuses.
+        other = try
+            _lifted(built(values))
+        catch err
+            err isa InterruptException && rethrow()
+            failed = err
+            continue
+        end
+        compared += 1
         numbers = mapreduce(_numbers_of, vcat, given, values)
-        set = uncertain(law, numbers...)
-        _is_alike(_lifted(built(values)), set) || throw(
+        _is_alike(other, uncertain(law, numbers...)) || throw(
             ArgumentError(
-                "`$(nameof(f))` does not give a distribution whose $shown " *
-                    "is the value that it is called with, so a prior for " *
-                    "the argument is not one for the parameter. Give the " *
+                "`$(nameof(f))` does not give a distribution whose " *
+                    "$shown is the value that it is called with, so a prior " *
+                    "for the argument is not one for the parameter. Give the " *
                     "prior to a distribution inside the call"
             )
         )
     end
+    compared == 0 && throw(failed)
     return nothing
 end
 _other_value(spec::DefaultPrior, k) = _other_value(spec.law, k)
 _other_value(d::Uncertain, k) = _other_value(d.template, k)
 _other_value(law, k) = try
-    Distributions.quantile(law, (0.3, 0.8)[k])
+    Distributions.quantile(law, (0.01, 0.3, 0.8, 0.99)[k])
 catch
     rand(Random.Xoshiro(k), law)
 end
