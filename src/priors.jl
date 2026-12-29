@@ -107,6 +107,10 @@ names, matched by name, so giving one of them another is an `ArgumentError`.
 So is a fitted law whose parameters have other labels than those of `obj`; see
 [`parameter_rows`](@ref).
 
+A joint prior over every estimated parameter is the whole prior, so it takes the
+place of [`extra_logprior`](@ref) too. One over some of them cannot name a
+parameter that only `extra_logprior` scores, such as a member of a centred pool.
+
 A bare row vector is its own object ([`parameter_rows`](@ref)`(rows) === rows`),
 so `with_priors(rows; default)` returns a row vector of the same shape with
 every row's `prior` filled instead: an override for that row's `name`, else the
@@ -327,10 +331,12 @@ extra_prior_state(w::WithPriors) = extra_prior_state(w.obj)
 default_loglik(w::WithPriors) = default_loglik(w.obj)
 model_priors(w::WithPriors) = model_priors(w.obj)
 function extra_logprior(w::WithPriors, reconstructed, x, state)
-    return _joint_logprior(w.joint, x) + extra_logprior(
-        w.obj, reconstructed, _with_held(w.held, x), state
-    )
+    return _joint_logprior(w.joint, x) +
+        _own_extra(w.joint, w, reconstructed, x, state)
 end
+_own_extra(::Tuple{_JointPrior{true}}, w, reconstructed, x, state) = false
+_own_extra(joint, w, reconstructed, x, state) =
+    extra_logprior(w.obj, reconstructed, _with_held(w.held, x), state)
 # The object may need every parameter, so the ones that are held go in too.
 function reported_parameters(w::WithPriors, draws)
     w.held === nothing && return reported_parameters(w.obj, draws)
