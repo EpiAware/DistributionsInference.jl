@@ -133,6 +133,8 @@ end
     expected = logpdf(prior, x[1]) + logpdf(spread, x[2]) +
         sum(logpdf.(delay, people)) +
         sum(logpdf.(reported(; cases = base, delay, s = 0.5, days), seen))
+    # A whole number is listed as one.
+    @test "people = 3" in listed(both)
     # The data go by name, in any order.
     @test logdensity(to_logdensity(both, (; people, counts = seen)), x) ≈
         expected
