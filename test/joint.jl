@@ -122,11 +122,11 @@ end
 
     # One parameter keeps a prior of its own.
     one = to_parameter_distribution(
-        uncertain(Gamma(2.0, 1.0); alpha = Exponential()),
+        uncertain(Gamma(2.0, 1.0), :alpha => Exponential()),
         correlated()[1:1, :]
     )
     @test parameter_names(one) == [:alpha]
-    mixed = uncertain(Gamma(2.0, 1.0), one; theta = LogNormal(0.0, 0.3))
+    mixed = uncertain(Gamma(2.0, 1.0), one, :theta => LogNormal(0.0, 0.3))
     @test logdensity(to_logdensity(mixed, data), x) ≈
         logpdf(one, x[1:1]) + logpdf(LogNormal(0.0, 0.3), 1.1) + loglik(x...)
     # The other can be held.
@@ -259,7 +259,7 @@ end
     prob = to_logdensity(template, data; loglik = no_data)
     @test logdensity(prob, draws[:, 2]) ≈ logpdf(law, draws[:, 2])
     # The labels go with the rows through another set of priors.
-    again = uncertain(a; sigma = LogNormal())
+    again = uncertain(a, :sigma => LogNormal())
     @test to_parameter_distribution(again, draws).normal == law.normal
     next = uncertain(again, to_parameter_distribution(again, draws))
     @test values_of(estimated_rows(next)) != values_of(estimated_rows(again))
@@ -341,13 +341,13 @@ end
             (() -> uncertain(LogNormal(), law)) =>
                 ["no `alpha`", "There is: mu, sigma"],
             (() -> uncertain(gamma, :onset => law)) => ["no `onset.alpha`"],
-            (() -> uncertain(gamma, law; alpha = other)) =>
+            (() -> uncertain(gamma, law, :alpha => other)) =>
                 ["`alpha` has a joint prior"],
             (() -> uncertain(gamma, law; theta = 1.0)) =>
                 ["`theta` has a joint prior"],
             (() -> uncertain(gamma, law, law)) =>
                 ["`alpha` has a joint prior"],
-            (() -> uncertain(covered; alpha = other)) =>
+            (() -> uncertain(covered, :alpha => other)) =>
                 ["`alpha` shares a prior", "(alpha, theta)"],
             (() -> uncertain(gamma, MvNormal([1.0 0.0; 0.0 1.0]))) =>
                 ["has no name"],

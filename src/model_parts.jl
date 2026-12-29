@@ -21,6 +21,8 @@ model_priors(::_Known) = Symbol[]
 Base.show(io::IO, part::_Known) = print(io, part.law)
 _has_rows(::_Parts) = true
 _has_rows(::Real) = false
+# A vector of named tuples is a table of data here, whatever its columns are.
+_has_rows(::AbstractVector{<:NamedTuple}) = false
 _has_rows(part) = _has_own_method(parameter_rows, part) ||
     _has_own_method(named_rows, part)
 _in_part(name, row) = merge(
@@ -114,6 +116,12 @@ _sum_extra(parts, at, law, state, x) =
 )
 _part_extra(part, ::Nothing, law, state, x) = 0.0
 _part_extra(part, at, law, state, x) = extra_logprior(part, law, x[at], state)
+
+draw_priors(rng::Random.AbstractRNG, parts::_Parts) =
+    _drawn(rng, _Model(parts))
+_drawn(rng, m::_Model) = map(m.parts, m.at) do part, at
+    at === nothing ? _rebuilt_part(part, at, Float64[]) : _drawn(rng, part)
+end
 
 to_logdensity(parts::_Parts, data; keywords...) =
     to_logdensity(_Model(parts), data; keywords...)

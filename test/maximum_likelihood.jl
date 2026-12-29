@@ -39,7 +39,7 @@ end
 
     # The prior of the shape ends at 1, and that is not part of the likelihood.
     capped = uncertain(
-        Gamma; alpha = Uniform(0.0, 1.0), theta = Exponential()
+        Gamma, :alpha => Uniform(0.0, 1.0), :theta => Exponential()
     )
     x = [2.5, 0.8]
     @test logdensity(to_logdensity(capped, data), x) == -Inf
@@ -50,7 +50,7 @@ end
     @test @inferred(logdensity(free, to_unconstrained(free, x))) ≈ loglik(x...)
 
     # A parameter that is held stays so.
-    held = uncertain(Gamma(2.0, 0.8); alpha = LogNormal())
+    held = uncertain(Gamma(2.0, 0.8), :alpha => LogNormal())
     prob = to_logdensity(held, data; priors = false)
     @test logdensity(prob, [2.5]) ≈ loglik(2.5, 0.8)
     @test from_inference(prob, [2.5]) == Gamma(2.5, 0.8)
@@ -185,7 +185,7 @@ end
     turn = Matrix(qr(x).R)
     for turned in (false, true)
         start = Line(x, turn, turned, zeros(2), 1.0)
-        for obj in (start, uncertain(start; sigma = Exponential(0.2)))
+        for obj in (start, uncertain(start, :sigma => Exponential(0.2)))
             prob = to_logdensity(obj, y; unconstrained = true, priors = false)
             result = Optim.optimize(
                 z -> -logdensity(prob, z), to_unconstrained(prob), LBFGS(),
@@ -207,7 +207,7 @@ end
 
     # The draws of the shape are past the end of its prior.
     capped = uncertain(
-        Gamma; alpha = Uniform(0.0, 1.0), theta = Exponential()
+        Gamma, :alpha => Uniform(0.0, 1.0), :theta => Exponential()
     )
     z = [0.5 0.9 0.7 1.1; 0.1 -0.2 0.3 0.0]
     prob = to_logdensity(capped, data; unconstrained = true, priors = false)
