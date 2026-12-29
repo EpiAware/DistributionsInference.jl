@@ -28,17 +28,16 @@ end
             ),
             (d -> weight(d, 5.0), (gamma, gamma_new), [], [], [], []),
             (
-                (d, p) -> thin(d, p), (gamma, gamma_new), [0.3], [0.6],
+                d -> thin(d, 0.3), (gamma, gamma_new), [], [],
                 [:thin], [0.3],
             ),
             (
-                (d, p) -> thin(shift(d), p), (gamma, gamma_new), [0.4], [0.7],
+                d -> thin(shift(d), 0.4), (gamma, gamma_new), [], [],
                 [:thin, :scale, :shift], [0.4, 2.0, 1.0],
             ),
             # The outer factor comes first.
             (
-                (d, outer, inner) -> thin(thin(d, inner), outer),
-                (gamma, gamma_new), [0.5, 0.3], [0.8, 0.6],
+                d -> thin(thin(d, 0.3), 0.5), (gamma, gamma_new), [], [],
                 [:thin_1, :thin_2], [0.5, 0.3],
             ),
             (
@@ -242,7 +241,8 @@ end
         )
         @test InferenceAdapters._one_pass(d) == shared
         x = [row.value for row in estimated_rows(d)] .* 0.9
-        free = uncertain(d)
+        priors = (row.name => row.prior for row in estimated_rows(d))
+        free = uncertain(d, priors...)
         @test logdensity(to_logdensity(free, data), x) ≈
             logdensity(to_logdensity(free, data; loglik = each), x)
     end
@@ -266,9 +266,9 @@ end
         ["alpha = 2.0", "theta = 1.0", "scale = 2.0", "shift = 1.0"]
     @test param_names(delay) == (:alpha, :theta)
     @test param_supports(delay) == ((0.0, Inf), (0.0, Inf))
-    # They stay known unless they are named, as a free scale does nothing that
-    # `theta` cannot do.
-    @test filter(contains('~'), listed(uncertain(delay))) |> length == 2
+    @test all(contains('~'), listed(uncertain(delay)))
+    @test listed(affine(uncertain(Gamma(2.0, 1.0)); scale = 2.0))[3:4] ==
+        ["scale = 2.0", "shift = 0.0"]
     @test uncertain(delay; scale = 3.0) ==
         affine(Gamma(2.0, 1.0); scale = 3.0, shift = 1.0)
 
@@ -302,8 +302,10 @@ end
         ["alpha ~ $prior", "theta = 3.0", "thin = 0.5"]
     # Several layers are numbered from the outermost, as in a tree.
     twice = affine(affine(thin(Gamma(2.0, 1.0), 0.5); scale = 2.0); shift = 1.0)
-    @test listed(twice)[4:7] ==
-        ["scale_1 = 1.0", "shift_1 = 1.0", "scale_2 = 2.0", "shift_2 = 0.0"]
+    @test listed(twice)[3:7] == [
+        "scale_1 = 1.0", "shift_1 = 1.0", "scale_2 = 2.0", "shift_2 = 0.0",
+        "thin = 0.5",
+    ]
     base = truncated(LogNormal(0.5, 0.4); upper = 9.0)
     u = uncertain(tilt(base, 0.1); rate = Normal())
     @test logdensity(to_logdensity(u, data), [0.3]) ≈

@@ -796,7 +796,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
 
     # --- A modifier delegates to the law it wraps --------------------------
     affine_prob = InferenceAdapters.to_logdensity(
-        _unknown(affine(Gamma(2.0, 1.5); scale = 1.5, shift = 0.5)),
+        affine(_unknown(Gamma(2.0, 1.5)); scale = 1.5, shift = 0.5),
         _AFFINE_DATA
     )
     scen(

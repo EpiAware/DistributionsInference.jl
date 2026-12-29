@@ -74,7 +74,11 @@ end
             truncated(uniform; upper = 4.0), interval_censored(uniform, 1.0),
             primary_censored(uniform, Uniform(0, 1)),
         )
-        prob = to_logdensity(InferenceAdapters.uncertain(d), [2.0])
+        # The scale of `affine` stays known.
+        unknown = InferenceAdapters.uncertain(
+            d; a = Normal(0.0, 1.0), b = Normal(5.0, 5.0)
+        )
+        prob = to_logdensity(unknown, [2.0])
         @test logdensity(prob, [3.0, 1.0]) == -Inf
     end
     d = InferenceAdapters.uncertain(convolved(uniform, Exponential(1.0)))

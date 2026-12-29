@@ -8,9 +8,9 @@
 # the modifier's rows, so the native parameters are estimated under their
 # default priors exactly as for the bare family, and `reconstruct_rows` rebuilds
 # the native law from the flat vector and wraps it again in the same layers. The
-# numbers of a layer itself follow. The scale and shift of `affine` and the rate
-# of `tilt` are known unless they are given a prior, as a scale that is free
-# cannot be told from that of the law inside it.
+# numbers of a layer itself follow: the scale and shift of `affine`, the chance
+# of `thin` and the rate of `tilt`. They are known unless they are given a
+# prior, and a fit leaves them out of the flat vector until then.
 #
 # This extension cannot reach Composed's peel-through machinery, because it
 # weakdeps ModifiedDistributions alone, so it walks the layers itself with
@@ -26,7 +26,7 @@ using ModifiedDistributions: ModifiedDistributions,
     Weighted, affine, get_breaks, get_dist, get_effect, get_factor, get_link,
     get_multipliers, get_op, get_prob, get_rate, get_scale, get_shift,
     get_weight, modify, piecewise_effect, series_transform, thin,
-    thin_factors, thin_layer_key, weight, _has_batched_method, _has_held
+    weight, _has_batched_method, _has_held
 import InferenceAdapters: _flat_length, _is_law, _mark_all, _one_pass,
     _own_rows,
     estimated_rows, extra_logprior, extra_prior_state, model_priors,
@@ -56,8 +56,8 @@ end
 # `Modified` layer is rebuilt with `effect` when one is given (the fitted effect
 # parameters), and with its own effect otherwise. `own` has the numbers that
 # `_own_rows` lists, or is `nothing` where each layer keeps its own.
-_rewrap(d, inner, effect, factors, own) = inner
-function _rewrap(d::AbstractModifiedDistribution, inner, effect, factors, own)
+_rewrap(d, inner, effect, own) = inner
+function _rewrap(d::AbstractModifiedDistribution, inner, effect, own)
     throw(
         ArgumentError(
             "cannot rebuild a $(_kind(d)) layer around new " *
@@ -67,34 +67,31 @@ function _rewrap(d::AbstractModifiedDistribution, inner, effect, factors, own)
 end
 _take(n, ::Nothing) = nothing
 _take(n, own) = view(own, (n + 1):length(own))
-_rewrap(d::Affine, inner, effect, factors, ::Nothing) = affine(
-    _rewrap(get_dist(d), inner, effect, factors, nothing);
+_rewrap(d::Affine, inner, effect, ::Nothing) = affine(
+    _rewrap(get_dist(d), inner, effect, nothing);
     scale = get_scale(d), shift = get_shift(d)
 )
-_rewrap(d::Affine, inner, effect, factors, own) = affine(
-    _rewrap(get_dist(d), inner, effect, factors, _take(2, own));
+_rewrap(d::Affine, inner, effect, own) = affine(
+    _rewrap(get_dist(d), inner, effect, _take(2, own));
     scale = own[1], shift = own[2]
 )
-function _rewrap(d::Weighted, inner, effect, factors, own)
+function _rewrap(d::Weighted, inner, effect, own)
     return weight(
-        _rewrap(get_dist(d), inner, effect, factors, own), get_weight(d)
+        _rewrap(get_dist(d), inner, effect, own), get_weight(d)
     )
 end
-# `factors` has the chance of each layer that `thin_factors` lists, the
-# outermost first. One that it does not list keeps its own.
-function _rewrap(d::Transformed, inner, effect, factors, own)
+function _rewrap(d::Transformed, inner, effect, own)
     get_factor(d) === nothing && return series_transform(
-        _rewrap(get_dist(d), inner, effect, factors, own), get_op(d)
+        _rewrap(get_dist(d), inner, effect, own), get_op(d)
     )
-    isempty(factors) && return thin(
-        _rewrap(get_dist(d), inner, effect, factors, own), get_factor(d)
+    own === nothing && return thin(
+        _rewrap(get_dist(d), inner, effect, nothing), get_factor(d)
     )
-    rest = view(factors, 2:length(factors))
-    return thin(_rewrap(get_dist(d), inner, effect, rest, own), first(factors))
+    return thin(_rewrap(get_dist(d), inner, effect, _take(1, own)), own[1])
 end
 # A numeric `prob` is the probability of the event under the original
 # parameters, so it does not hold for the rebuilt law.
-function _rewrap(d::ConditionedOn, inner, effect, factors, own)
+function _rewrap(d::ConditionedOn, inner, effect, own)
     d.prob isa Real && throw(
         ArgumentError(
             "a `conditioned_on` law with a numeric `prob` cannot be fitted, " *
@@ -103,24 +100,24 @@ function _rewrap(d::ConditionedOn, inner, effect, factors, own)
         )
     )
     return ConditionedOn(
-        _rewrap(get_dist(d), inner, effect, factors, own), d.pred, d.prob,
+        _rewrap(get_dist(d), inner, effect, own), d.pred, d.prob,
         d.max_tries
     )
 end
-function _rewrap(d::TimeThinned, inner, effect, factors, own)
+function _rewrap(d::TimeThinned, inner, effect, own)
     return TimeThinned(
-        _rewrap(get_dist(d), inner, effect, factors, own), get_prob(d)
+        _rewrap(get_dist(d), inner, effect, own), get_prob(d)
     )
 end
-_rewrap(d::Tilted, inner, effect, factors, ::Nothing) = Tilted(
-    _rewrap(get_dist(d), inner, effect, factors, nothing), get_rate(d)
+_rewrap(d::Tilted, inner, effect, ::Nothing) = Tilted(
+    _rewrap(get_dist(d), inner, effect, nothing), get_rate(d)
 )
-_rewrap(d::Tilted, inner, effect, factors, own) = Tilted(
-    _rewrap(get_dist(d), inner, effect, factors, _take(1, own)), own[1]
+_rewrap(d::Tilted, inner, effect, own) = Tilted(
+    _rewrap(get_dist(d), inner, effect, _take(1, own)), own[1]
 )
-function _rewrap(d::Modified, inner, effect, factors, own)
+function _rewrap(d::Modified, inner, effect, own)
     return modify(
-        _rewrap(get_dist(d), inner, effect, factors, own),
+        _rewrap(get_dist(d), inner, effect, own),
         something(effect, get_effect(d));
         link = get_link(d)
     )
@@ -198,20 +195,6 @@ function _new_effect(::PiecewiseEffect, layer, x)
     )
 end
 
-# The rows the layers add themselves: the thinning factors (outermost first,
-# named by `ModifiedDistributions.thin_layer_key`, the keys the composed-tree
-# table uses), and as fixed ones the breaks and probabilities of a piecewise
-# detection probability (`thin_breaks_k`, `thin_prob_k`), of which there can be
-# one, as two would share row names.
-function _extra_rows(d)
-    factors = thin_factors(d)
-    n = length(factors)
-    thinned = [
-        _estimated(thin_layer_key(i, n), factors[i], (0.0, 1.0)) for i in 1:n
-    ]
-    return vcat(thinned, _schedule_rows(d))
-end
-
 function _one_layer(d, ::Type{T}) where {T}
     layers = filter(l -> l isa T, _layers(d))
     length(layers) <= 1 || throw(
@@ -223,6 +206,8 @@ function _one_layer(d, ::Type{T}) where {T}
     return isempty(layers) ? nothing : only(layers)
 end
 
+# The breaks and probabilities of a piecewise detection probability
+# (`thin_breaks_k`, `thin_prob_k`), which are fixed.
 _schedule_rows(d) = _layer_schedule(_one_layer(d, TimeThinned))
 _layer_schedule(::Nothing) = NamedTuple[]
 _layer_schedule(layer::TimeThinned) = _probability_rows(get_prob(layer))
@@ -239,7 +224,7 @@ function _probability_rows(schedule::PiecewiseProbability)
     return vcat(breaks, probabilities)
 end
 
-# The scales, shifts and rates of the layers, the outermost first. They have the
+# The numbers of the layers themselves, the outermost layer first. They have the
 # names that they have in a composed tree: one that several layers have is
 # numbered.
 function _own_rows(d::AbstractModifiedDistribution)
@@ -257,6 +242,8 @@ _numbers(d::Affine) = [
     _fixed(:shift, get_shift(d), (-Inf, Inf)),
 ]
 _numbers(d::Tilted) = [_fixed(:rate, get_rate(d), (-Inf, Inf))]
+_numbers(d::Transformed) = get_factor(d) === nothing ? NamedTuple[] :
+    [_fixed(:thin, get_factor(d), (0.0, 1.0))]
 _mark_all(::AbstractModifiedDistribution, x) = InferenceAdapters._WithOwn(x)
 _own_count(d) = sum(length ∘ _numbers, _layers(d); init = 0)
 
@@ -265,7 +252,7 @@ _own_count(d) = sum(length ∘ _numbers, _layers(d); init = 0)
 function parameter_rows(d::AbstractModifiedDistribution)
     return vcat(
         collect(parameter_rows(_native(d))), _effect_rows(_effect_layer(d)),
-        _extra_rows(d), _own_rows(d)
+        _schedule_rows(d), _own_rows(d)
     )
 end
 
@@ -273,7 +260,7 @@ end
 # parameter has no prior of its own. Its extra prior carries over with its slice
 # of the flat vector.
 function estimated_rows(d::AbstractModifiedDistribution)
-    own = vcat(_effect_rows(_effect_layer(d)), _extra_rows(d))
+    own = vcat(_effect_rows(_effect_layer(d)), _schedule_rows(d))
     return vcat(
         collect(estimated_rows(_native(d))),
         filter(row -> row.prior !== nothing, own)
@@ -281,7 +268,7 @@ function estimated_rows(d::AbstractModifiedDistribution)
 end
 
 function InferenceAdapters.named_rows(d::AbstractModifiedDistribution)
-    own = map(vcat(_effect_rows(_effect_layer(d)), _extra_rows(d))) do row
+    own = map(vcat(_effect_rows(_effect_layer(d)), _schedule_rows(d))) do row
         known = merge(row, (; prior = row.value))
         row.prior === nothing ? (; known..., fixed = true) : known
     end
@@ -302,7 +289,7 @@ InferenceAdapters.uncertain_specs(d::AbstractModifiedDistribution) =
 function InferenceAdapters._with_template(d::AbstractModifiedDistribution)
     native = _native(d)
     native isa InferenceAdapters.Uncertain || return nothing
-    return _rewrap(d, native.template, nothing, (), nothing)
+    return _rewrap(d, native.template, nothing, nothing)
 end
 
 function extra_prior_state(d::AbstractModifiedDistribution)
@@ -314,7 +301,7 @@ function extra_logprior(
         d::AbstractModifiedDistribution, reconstructed, x::AbstractVector,
         state
     )
-    n = length(x) - _effect_count(_effect_layer(d)) - length(thin_factors(d))
+    n = length(x) - _effect_count(_effect_layer(d))
     return extra_logprior(
         _native(d), _native(reconstructed), view(x, 1:n), state
     )
@@ -337,13 +324,11 @@ function _effect_count(::PiecewiseEffect, layer)
 end
 
 function _flat_length(d::AbstractModifiedDistribution)
-    return _flat_length(_native(d)) + _effect_count(_effect_layer(d)) +
-        length(thin_factors(d))
+    return _flat_length(_native(d)) + _effect_count(_effect_layer(d))
 end
 
 # `reconstruct_rows`: the flat vector spans the native law's estimated rows,
-# then the estimated effect rows and the chance of each thinned layer. The
-# native law and the effect are rebuilt from
+# then the estimated effect rows. The native law and the effect are rebuilt from
 # their slices and the layers are put back around them.
 reconstruct_rows(d::AbstractModifiedDistribution, x::AbstractVector) =
     _rebuild(d, x, nothing)
@@ -356,20 +341,17 @@ end
 function _rebuild(d, x, numbers)
     native = _native(d)
     layer = _effect_layer(d)
-    own = _effect_count(layer) + length(thin_factors(d))
-    n = length(x) - own
+    n = length(x) - _effect_count(layer)
     n >= 0 || throw(
         DimensionMismatch(
-            "$(_kind(d)) needs at least $own effect parameters and chances, " *
-                "got a flat vector of length $(length(x))"
+            "$(_kind(d)) needs at least $(_effect_count(layer)) effect " *
+                "parameters, got a flat vector of length $(length(x))"
         )
     )
-    k = n + _effect_count(layer)
-    effect = _new_effect(layer, view(x, (n + 1):k))
-    factors = view(x, (k + 1):length(x))
+    effect = _new_effect(layer, view(x, (n + 1):length(x)))
     inner = reconstruct_rows(native, view(x, 1:n))
-    return effect === nothing ? _rewrap(d, inner, nothing, factors, numbers) :
-        _rewrap(d, inner, effect, factors, numbers)
+    return effect === nothing ? _rewrap(d, inner, nothing, numbers) :
+        _rewrap(d, inner, effect, numbers)
 end
 
 end # module InferenceAdaptersModifiedDistributionsExt

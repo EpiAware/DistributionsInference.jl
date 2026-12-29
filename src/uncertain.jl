@@ -489,8 +489,7 @@ _with_template(d) = nothing
 function _all_uncertain(obj)
     given = _given(obj)
     for (r, row) in enumerate(given.rows), i in eachindex(given.settings[r])
-        _is_known(given.settings[r][i]) && !_is_left_out(row, false) ||
-            continue
+        _is_known(given.settings[r][i]) && !_is_fixed_row(row) || continue
         _set_value!(given, (r, i), _usual_prior(row, i); default = true)
     end
     return _finish(_unwrapped(obj), given)
