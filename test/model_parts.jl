@@ -96,8 +96,9 @@ end
     @test keys(draws) ==
         Tuple(row.name for row in estimated_rows(delay))
     @test to_parameters(delay, chain) == draws
-    normal = to_parameter_distribution(delay, chain; prefix = :delay)
-    @test length(normal) == 4
+    law = to_parameter_distribution(delay, chain; prefix = :delay)
+    @test InferenceAdapters.parameter_names(law) ==
+        names_of(estimated_rows(delay))
 end
 
 @testitem "parts of a larger Wren model" setup = [Fits, Parts] begin

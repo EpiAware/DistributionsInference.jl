@@ -16,14 +16,14 @@ public estimated_rows, reconstruct_rows,
 # that name, so exporting it here would make `using InferenceAdapters,
 # ComposedDistributions` ambiguous on first use.
 export with_priors
-public default_prior, WithPriors
+public default_prior, WithPriors, ParameterDistribution, parameter_names
+
+# What makes a law of a type of your own fittable as it stands.
+public param_names, param_supports
 
 # A model or log density to sample or optimise, and the result read back.
 # `logdensity` is a second spelling of `LogDensityProblems.logdensity`.
 # `template`, `observations` and `flat_priors` read a `FitLogDensity`.
-# What makes a law of a type of your own fittable as it stands.
-public param_names, param_supports
-
 public to_logdensity, to_turing, to_wren, from_inference
 public FitLogDensity, UnconstrainedLogDensity, logdensity, template,
     observations, flat_priors
@@ -31,8 +31,9 @@ public FitLogDensity, UnconstrainedLogDensity, logdensity, template,
 # Raw sampler draws keyed into a dotted-name `FlexiChain`.
 public to_chain
 
-# The parameter draws themselves, and a Gaussian fitted to them.
-public to_parameters, to_parameter_distribution
+# The parameter draws themselves, as an object reports them, and a law fitted to
+# them that can be the prior of another fit.
+public to_parameters, reported_parameters, to_parameter_distribution
 
 # The unconstrained transform.
 public to_constrained, to_unconstrained

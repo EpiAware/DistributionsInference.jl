@@ -175,8 +175,8 @@ end
         @test to_parameters(prob, draws).theta ≈ natural[2, :]
     end
     @test vec(to_chain(prob, z)[:alpha]) ≈ natural[1, :]
-    @test to_parameter_distribution(prob, z) ≈
-        to_parameter_distribution(template, natural)
+    @test to_parameter_distribution(prob, z).normal ≈
+        to_parameter_distribution(template, natural).normal
 
     # A problem on the natural scale reads its draws as they are.
     plain = to_logdensity(template, [1.0, 2.0])
@@ -195,8 +195,8 @@ end
             from_inference(template, chain; each = true)
         @test from_inference(prob, chain, mean) ==
             from_inference(template, chain, mean)
-        @test to_parameter_distribution(prob, chain) ==
-            to_parameter_distribution(template, chain)
+        @test to_parameter_distribution(prob, chain).normal ==
+            to_parameter_distribution(template, chain).normal
         @test to_parameters(prob, chain) == to_parameters(template, chain)
     end
 end

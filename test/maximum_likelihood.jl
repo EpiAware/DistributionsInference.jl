@@ -202,8 +202,8 @@ end
     capped = with_priors(Gamma(0.5, 1.0); alpha = Uniform(0.0, 1.0))
     z = [0.5 0.9 0.7 1.1; 0.1 -0.2 0.3 0.0]
     prob = to_logdensity(capped, data; unconstrained = true, priors = false)
-    gaussian = to_parameter_distribution(prob, z)
-    @test mean(gaussian) ≈ vec(mean(z; dims = 2))
+    law = to_parameter_distribution(prob, z)
+    @test mean(law.normal) ≈ vec(mean(z; dims = 2))
     draws = from_inference(prob, z; each = true)
     @test params.(draws) == [Tuple(exp.(column)) for column in eachcol(z)]
 end

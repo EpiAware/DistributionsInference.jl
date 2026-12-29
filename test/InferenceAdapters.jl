@@ -16,11 +16,14 @@ end
         :InferenceAdapters, :parameter_rows, :with_priors,
     ]
     @test sort(setdiff(all_names, exported)) == [
-        :FitLogDensity, :UnconstrainedLogDensity, :WithPriors,
+        :FitLogDensity, :ParameterDistribution, :UnconstrainedLogDensity,
+        :WithPriors,
         :default_loglik, :default_prior, :estimated_rows, :extra_logprior,
         :extra_prior_state, :flat_priors, :from_inference, :logdensity,
         :model_priors, :observations, :param_names, :param_supports,
-        :reconstruct_rows, :template, :to_chain, :to_constrained,
+        :parameter_names, :reconstruct_rows, :reported_parameters,
+        :template, :to_chain,
+        :to_constrained,
         :to_logdensity, :to_parameter_distribution, :to_parameters,
         :to_turing, :to_unconstrained, :to_wren,
     ]

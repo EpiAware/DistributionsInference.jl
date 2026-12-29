@@ -4,11 +4,13 @@
 function Base.show(io::IO, w::WithPriors)
     chosen = [
         row.name => row.prior for (row, own) in
-            zip(w.rows, parameter_rows(w.obj)) if row.prior != own.prior
+            zip(w.rows, parameter_rows(w.obj)) if row.prior != own.prior &&
+            !any(joint -> row.name in joint.names, w.joint)
     ]
     # A name with a dot is not a keyword.
     is_keyword((name, _)) = Base.isidentifier(name)
     print(io, "with_priors(", w.obj)
+    foreach(joint -> print(io, ", ", _joint_text(joint)), w.joint)
     for (name, prior) in Iterators.filter(!is_keyword, chosen)
         print(io, ", ", repr(name), " => ", prior)
     end
@@ -23,6 +25,20 @@ end
 Base.show(io::IO, prob::FitLogDensity) = _show_problem(io, prob, false)
 Base.show(io::IO, prob::UnconstrainedLogDensity) =
     _show_problem(io, prob.prob, true)
+
+function Base.show(io::IO, law::ParameterDistribution)
+    names = join(parameter_names(law), ", ")
+    return print(io, "joint law of ($names) from $(law.ndraws) draws")
+end
+Base.show(io::IO, ::MIME"text/plain", law::ParameterDistribution) =
+    show(io, law)
+# The law, with the name that its parameters are under.
+function _joint_text((; law, names))
+    outer = chopsuffix(
+        string(first(names)), string(first(parameter_names(law)))
+    )
+    return isempty(outer) ? "$law" : "$(repr(Symbol(chop(outer)))) => $law"
+end
 
 # The records are counted and not listed.
 _data_text(data::AbstractArray) = _count(length(data), "record")
@@ -57,17 +73,34 @@ Base.show(io::IO, ::MIME"text/plain", prob::UnconstrainedLogDensity) =
 
 function _show_parameters(io, shown, prob)
     show(io, shown)
-    rows = estimated_rows(prob.obj)
+    joints = prob.priors ? _joints(prob.obj) : ()
+    covered = reduce(
+        vcat, [joint.names for joint in joints]; init = Symbol[]
+    )
+    rows = [
+        "$(row.name)$(_size_text(row)) $(_prior_text(row, prob))"
+            for row in estimated_rows(prob.obj) if !(row.name in covered)
+    ]
+    together = [
+        "($(join(names, ", "))) ~ $(_source_text(law))"
+            for (; law, names) in joints
+    ]
+    rows = [together; rows]
     height, width = displaysize(io)
     # As many lines as an array would take.
     fits = !get(io, :limit, false) || length(rows) <= height - 6
     n = fits ? length(rows) : max(height - 7, 1)
     for row in first(rows, n)
-        name, prior = "$(row.name)$(_size_text(row))", _prior_text(row, prob)
-        print(io, "\n", _one_line(io, "  $name $prior", width))
+        print(io, "\n", _one_line(io, "  $row", width))
     end
     return fits ? nothing : print(io, "\n  ⋮ ($(length(rows) - n) more)")
 end
+
+_joints(obj) = ()
+_joints(w::WithPriors) = (w.joint..., _joints(w.obj)...)
+_source_text(law) = "$law"
+_source_text(law::ParameterDistribution) =
+    "joint prior from $(law.ndraws) draws"
 
 _size_text(row) =
     row.value isa AbstractArray ? " ($(join(size(row.value), "×")))" : ""

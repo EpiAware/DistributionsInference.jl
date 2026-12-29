@@ -256,8 +256,8 @@ each_draw = from_inference(leaf, chain; each = true)
 # See also
 - [`to_parameters`](@ref): the exact parameter draws, with no
   `reconstruct_rows`.
-- [`to_parameter_distribution`](@ref): the joint Gaussian
-  approximation to the posterior.
+- [`to_parameter_distribution`](@ref): the joint posterior as one
+  law, to pass on to another fit.
 - [`to_chain`](@ref): the raw-draws-to-chain step.
 - `from_inference(prob, values)`: the same for the answer of an optimiser.
 "
@@ -386,8 +386,8 @@ to_parameters(leaf, chain)
 ```
 
 # See also
-- [`to_parameter_distribution`](@ref): the joint Gaussian
-  approximation fitted to these same draws, on the unconstrained scale.
+- [`to_parameter_distribution`](@ref): one law fitted to these
+  same draws, to pass on to another fit.
 - [`from_inference`](@ref): the reconstructed-object analogue of
   this function.
 "
@@ -402,8 +402,54 @@ function to_parameters(
     _require_unique_names(:to_parameters, rows)
     names = Tuple(row.name for row in rows)
     vals = Tuple(vec(_chain_column(chain, row.name))[idx] for row in rows)
-    return NamedTuple{names}(vals)
+    return reported_parameters(obj, NamedTuple{names}(vals))
 end
+
+@doc raw"
+
+The draws of an object's parameters in the form a user knows.
+
+`reported_parameters(obj, draws)` is what [`to_parameters`](@ref) returns.
+`draws` has a vector for each estimated parameter, under the name of its row.
+It is returned as it is unless `obj` has a method.
+An object whose rows are not the parameters that a user asked for, such as
+coefficients of turned covariates, adds one that returns a `NamedTuple` of draws
+of those instead.
+[`from_inference`](@ref) and [`to_parameter_distribution`](@ref) read the rows
+themselves.
+
+# Arguments
+- `obj`: the fittable object.
+- `draws`: a `NamedTuple` with the vector of draws of each estimated row. Each
+  draw of a row with an array value is an array.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions
+using InferenceAdapters: to_parameters
+
+# Fitted by its rate, and reported by its mean.
+struct ByRate
+    rate::Float64
+end
+InferenceAdapters.parameter_rows(d::ByRate) = [(name = :rate, value = d.rate,
+    prior = LogNormal(0.0, 0.5), support = (0.0, Inf))]
+InferenceAdapters.reported_parameters(::ByRate, draws) =
+    (; mean = 1 ./ draws.rate)
+
+to_parameters(ByRate(1.0), [0.5 0.25])
+
+# output
+
+(mean = [2.0, 4.0],)
+```
+
+# See also
+- [`to_parameters`](@ref): calls this on what it reads.
+"
+reported_parameters(obj, draws) = draws
+reported_parameters(prob::_Problem, draws) =
+    reported_parameters(template(prob), draws)
 
 function to_parameters(obj, chain; kwargs...)
     return _wrong_chain_type(:to_parameters, chain)

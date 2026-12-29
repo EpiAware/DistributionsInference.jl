@@ -131,8 +131,8 @@ end
         @test shape.(from_inference(gamma_leaf, raw; second..., each = true)) ==
             draws[4:6]
         @test to_parameters(gamma_leaf, raw; second...).shape == draws[4:6]
-        gaussian = to_parameter_distribution(gamma_leaf, raw; nchains = 2)
-        @test mean(gaussian) ≈ [mean(log.(draws))]
+        law = to_parameter_distribution(gamma_leaf, raw; nchains = 2)
+        @test mean(law.normal) ≈ [mean(log.(draws))]
         # The draws must divide between the chains.
         @test_throws ["ArgumentError", "6", "4"] from_inference(
             gamma_leaf, raw; nchains = 4, each = true
@@ -140,7 +140,7 @@ end
     end
 end
 
-@testitem "to_parameter_distribution is a Gaussian on the unconstrained scale" setup =
+@testitem "to_parameter_distribution is normal on the unconstrained scale" setup =
     [Fits] begin
     using Bijectors
     using Statistics: cov
@@ -154,13 +154,15 @@ end
     )
     log_scale = 2 .* log_shape .+ offsets
     chain = two_chain(log_shape, log_scale)
-    gaussian = to_parameter_distribution(two_leaf, chain)
+    law = to_parameter_distribution(two_leaf, chain)
+    gaussian = law.normal
     @test gaussian isa MvNormal
     @test mean(gaussian) ≈ [mean(log_shape), mean(log_scale)]
     @test cov(gaussian) ≈ cov([log_shape log_scale])
     @test abs(cov(gaussian)[1, 2]) > 1.0
     first_chain = to_parameter_distribution(two_leaf, chain; draws = 1:3)
-    @test mean(first_chain) ≈ [mean(log_shape[1:3]), mean(log_scale[1:3])]
+    @test mean(first_chain.normal) ≈
+        [mean(log_shape[1:3]), mean(log_scale[1:3])]
 
     # No Gaussian fits one parameter that is a multiple of the other, or as
     # many draws as parameters.
@@ -171,4 +173,46 @@ end
     @test_throws ["ArgumentError", "2 draw", "2 parameter"] begin
         to_parameter_distribution(two_leaf, chain; draws = 1:2)
     end
+end
+
+@testitem "an object reports its parameters in a form of its own" setup = [
+    Fits,
+] begin
+    using Bijectors
+
+    # Fitted by a turned pair, and reported by the pair itself.
+    struct Turned end
+    InferenceAdapters.parameter_rows(::Turned) = [
+        row(:sum, [3.0, -1.0], Normal(), (-Inf, Inf)),
+        row(:spread, 0.5, Exponential(), (0.0, Inf)),
+    ]
+    InferenceAdapters.reconstruct_rows(::Turned, x::AbstractVector) =
+        (; pair = [x[1] + x[2], x[1] - x[2]], spread = x[3])
+    InferenceAdapters.reported_parameters(::Turned, draws) = (;
+        pair = [[s[1] + s[2], s[1] - s[2]] for s in draws.sum], draws.spread,
+    )
+
+    draws = [1.0 2.0 0.5 0.1; 0.5 1.0 0.2 0.3; 0.4 0.6 0.5 0.9]
+    chain = to_chain(Turned(), draws)
+    prob = to_logdensity(Turned(), data; loglik = no_data)
+    for (obj, given) in (
+            (Turned(), draws), (Turned(), chain), (prob, draws), (prob, chain),
+            (with_priors(Turned(); spread = Exponential(2.0)), draws),
+        )
+        reported = to_parameters(obj, given)
+        @test keys(reported) == (:pair, :spread)
+        @test reported.pair[2] == [3.0, 1.0]
+        @test reported.spread == draws[3, :]
+        @test from_inference(obj, given; each = true)[2].pair == [3.0, 1.0]
+        law = to_parameter_distribution(obj, given; draws = 1:4)
+        @test InferenceAdapters.parameter_names(law) == [:sum, :spread]
+        @test law.normal.μ[1:2] ≈ vec(mean(draws[1:2, :]; dims = 2))
+    end
+
+    # A parameter held at its value is there to be used, and is not reported.
+    held = with_priors(Turned(); sum = nothing)
+    @test to_parameters(held, draws[3:3, :]) ==
+        (; pair = fill([2.0, 4.0], 4), spread = draws[3, :])
+    held = with_priors(Turned(); spread = nothing)
+    @test keys(to_parameters(held, draws[1:2, :])) == (:pair,)
 end

@@ -313,30 +313,21 @@ end
 
 @doc "
 
-The joint posterior approximated as a `MvNormal`, on the unconstrained scale.
+A fitted result as one law over its parameters, on their own scale.
 
-`to_parameter_distribution(obj, chain; draws = nothing)` fits a
-`Distributions.MvNormal` to `chain`'s selected draws (pooled across every
-chain it carries, exactly as [`from_inference`](@ref) does) — the
-Gaussian approximation to the *joint* posterior, capturing the correlations
-between [`estimated_rows`](@ref)`(obj)`'s parameters that a set of marginal
-summaries (a `mean` taken one row at a time) discards.
+`to_parameter_distribution(obj, chain; draws = nothing)` approximates the joint
+posterior of the [`estimated_rows`](@ref)`(obj)` from `chain`'s selected draws,
+pooled across every chain as [`from_inference`](@ref) does.
+It keeps the correlations that a summary of each parameter leaves out.
+The result is a [`ParameterDistribution`](@ref), which knows the names of its
+parameters.
 
-**The returned `MvNormal` lives on the unconstrained scale**, in
-[`estimated_rows`](@ref)`(obj)` row order: every draw is mapped through
-[`to_unconstrained`](@ref) before its mean and covariance are computed. A row
-with positive support (a shape, a scale, ...) has a posterior skewed toward a
-boundary the constrained scale cannot cross, and a Gaussian fitted there
-directly would put mass on impossible values (e.g. a negative shape). The
-unconstrained scale has no such boundary: a `log` link for a positive-support
-prior, a `logit` link for a `[0, 1]`-supported one, and so on. Map a draw from
-this `MvNormal` back to the constrained scale with [`to_constrained`](@ref).
+Give it to [`with_priors`](@ref) to use what one data set says about an object
+as the prior for a fit to another.
 
-The intended use is Markov melding: a fitted posterior from an upstream model
-becomes a joint prior for a downstream one. Because this `MvNormal` carries
-correlation, a downstream model scores it as a joint term through
-[`extra_logprior`](@ref), which receives the whole flat vector. The priors of
-separate rows are independent and would drop the correlation.
+The approximation is a normal distribution on the unconstrained scale, brought
+back to the range of each parameter, so a draw is always in range.
+It is poor where the posterior is far from normal there, as with few data.
 
 This has no method until `Bijectors` is loaded.
 
@@ -378,27 +369,38 @@ scale_draws = [0.9, 1.1, 1.0, 1.2]
 chain = FlexiChain{Symbol}(4, 1, Dict(
     Parameter(:shape) => reshape(shape_draws, 4, 1),
     Parameter(:scale) => reshape(scale_draws, 4, 1)))
-mvn = to_parameter_distribution(leaf, chain)
-mvn isa MvNormal
+law = to_parameter_distribution(leaf, chain)
+next = with_priors(leaf, law)
+InferenceAdapters.parameter_names(law), logpdf(law, [2.2, -1.0])
 
 # output
 
-true
+([:shape, :scale], -Inf)
 ```
 
 # See also
 - [`to_parameters`](@ref): the exact draws this fits over.
-- [`to_unconstrained`](@ref), [`to_constrained`](@ref): the transform this
-  scale lives on.
-- [`extra_logprior`](@ref): where a downstream model scores this as a joint
-  prior.
+- [`with_priors`](@ref): takes the result as a prior.
 "
 function to_parameter_distribution(obj, chain; kwargs...)
     _check_keywords(
         :to_parameter_distribution, kwargs, (:draws, :nchains, :prefix, :rng)
     )
-    return _gaussian(obj, to_parameters(obj, chain; kwargs...))
+    return _gaussian(obj, _drawn_parameters(obj, chain; kwargs...))
 end
+# The draws of the rows themselves, and not what the object reports.
+struct _AsDrawn{O}
+    obj::O
+end
+parameter_rows(d::_AsDrawn) = parameter_rows(d.obj)
+estimated_rows(d::_AsDrawn) = estimated_rows(d.obj)
+_kind(d::_AsDrawn) = _kind(d.obj)
+_drawn_parameters(obj, chain; kwargs...) =
+    to_parameters(_AsDrawn(obj), chain; kwargs...)
+_drawn_parameters(prob::_Problem, draws::_RawDraws; kwargs...) =
+    _drawn_parameters(
+    template(prob), _parameter_draws(prob, draws); kwargs...
+)
 # The parameters fitted by an `MvNormal`, from the Bijectors extension.
 function _gaussian(obj, parameters)
     return _extension_required(

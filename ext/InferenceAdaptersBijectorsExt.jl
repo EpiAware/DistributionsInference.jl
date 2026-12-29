@@ -4,11 +4,11 @@
 module InferenceAdaptersBijectorsExt
 
 using InferenceAdapters: InferenceAdapters, FitLogDensity,
-    UnconstrainedLogDensity, estimated_rows, template, flat_priors, _dimension,
-    _flatten, _group_read, _read_slot, _write_slot!,
-    _kind
+    ParameterDistribution, UnconstrainedLogDensity, estimated_rows, template,
+    flat_priors, _dimension, _flatten, _group_read, _kind, _past_the_ends,
+    _read_slot, _scale_of, _write_slot!
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
-using Distributions: Gamma, MvNormal
+using Distributions: Distributions, Gamma, MvNormal
 using PrecompileTools: @compile_workload, @setup_workload
 using LinearAlgebra: isposdef
 using LogDensityProblems: LogDensityProblems
@@ -97,6 +97,34 @@ function InferenceAdapters.to_unconstrained(
     return z
 end
 
+function Distributions._logpdf(law::ParameterDistribution, x::AbstractVector)
+    _past_the_ends(law, x) && return convert(float(eltype(x)), -Inf)
+    z, logjac = _unconstrained_with_logjac(law.scale, x)
+    return Distributions.logpdf(law.normal, z) + logjac
+end
+function _unconstrained_with_logjac(prob::FitLogDensity, x::AbstractVector)
+    z = Vector{float(eltype(x))}(undef, length(x))
+    logjac = foldl(
+        (acc, group) -> acc + _group_image!(z, group, x),
+        prob.grouped_priors; init = zero(eltype(z))
+    )
+    return z, logjac
+end
+function _group_image!(z, group, x)
+    logjac = _slot_image!(z, group, 1, x)
+    for k in 2:length(group.priors)
+        logjac += _slot_image!(z, group, k, x)
+    end
+    return logjac
+end
+function _slot_image!(z, group, k, x)
+    zk, logjac = with_logabsdet_jacobian(
+        bijector(group.priors[k]), _group_read(group, k, x)
+    )
+    _write_slot!(z, group.slots[k], zk)
+    return logjac
+end
+
 # Nothing moves away from an infinite start, so a fit would report the value as
 # if it had been fitted.
 @noinline function _throw_no_image(prob, x, z)
@@ -134,11 +162,7 @@ end
 # `to_unconstrained` build their per-row transform from, so no re-ordering is
 # needed between the two.
 #
-# The problem is built only for its transform, so it is given no data. A problem
-# has a transform of its own, which differs where its priors are left out.
-_transform_of(obj) = InferenceAdapters.to_logdensity(obj, nothing)
-_transform_of(prob::FitLogDensity) = prob
-_transform_of(prob::UnconstrainedLogDensity) = prob.prob
+# The scale of each parameter is that of its range, whatever its prior.
 function InferenceAdapters._gaussian(obj, nt::NamedTuple)
     cols = values(nt)
     n = length(first(cols))
@@ -148,7 +172,7 @@ function InferenceAdapters._gaussian(obj, nt::NamedTuple)
                 "selected draw; the resolved `draws` selection is empty"
         )
     )
-    prob = _transform_of(obj)
+    prob = _scale_of(estimated_rows(obj))
     dim = _dimension(prob)
     # A Gaussian fitted to `n <= dim` draws gives a singular (at best
     # rank-deficient) sample covariance, which `MvNormal` would otherwise
@@ -183,7 +207,7 @@ function InferenceAdapters._gaussian(obj, nt::NamedTuple)
                 "$(collect(keys(nt))); selected draws: $n."
         )
     )
-    return MvNormal(mu, Sigma)
+    return ParameterDistribution(MvNormal(mu, Sigma), prob, n)
 end
 
 # The unconstrained score of a `Gamma` fit, up to where an optimiser takes over.

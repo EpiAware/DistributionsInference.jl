@@ -14,8 +14,8 @@ back onto the distribution (`from_inference`, and
 
 Extensions add the rest. `Bijectors` provides the unconstrained transform
 (`to_constrained`, `to_unconstrained`) and
-`to_parameter_distribution`, the joint posterior fitted as an
-`MvNormal` on the unconstrained scale. `DynamicPPL` (`to_turing`)
+`to_parameter_distribution`, the joint posterior as one law that can be
+the prior of another fit. `DynamicPPL` (`to_turing`)
 and `Wren` (`to_wren`) return models for their samplers, with a
 `VarName`-keyed readback. `ModifiedDistributions`, `CensoredDistributions`,
 `ConvolvedDistributions` and `LoweredDistributions` make those types fittable
@@ -54,6 +54,7 @@ include("extensions.jl")
 include("protocol.jl")
 include("validation.jl")
 include("engine.jl")
+include("joint.jl")
 include("priors.jl")
 include("families.jl")
 include("distributions.jl")
