@@ -558,17 +558,30 @@ function _set(obj, changes)
     reached = [_reached(first(line), given.rows, paths) for line in single]
     _check_reached(base, given.rows, paths, single, reached)
     set = Set(Iterators.flatten(reached))
-    for group in given.shared, at in group.at
-        at in set && _throw_shared(_path_at(paths, at), group)
+    joint = map(filter(_is_together ∘ first, changes)) do (path, law)
+        (; law, _places_of(given, base, paths, path, law)...)
     end
+    _replace_shared!(given, paths, union(set, (new.at for new in joint)...))
     for at in set
         line = _most_specific(at, single, reached, given.rows, paths)
         _set_value!(given, at, last(line))
     end
-    for (path, law) in filter(_is_together ∘ first, changes)
-        _share!(given, base, paths, path, law, set)
-    end
+    foreach(new -> _share!(given, paths, new, set), joint)
     return _finish(base, given)
+end
+# A joint prior goes when all of its values are given anew.
+function _replace_shared!(given, paths, set)
+    for group in given.shared
+        new = filter(in(set), group.at)
+        isempty(new) || length(new) == length(group.at) ||
+            _throw_shared(_path_at(paths, first(new)), group)
+    end
+    filter!(given.shared) do group
+        any(in(set), group.at) || return true
+        foreach(((r, i),) -> given.settings[r][i] = nothing, group.at)
+        return false
+    end
+    return nothing
 end
 _path_at(paths, (r, i)) = _shown_path(paths[r][i])
 
@@ -673,8 +686,8 @@ function _most_specific(at, lines, reached, rows, paths)
     return _throw_tie(lines[a], lines[b], _path_at(paths, at))
 end
 
-# Give a joint law to the values it is over, in its order.
-function _share!(given, obj, paths, path, law, set)
+# The values that a joint law is over, in its order, and their names.
+function _places_of(given, obj, paths, path, law)
     rows, own = given.rows, last(path).names
     fitted = parameter_names(law) == own
     # The law of a fit is over what the fit did not know.
@@ -703,6 +716,11 @@ function _share!(given, obj, paths, path, law, set)
         [_some_labels(rows[r], values_of(r)) for r in unique(map(first, at))],
         law
     )
+    return (; at, names = map(_path_text, names))
+end
+# Give a joint law to its values.
+function _share!(given, paths, (; law, at, names), set)
+    rows = given.rows
     for (r, i) in at
         ((r, i) in set || given.settings[r][i] isa _Shared) && throw(
             ArgumentError(
@@ -718,10 +736,7 @@ function _share!(given, obj, paths, path, law, set)
         )
         _set_value!(given, (r, i), _Shared())
     end
-    return push!(
-        given.shared,
-        (; law, at, names = map(_path_text, names), start = _middle(law))
-    )
+    return push!(given.shared, (; law, at, names, start = _middle(law)))
 end
 function _some_labels(row, at)
     labels = _labels_of(row)
@@ -987,24 +1002,76 @@ Call a function that builds a distribution, with unknown parameters.
 `uncertain(f, args...)` calls `f`, such as a modifier of a delay, with a value
 of the prior for each argument `name => prior`, and then gives that parameter of
 the result its prior.
+The result has to have the value that `f` is called with, which is checked.
 A named argument goes where it is written, or by keyword where `f` has no method
 that takes it there.
 "
 function uncertain(f::Function, arg, args...; keywords...)
     all_args = (arg, args...)
-    is_named(a) = a isa Pair
-    value((_, setting)) = _center(setting, nothing)
-    in_place = map(a -> is_named(a) ? value(a) : a, all_args)
-    law = if applicable(f, in_place...)
-        f(in_place...; keywords...)
-    else
-        named = (
-            only(_path(first(a))) => value(a)
-                for a in all_args if is_named(a)
+    given = filter(a -> a isa Pair, all_args)
+    built(values) = _built(f, all_args, values, keywords)
+    law = uncertain(built([_center(last(a), nothing) for a in given]), given...)
+    _check_built(f, law, built, given)
+    return law
+end
+# What `f` gives where each named argument has one of `values`, which is several
+# numbers for a joint prior.
+function _built(f, all_args, values, keywords)
+    n = 0
+    in_place = map(a -> a isa Pair ? values[n += 1] : a, all_args)
+    given = filter(a -> a isa Pair, all_args)
+    any(_is_joint_pair, given) || !applicable(f, in_place...) ||
+        return f(in_place...; keywords...)
+    named = mapreduce(_numbers_of, vcat, given, values)
+    return f(filter(a -> !(a isa Pair), all_args)...; named..., keywords...)
+end
+_is_joint_pair((name, _)) = name isa AbstractVector
+_names_of(a) = _is_joint_pair(a) ? map(only ∘ _path, first(a)) :
+    [only(_path(first(a)))]
+_numbers_of(a, x) = Pair{Symbol, Any}[
+    name => v for (name, v) in zip(_names_of(a), _is_joint_pair(a) ? x : (x,))
+]
+
+# A function can change a value before the distribution has it, and then a prior
+# for the parameter of that name is another prior. The start alone does not show
+# it, as 1 squared is 1.
+function _check_built(f, law, built, given)
+    names = [name for a in given for name in _names_of(a)]
+    shown = join(("`$name`" for name in names), ", ")
+    for k in 1:2
+        values = [_other_value(last(a), k) for a in given]
+        numbers = mapreduce(_numbers_of, vcat, given, values)
+        set = uncertain(law, numbers...)
+        _is_alike(_lifted(built(values)), set) || throw(
+            ArgumentError(
+                "`$(nameof(f))` does not give a distribution whose $shown " *
+                    "is the value that it is called with, so a prior for the " *
+                    "argument is not one for the parameter. Give the prior to " *
+                    "a distribution inside the call"
+            )
         )
-        f(filter(!is_named, all_args)...; named..., keywords...)
     end
-    return uncertain(law, filter(is_named, all_args)...)
+    return nothing
+end
+_other_value(spec::DefaultPrior, k) = _other_value(spec.law, k)
+_other_value(d::Uncertain, k) = _other_value(d.template, k)
+_other_value(law, k) = try
+    Distributions.quantile(law, (0.3, 0.8)[k])
+catch
+    rand(Random.Xoshiro(k), law)
+end
+# A type may have no `==` that compares its arrays.
+_is_alike(a, b) = a == b ||
+    typeof(a) === typeof(b) && _same_rows(a, b) && _same_density(a, b)
+_is_alike(a::Uncertain, b::Uncertain) =
+    a.specs == b.specs && _is_alike(a.template, b.template)
+function _same_rows(a, b)
+    rows = zip(parameter_rows(a), parameter_rows(b))
+    return all(((r, s),) -> r.name === s.name && r.value ≈ s.value, rows)
+end
+_same_density(a, b) = all((-1.0, 0.0, 0.4, 1.0, 2.0, 5.0, 20.0)) do x
+    p, q = Distributions.logpdf(a, x), Distributions.logpdf(b, x)
+    return isequal(p, q) || p ≈ q
 end
 
 # --- Plain numbers ------------------------------------------------------------
