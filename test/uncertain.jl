@@ -477,6 +477,12 @@ end
     # A `~` in any call, and in a call inside another.
     pair = @uncertain (; a = Gamma(alpha ~ Exponential(), 1.0), b = 2.0)
     @test listed(pair)[1] == "a.alpha ~ $(Exponential())"
+    # A level under a dotted name.
+    line = @macroexpand @uncertain x begin
+        place.σ.region["down"] ~ Normal()
+    end
+    @test occursin(":place, :σ", string(line))
+    @test occursin("(:region, \"down\")", string(line))
     # A call among the terms of a formula, which Julia reads as a function.
     line = @macroexpand @uncertain x begin
         log(week) = 0
@@ -519,6 +525,82 @@ end
         @test fitted.delay.μ ≈ peak atol = 0.05
         @test fitted.delay.σ ≈ spread atol = 0.05
     end
+end
+
+@testitem "uncertain: a joint prior beside known values of a row" setup = [
+    Fits, Named,
+] begin
+    using Bijectors: Bijectors
+    using LinearAlgebra: I
+    using Random: Xoshiro
+
+    # A type that is built again, with rows of its unknown values only.
+    struct Slopes{V}
+        settings::V
+    end
+    labels = ["a", "b", "c", "d"]
+    function InferenceAdapters.parameter_rows(s::Slopes)
+        free = findall(x -> !(x isa Real), s.settings)
+        prior = map(identity, s.settings[free])
+        return [
+            (;
+                row(:slope, zeros(length(free)), prior, (-Inf, Inf))...,
+                labels = labels[free],
+            ),
+        ]
+    end
+    function InferenceAdapters.reconstruct_rows(s::Slopes, x::AbstractVector)
+        free = findall(x -> !(x isa Real), s.settings)
+        return [
+            i in free ? x[findfirst(==(i), free)] : s.settings[i] for i in 1:4
+        ]
+    end
+    InferenceAdapters.named_rows(s::Slopes) = [
+        (; row(:slope, zeros(4), s.settings, (-Inf, Inf))..., labels),
+    ]
+    InferenceAdapters.with_named_rows(::Slopes, rows) = Slopes(
+        only(rows).prior isa AbstractArray ? only(rows).prior :
+            fill(only(rows).prior, 4)
+    )
+    all_free = Slopes(fill(Normal(), 4))
+    slope(l) = (:slope, l)
+    law = MvNormal([0.1, 0.2], [1.0 0.3; 0.3 1.0])
+    for lines in (
+            (slope("b") => 0.3, [slope("c"), slope("d")] => law),
+            ([slope("c"), slope("d")] => law, slope("b") => 0.3),
+        )
+        model = uncertain(all_free, lines...)
+        prob = to_logdensity(model, nothing; loglik = no_data)
+        @test logdensity(prob, [0.5, 0.6, 0.7]) ≈
+            logpdf(Normal(), 0.5) + logpdf(law, [0.6, 0.7])
+        @test reconstruct_rows(model, [0.5, 0.6, 0.7]) == [0.5, 0.3, 0.6, 0.7]
+    end
+
+    # A fit that knew one of them is passed on.
+    held = uncertain(all_free, slope("b") => 0.3)
+    fitted = to_parameter_distribution(held, randn(Xoshiro(1), 3, 40))
+    next = to_logdensity(
+        uncertain(held, fitted), nothing; loglik = no_data
+    )
+    @test logdensity(next, [0.5, 0.6, 0.7]) ≈ logpdf(fitted, [0.5, 0.6, 0.7])
+    other = uncertain(all_free, slope("c") => 0.3)
+    @test occursin(
+        "not over the same `slope`", message() do
+            uncertain(other, fitted)
+        end
+    )
+
+    struct Turned2 end
+    InferenceAdapters.parameter_rows(::Turned2) =
+        [row(:turned, zeros(2), Normal(), (-Inf, Inf))]
+    InferenceAdapters.named_rows(::Turned2) =
+        [row(:slope, zeros(2), Normal(), (-Inf, Inf))]
+    InferenceAdapters.with_named_rows(t::Turned2, rows) = t
+    @test occursin(
+        "estimates other numbers in its place", message() do
+            uncertain(Turned2(), [(:slope, 1), (:slope, 2)] => law)
+        end
+    )
 end
 
 @testitem "uncertain: a joint prior in a tree and in a named tuple" setup = [

@@ -106,8 +106,16 @@ _path_code(ex) = Meta.isexpr(ex, :tuple) ?
     :(Any[$(map(_path_code, ex.args)...)]) : :(($(_steps(ex)...),))
 _steps(ex) = Any[_step_code(ex)]
 _steps(ex::QuoteNode) = _steps(ex.value)
-_steps(ex::Expr) = Meta.isexpr(ex, :., 2) ?
-    [_steps(ex.args[1]); _steps(ex.args[2])] : Any[_step_code(ex)]
+function _steps(ex::Expr)
+    Meta.isexpr(ex, :., 2) && return [_steps(ex.args[1]); _steps(ex.args[2])]
+    # The brackets of `place.σ.region["North"]` belong to the last name.
+    if Meta.isexpr(ex, :ref, 2) && Meta.isexpr(ex.args[1], :., 2)
+        outer, name = ex.args[1].args
+        name isa QuoteNode && (name = name.value)
+        return [_steps(outer); _step_code(Expr(:ref, name, ex.args[2]))]
+    end
+    return Any[_step_code(ex)]
+end
 _step_code(name::Symbol) = QuoteNode(name)
 _step_code(ex) = error("@uncertain: `$ex` is not a name")
 function _step_code(ex::Expr)

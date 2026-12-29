@@ -215,14 +215,15 @@ struct _Given
     shared::Vector{Any}
 end
 struct _Shared end
+# What a row says of each of its values, as an array or as one for all.
+_each_setting(x, row) = _is_together_row(row) ? Any[x] :
+    x isa AbstractArray ? collect(Any, vec(x)) :
+    Any[x for _ in 1:_row_length(row)]
 function _given(obj)
     rows = named_rows(obj)
-    each(x, row) = _is_together_row(row) ? Any[x] :
-        x isa AbstractArray ? collect(Any, vec(x)) :
-        Any[x for _ in 1:_row_length(row)]
     return _Given(
-        collect(Any, rows), [each(row.prior, row) for row in rows],
-        [each(get(row, :default, false), row) for row in rows], []
+        collect(Any, rows), [_each_setting(row.prior, row) for row in rows],
+        [_each_setting(get(row, :default, false), row) for row in rows], []
     )
 end
 function _given(u::UncertainModel)
@@ -278,11 +279,15 @@ function _finish(obj, given::_Given)
         return with_named_rows(obj, _with_settings(given))
     # The wrapper has the joint priors, and inside it the object has to
     # estimate what they are over.
-    now = Dict(row.name => row.prior for row in named_rows(obj))
+    now = Dict(
+        row.name => _each_setting(row.prior, row) for row in named_rows(obj)
+    )
     open = map(given.rows, given.settings) do row, settings
-        any(s -> s isa _Shared, settings) || return settings
-        prior = now[row.name]
-        return Any[_is_known(prior) ? SupportFlat(row.support...) : prior]
+        return Any[
+            !(s isa _Shared) ? s : _is_known(old) ?
+                SupportFlat(row.support...) : old
+                for (s, old) in zip(settings, now[row.name])
+        ]
     end
     inside = with_named_rows(
         obj, _with_settings(_Given(given.rows, open, given.defaults, []))
@@ -291,11 +296,20 @@ function _finish(obj, given::_Given)
     names = [row.name for row in rows]
     shared = map(given.shared) do group
         at = map(group.at) do (r, i)
-            (findfirst(==(given.rows[r].name), names), i)
+            name = given.rows[r].name
+            here = findfirst(==(name), names)
+            here === nothing && throw(
+                ArgumentError(
+                    "`$name` cannot be part of a joint prior, as " *
+                        "$(_kind(obj)) estimates other numbers in its place"
+                )
+            )
+            # The row has only the values that are unknown.
+            (here, count(!_is_known, given.settings[r][1:i]))
         end
         merge(group, (; at))
     end
-    settings = [Any[row.prior for _ in _each(row.value)] for row in rows]
+    settings = [_each_setting(row.prior, row) for row in rows]
     for group in shared, (r, i) in group.at
         settings[r][i] = _Shared()
     end
@@ -595,11 +609,18 @@ end
 # Give a joint law to the values it is over, in its order.
 function _share!(given, obj, paths, path, law, set)
     rows, own = given.rows, last(path).names
+    fitted = parameter_names(law) == own
+    # The law of a fit is over what the fit did not know.
+    function values_of(r)
+        settings = given.settings[r]
+        unknown = fitted ? findall(!_is_known, settings) : Int[]
+        return isempty(unknown) ? collect(eachindex(settings)) : unknown
+    end
     # The names of a fitted law are those of rows, dots and all.
     names = [Any[Base.front(path)..., _path(name)...] for name in own]
     at = mapreduce(vcat, names) do name
         r = findfirst(==(Symbol(_path_text(name))), [row.name for row in rows])
-        r === nothing || return [(r, i) for i in eachindex(paths[r])]
+        r === nothing || return [(r, i) for i in values_of(r)]
         written = _split_path(name)
         found = _reached(written, rows, paths)
         isempty(found) && _throw_no_path(obj, written, rows, paths)
@@ -611,8 +632,10 @@ function _share!(given, obj, paths, path, law, set)
                 "`$(last(path))` has $(length(at))"
         )
     )
-    parameter_names(law) == own &&
-        _same_labels(rows[unique(map(first, at))], law)
+    fitted && _same_labels(
+        [_some_labels(rows[r], values_of(r)) for r in unique(map(first, at))],
+        law
+    )
     for (r, i) in at
         ((r, i) in set || given.settings[r][i] isa _Shared) && throw(
             ArgumentError(
@@ -632,6 +655,12 @@ function _share!(given, obj, paths, path, law, set)
         given.shared,
         (; law, at, names = map(_path_text, names), start = _middle(law))
     )
+end
+function _some_labels(row, at)
+    labels = _labels_of(row)
+    labels === nothing && return row
+    length(at) == length(labels) && return row
+    return merge(row, (; labels = vec(collect(labels))[at]))
 end
 _split_path(name) = Tuple(
     mapreduce(vcat, name) do step

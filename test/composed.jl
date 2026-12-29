@@ -360,13 +360,18 @@ end
     Distributions.params(d::TreeDelay) = (d.shape, d.scale)
     Distributions.logpdf(d::TreeDelay, x::Real) =
         logpdf(Gamma(d.shape, d.scale), x)
-    @test_throws "param_supports" parameter_rows(TreeDelay(2.0, 1.0))
+    @test_throws "param_supports" InferenceAdapters.uncertain(
+        TreeDelay(2.0, 1.0)
+    )
 
     ComposedDistributions.param_supports(::TreeDelay) =
         ((0.0, Inf), (0.0, Inf))
     d = TreeDelay(2.0, 1.0)
     @test names_of(parameter_rows(d)) == [:shape, :scale]
     @test reconstruct_rows(d, [3.0, 0.5]) == TreeDelay(3.0, 0.5)
-    # Not for a wrapper, as the law rebuilt would lose it.
-    @test_throws "parameter_rows" parameter_rows(censored(d; upper = 5.0))
+    # Not for a wrapper of an unknown kind, as the law rebuilt would lose it.
+    struct Around{D} <: ContinuousUnivariateDistribution
+        inside::D
+    end
+    @test_throws "parameter_rows" parameter_rows(Around(d))
 end
