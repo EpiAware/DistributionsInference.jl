@@ -297,3 +297,169 @@ end
         @test abs(own - 100) < 6
     end
 end
+
+@testitem "array rows: a prior of another package over the real line" setup =
+    [Fits] begin
+    using Bijectors, DynamicPPL, Random, Turing, Wren
+    using InferenceAdapters: parameter_names
+
+    # Heavy tails for the first value and normal ones for the rest. No package
+    # that changes scales knows this type.
+    struct Slopes <: ContinuousMultivariateDistribution
+        n::Int
+    end
+    Base.length(d::Slopes) = d.n
+    Distributions._logpdf(d::Slopes, x::AbstractVector{<:Real}) =
+        logpdf(TDist(3), x[1]) + sum(logpdf.(Normal(), x[2:end]))
+    Distributions._rand!(rng::AbstractRNG, d::Slopes, x::AbstractVector) =
+        randn!(rng, x)
+    InferenceAdapters.prior_limits(::Slopes) = (-Inf, Inf)
+    rows(prior) = [
+        row(:fixed, zeros(3), prior, (-Inf, Inf)),
+        row(:s, 1.0, Exponential(1.0), (0.0, Inf)),
+    ]
+    score(rows, y) = sum(logpdf.(Normal(rows[1].value[1], rows[2].value), y))
+
+    x, y = [0.1, 0.2, -0.3, 0.9], [0.3, 0.4]
+    z = [x[1:3]; log(0.9)]
+    wide = rows(Slopes(3))
+    prob = to_logdensity(wide, y; loglik = score)
+    expected = logpdf(Slopes(3), x[1:3]) + logpdf(Exponential(), 0.9) +
+        sum(logpdf.(Normal(0.1, 0.9), y))
+    @test logdensity(prob, x) ≈ expected
+    back, logjac = to_constrained(prob, z)
+    @test back ≈ x
+    @test logjac ≈ log(0.9)
+    @test to_unconstrained(prob, x) ≈ z
+
+    model = to_turing(wide, y; loglik = score)
+    linked = DynamicPPL.LogDensityFunction(
+        model, DynamicPPL.getlogjoint_internal, DynamicPPL.LinkAll()
+    )
+    @test LogDensityProblems.logdensity(linked, z) ≈ expected + log(0.9)
+    @test length(rand(Xoshiro(1), model)[@varname(d.fixed)]) == 3
+    chain = Wren.nuts(
+        Xoshiro(1), to_wren(wide, y; loglik = score), 20, 1;
+        adtype = Wren.AutoForwardDiff(), progress = false
+    )
+    @test length(to_parameters(wide, chain).fixed[1]) == 3
+
+    # Each value is free, so the prior can be left out and a fit passed on.
+    plain = to_logdensity(wide, y; loglik = score, priors = false)
+    @test logdensity(plain, x) ≈ sum(logpdf.(Normal(0.1, 0.9), y))
+    draws = [randn(Xoshiro(1), 3, 30); exp.(randn(Xoshiro(2), 1, 30))]
+    @test parameter_names(to_parameter_distribution(wide, draws)) ==
+        [:fixed, :s]
+
+    # A row over the whole line can have a prior that is not.
+    cut = truncated(Normal(); lower = 0.0)
+    for prior in (cut, product_distribution([cut, Normal(), cut]))
+        half = rows(prior)
+        prob = to_logdensity(half, y; loglik = score)
+        inside, logjac = to_constrained(prob, z)
+        @test inside[1] > 0 && inside[3] > 0
+        chain = Wren.nuts(
+            Xoshiro(1), to_wren(half, y; loglik = score), 20, 1;
+            adtype = Wren.AutoForwardDiff(), progress = false
+        )
+        @test all(b -> b[1] > 0 && b[3] > 0, to_parameters(half, chain).fixed)
+        linked = DynamicPPL.LogDensityFunction(
+            to_turing(half, y; loglik = score),
+            DynamicPPL.getlogjoint_internal, DynamicPPL.LinkAll()
+        )
+        @test LogDensityProblems.logdensity(linked, z) ≈
+            logdensity(prob, inside) + logjac
+    end
+end
+
+@testitem "array rows: a prior of its own for each element" setup = [Fits] begin
+    using Bijectors, DynamicPPL, Random, Turing, Wren
+
+    heavy, half = 2.5 * TDist(3), truncated(Normal(); lower = 0.0)
+    below, share = truncated(Normal(); upper = 1.0), Uniform(-1.0, 3.0)
+    score(rows, y) = sum(logpdf.(Normal(sum(rows[1].value), rows[2].value), y))
+    y = [0.3, 0.4]
+    for priors in (
+            [heavy, Normal(), Normal()], [heavy, half, Normal()],
+            [heavy, share, below], [Normal(), Normal(0.0, 2.0)], [heavy],
+            [heavy half; share Normal()],
+        )
+        rows(prior) = [
+            row(:b, zeros(size(priors)), prior, (-Inf, Inf)),
+            row(:s, 1.0, Exponential(1.0), (0.0, Inf)),
+        ]
+        # The array is the same as the product.
+        for prior in (priors, product_distribution(priors))
+            each = rows(prior)
+            prob = to_logdensity(each, y; loglik = score)
+            z = [0.2 .* (1:length(priors)); -0.1]
+            x, logjac = to_constrained(prob, z)
+            @test all(splat(insupport), zip(priors, x))
+            @test to_unconstrained(prob, x) ≈ z
+            expected = sum(splat(logpdf), zip(priors, x)) +
+                logpdf(Exponential(), last(x)) +
+                sum(logpdf.(Normal(sum(x[1:(end - 1)]), last(x)), y))
+            @test logdensity(prob, x) ≈ expected
+
+            linked = DynamicPPL.LogDensityFunction(
+                to_turing(each, y; loglik = score),
+                DynamicPPL.getlogjoint_internal, DynamicPPL.LinkAll()
+            )
+            @test LogDensityProblems.logdensity(linked, z) ≈ expected + logjac
+            wren = Wren.VecModel(
+                to_wren(each, y; loglik = score), Wren.AutoForwardDiff()
+            )
+            @test first(Wren.lp_and_grad(wren, z)) ≈ expected + logjac
+            drawn = rand(Xoshiro(1), to_turing(each, y; loglik = score))
+            @test size(drawn[@varname(d.b)]) == size(priors)
+            chain = Wren.nuts(
+                Xoshiro(1), to_wren(each, y; loglik = score), 10, 1;
+                adtype = Wren.AutoForwardDiff(), progress = false
+            )
+            fitted = to_parameters(each, chain).b
+            @test all(b -> all(splat(insupport), zip(priors, b)), fitted)
+        end
+    end
+
+    fixed(prior) = [row(:b, zeros(2), prior, (-Inf, Inf))]
+    @test_throws [":b", "size (3,)"] to_logdensity(
+        fixed([heavy, half, half]), y; loglik = no_data
+    )
+    @test_throws [":b", "array", "MvNormal"] to_logdensity(
+        fixed([heavy, MvNormal([1.0;;])]), y; loglik = no_data
+    )
+end
+
+@testitem "array rows: a prior of another package with limits" setup =
+    [Fits] begin
+    using Bijectors, Random, Wren
+
+    # A share for each place and a number over the line, scored together.
+    struct Mixed <: ContinuousMultivariateDistribution end
+    Base.length(::Mixed) = 3
+    Distributions._logpdf(::Mixed, x::AbstractVector{<:Real}) =
+        logpdf(Beta(2.0, 3.0), x[1]) + logpdf(Normal(), x[2]) +
+        logpdf(Exponential(), x[3] - 1.0)
+    Distributions._rand!(rng::AbstractRNG, ::Mixed, x::AbstractVector) =
+        copyto!(x, [rand(rng), randn(rng), 1 + randexp(rng)])
+    InferenceAdapters.prior_limits(::Mixed) =
+        ([0.0, -Inf, 1.0], [1.0, Inf, Inf])
+    prob = to_logdensity(
+        [row(:m, [0.5, 0.0, 2.0], Mixed(), nothing)], data; loglik = no_data
+    )
+    z = [0.4, -0.7, 0.3]
+    x, logjac = to_constrained(prob, z)
+    @test x ≈ [1 / (1 + exp(-0.4)), -0.7, 1.0 + exp(0.3)]
+    @test logjac ≈ log(x[1] * (1 - x[1])) + 0.3
+    wren = Wren.VecModel(
+        to_wren(prob.obj, data; loglik = no_data), Wren.AutoForwardDiff()
+    )
+    @test first(Wren.lp_and_grad(wren, z)) ≈ logpdf(Mixed(), x) + logjac
+
+    struct Wrong <: ContinuousMultivariateDistribution end
+    Base.length(::Wrong) = 3
+    InferenceAdapters.prior_limits(::Wrong) = ([0.0, 0.0], Inf)
+    @test_throws ["DimensionMismatch", "prior_limits"] to_logdensity(
+        [row(:m, zeros(3), Wrong(), (0.0, Inf))], data; loglik = no_data
+    )
+end

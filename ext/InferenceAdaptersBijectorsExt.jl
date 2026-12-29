@@ -6,13 +6,33 @@ module InferenceAdaptersBijectorsExt
 using InferenceAdapters: InferenceAdapters, FitLogDensity,
     ParameterDistribution, UnconstrainedLogDensity, estimated_rows, template,
     flat_priors, _dimension, _flatten, _group_read, _kind, _past_the_ends,
-    _read_slot, _scale_of, _write_slot!
+    _read_slot, _scale_of, _write_slot!, _Limited, _ToFree, _reversed,
+    _with_slope
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 using Distributions: Distributions, Gamma, MvNormal
 using PrecompileTools: @compile_workload, @setup_workload
 using LinearAlgebra: isposdef
 using LogDensityProblems: LogDensityProblems
 using Statistics: mean, cov
+
+# A law changed by the limits of its values. The vector functions are for
+# DynamicPPL.
+struct _Change{F} <: Bijectors.Bijector
+    f::F
+end
+(b::_Change)(x) = b.f(x)
+Bijectors.with_logabsdet_jacobian(b::_Change, x) = _with_slope(b.f, x)
+Bijectors.inverse(b::_Change) = _Change(_reversed(b.f))
+_in_a_row(d) = _Change(_ToFree(nothing, size(d), (length(d),)))
+_to_free(d) = _Change(_ToFree(d.limits, size(d), (length(d),)))
+Bijectors.bijector(d::_Limited) = _Change(_ToFree(d.limits, size(d), size(d)))
+const VectorBijectors = Bijectors.VectorBijectors
+VectorBijectors.to_vec(d::_Limited) = _in_a_row(d)
+VectorBijectors.from_vec(d::_Limited) = inverse(_in_a_row(d))
+VectorBijectors.to_linked_vec(d::_Limited) = _to_free(d)
+VectorBijectors.from_linked_vec(d::_Limited) = inverse(_to_free(d))
+VectorBijectors.vec_length(d::_Limited) = length(d)
+VectorBijectors.linked_vec_length(d::_Limited) = length(d)
 
 # One row's unconstrained -> constrained step, returning `(x_i, logjac_i)`.
 # The bijector is built and consumed here rather than materialised into a

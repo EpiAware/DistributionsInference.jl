@@ -245,11 +245,12 @@ function _flat_prior(row)
         flat = SupportFlat(row.support...)
         return _for_each(flat, dims)
     end
+    row.prior isa AbstractArray && return _separate(row, dims)
     _check_prior(row.name, row.prior)
     row.prior isa Distributions.UnivariateDistribution &&
         return _for_each(row.prior, dims)
     size(row.prior) == dims || _throw_prior_size(row, dims)
-    return row.prior
+    return _by_limits(_split_product(row.prior))
 end
 
 # One law for every element of an array. It is held once, as Wren and Turing
@@ -262,8 +263,8 @@ _for_each(law, dims) = isempty(dims) ? law :
         ArgumentError(
             "the prior of $(repr(row.name)) has size $(size(row.prior)) but " *
                 "its value has size $dims; give one distribution of a " *
-                "number for every element to have it, or for one each use " *
-                "`product_distribution` on an array of priors of that size"
+                "number for every element to have it, or an array of them " *
+                "of that size"
         )
     )
 end
@@ -297,6 +298,8 @@ const _Independent = Union{
 # needs runtime activity under Enzyme.
 _terms(prior, slot) = [(prior, slot)]
 _terms(prior::_Independent, slot) = vec(collect(zip(_elements(prior), slot)))
+_terms(prior::_Limited{<:Any, <:Any, <:_Separate}, slot) =
+    vec(collect(zip(prior.law.laws, slot)))
 _elements(d::Distributions.Product) = d.v
 _elements(d::Distributions.ProductDistribution) = d.dists
 
@@ -353,9 +356,10 @@ function _check_free_of_priors(obj, rows)
 end
 # A row whose prior can tie its values together, or `nothing`.
 function _tied(rows)
-    i = findfirst(
-        row -> row.prior isa _MayTie && !(row.prior isa _Untied), rows
-    )
+    i = findfirst(rows) do row
+        row.prior isa _MayTie && !(row.prior isa _Untied) &&
+            prior_limits(row.prior) === nothing
+    end
     return i === nothing ? nothing : rows[i]
 end
 const _MayTie = Union{

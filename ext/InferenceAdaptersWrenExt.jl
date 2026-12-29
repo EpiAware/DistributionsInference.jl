@@ -10,7 +10,8 @@ using InferenceAdapters: InferenceAdapters, FitLogDensity,
     default_loglik,
     flat_priors, estimated_rows, to_logdensity, _checked_score_law,
     _require_estimated, _check_keywords, _flatten, _part_chain, _part_problem,
-    _template_values, _NearValue, _start_values
+    _template_values, _NearValue, _start_values, _Limited, _ToFree,
+    _reversed, _with_slope
 import InferenceAdapters: to_wren,
     from_inference, to_parameters
 using Distributions: Distributions
@@ -20,6 +21,24 @@ using Wren: Wren, @wren, VarName
 
 const WrenCore = parentmodule(Wren.VecModel)
 const VarNames = parentmodule(VarName)
+const Plaice = WrenCore.Plaice
+
+# A law changed by the limits of its values.
+struct _Change{F} <: Plaice.AbstractBijector
+    f::F
+end
+(b::_Change)(x) = b.f(x)
+Plaice.with_logabsdet_jacobian(b::_Change, x::AbstractArray{<:Number}) =
+    _with_slope(b.f, x)
+Plaice.inverse(b::_Change) = _Change(_reversed(b.f))
+_in_a_row(d) = _Change(_ToFree(nothing, size(d), (length(d),)))
+_to_free(d) = _Change(_ToFree(d.limits, size(d), (length(d),)))
+Plaice.to_vec(d::_Limited) = _in_a_row(d)
+Plaice.from_vec(d::_Limited) = Plaice.inverse(_in_a_row(d))
+Plaice.to_unconstrained_vec(d::_Limited) = _to_free(d)
+Plaice.from_unconstrained_vec(d::_Limited) = Plaice.inverse(_to_free(d))
+Plaice.vec_length(d::_Limited) = length(d)
+Plaice.unconstrained_vec_length(d::_Limited) = length(d)
 
 # --- The model ---------------------------------------------------------------
 
