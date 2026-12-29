@@ -263,6 +263,7 @@ function InferenceAdapters.named_rows(d::AbstractModifiedDistribution)
 end
 
 _is_law(d::AbstractModifiedDistribution) = _is_law(_native(d))
+InferenceAdapters._has_own_rows(::AbstractModifiedDistribution) = false
 InferenceAdapters.uncertain_specs(d::AbstractModifiedDistribution) =
     InferenceAdapters.uncertain_specs(_native(d))
 

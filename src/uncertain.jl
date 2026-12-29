@@ -56,13 +56,15 @@ end
 
 # Whether the numbers of an object are known unless they are given a prior,
 # whatever prior its rows have.
-_is_plain(obj) = !_has_own_rows(obj) && _is_family(obj)
-_has_own_rows(obj) = !(
-    which(parameter_rows, Tuple{typeof(obj)}) in (
-        which(parameter_rows, Tuple{Any}),
-        which(parameter_rows, Tuple{Distributions.UnivariateDistribution}),
-    )
-)
+_is_plain(obj) = _is_family(obj) && !_has_own_rows(obj)
+# One with rows of its own may have no `params`.
+_is_plain(d::Distributions.UnivariateDistribution) =
+    !_has_own_rows(d) && _is_family(d)
+# Whether the type says itself what is unknown, by a method of `parameter_rows`.
+# The laws that the extensions have rows for do not.
+_has_own_rows(obj) = _has_own_method(parameter_rows, obj) &&
+    which(parameter_rows, Tuple{typeof(obj)}) !==
+    which(parameter_rows, Tuple{Distributions.UnivariateDistribution})
 
 @doc "
 
@@ -364,10 +366,12 @@ _as_template(x::Real) = _Number(x)
 # What a verb fits. Everything known is held at its value, wherever it is.
 _ready(obj) = _is_plain(obj) ? _with_known_held(obj) : obj
 _ready(u::UncertainModel) = u
+_ready(rows::AbstractVector{<:NamedTuple}) = rows
 _ready(d::Uncertain) =
     _has_only_laws(d) ? _wrap(d.template, _given(d)) : _taken_over(d)
 _ready(d::Distributions.UnivariateDistribution) =
-    _has_own_method(with_named_rows, d, []) ? d : _with_known_held(d)
+    _has_own_rows(d) || _has_own_method(with_named_rows, d, []) ? d :
+    _with_known_held(d)
 function _with_known_held(obj)
     given = _given(obj)
     settings = Iterators.flatten(
