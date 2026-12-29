@@ -23,7 +23,9 @@ end
     # and after the rebuild. Then come the names and values of all its rows, of
     # which the estimated ones are first.
     for (layer, laws, start, new, names, values) in (
-            (shift, (gamma, gamma_new), [], [], [], []),
+            (
+                shift, (gamma, gamma_new), [], [], [:scale, :shift], [2.0, 1.0],
+            ),
             (d -> weight(d, 5.0), (gamma, gamma_new), [], [], [], []),
             (
                 (d, p) -> thin(d, p), (gamma, gamma_new), [0.3], [0.6],
@@ -31,7 +33,7 @@ end
             ),
             (
                 (d, p) -> thin(shift(d), p), (gamma, gamma_new), [0.4], [0.7],
-                [:thin], [0.4],
+                [:thin, :scale, :shift], [0.4, 2.0, 1.0],
             ),
             # The outer factor comes first.
             (
