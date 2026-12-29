@@ -399,9 +399,12 @@ _ready(u::UncertainModel) = u
 _ready(rows::AbstractVector{<:NamedTuple}) = rows
 _ready(d::Uncertain) =
     _has_only_laws(d) ? _wrap(_base(d), _given(d)) : _taken_over(d)
-_ready(d::Distributions.UnivariateDistribution) =
-    _has_own_rows(d) || _has_own_method(with_named_rows, d, []) ? d :
-    _with_known_held(d)
+function _ready(d::Distributions.UnivariateDistribution)
+    (_has_own_rows(d) || _has_own_method(with_named_rows, d, [])) && return d
+    # A wrapper of an uncertain law puts every value in place once this way.
+    lifted = _lifted(d)
+    return lifted isa Uncertain ? _ready(lifted) : _with_known_held(d)
+end
 function _with_known_held(obj)
     given = _given(obj)
     settings = Iterators.flatten(
