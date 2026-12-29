@@ -41,7 +41,7 @@ end
     # The macro writes a plain call.
     plain = uncertain(
         reported, :s => half(0.5); cases = base,
-        delay = uncertain(LogNormal; mu = prior, sigma = spread), days
+        delay = uncertain(LogNormal, :mu => prior, :sigma => spread), days
     )
     @test model == plain
 
@@ -149,7 +149,7 @@ end
     shifted(; mu, by) = LogNormal(mu + by, 0.5)
     # One that has the parameters it is called with can go into a tree.
     @test (@uncertain plain(mu ~ law, sigma = 0.5)) ==
-        uncertain(LogNormal; mu = law, sigma = 0.5)
+        uncertain(LogNormal, :mu => law; sigma = 0.5)
     # Any other is called at each step.
     m = @uncertain shifted(mu ~ law, by = 2.0)
     @test !(m isa Uncertain)
@@ -200,6 +200,11 @@ end
     @test fit.cases.share == share
     @test fit() == reported(; cases = base .* share, fit.delay, s = 0.4, days)
     @test_throws "still has unknown arguments" shared()
+    # So does one draw of its priors.
+    drawn = InferenceAdapters.draw_priors(shared)
+    @test drawn() == reported(;
+        cases = base .* drawn.cases.share, drawn.delay, drawn.s, days
+    )
     @test uncertain(model; s = 0.4, delay = (; mu = 0.9, sigma = 0.6))() ==
         reported(; cases = base, delay = LogNormal(0.9, 0.6), s = 0.4, days)
 end

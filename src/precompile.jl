@@ -7,7 +7,7 @@
     prior = Distributions.Exponential(1.0)
     data = [1.5, 2.0, 3.2]
     @compile_workload begin
-        template = uncertain(delay; alpha = prior, theta = prior)
+        template = uncertain(delay, :alpha => prior, :theta => prior)
         sprint(show, MIME"text/plain"(), priors(template))
         prob = to_logdensity(template, data)
         logdensity(prob, [2.0, 1.0])

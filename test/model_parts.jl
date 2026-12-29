@@ -195,7 +195,7 @@ end
 
     # Bounds out of order make no law, and the model still reads its mean.
     law = InferenceAdapters.uncertain(
-        Uniform; a = Uniform(4.0, 5.0), b = Uniform(1.0, 2.0)
+        Uniform, :a => Uniform(4.0, 5.0), :b => Uniform(1.0, 2.0)
     )
     @model function turing_larger(part)
         d ~ to_submodel(part)

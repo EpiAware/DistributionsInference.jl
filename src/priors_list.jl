@@ -46,7 +46,7 @@ another, as [`uncertain`](@ref) does.
 using InferenceAdapters, Distributions
 using InferenceAdapters: priors, uncertain
 
-delay = uncertain(LogNormal; mu = Normal(1.5, 0.5), sigma = 0.4)
+delay = uncertain(LogNormal, :mu => Normal(1.5, 0.5); sigma = 0.4)
 priors((; delay, seed = 10.0))
 
 # output

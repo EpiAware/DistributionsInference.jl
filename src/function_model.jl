@@ -109,11 +109,12 @@ extra_logprior(c::_Call, parts, x, state) =
 Base.show(io::IO, c::_Call) = print(io, _kind(c), "(...)")
 
 _with_numbers(c::_Call, x) = FunctionModel(c.f, _with_numbers(c.args, x))
-_with_numbers(m::_Model, x) = map(m.parts, m.at) do part, at
-    part isa Union{_Call, _Model} &&
-        return _with_numbers(part, at === nothing ? x : x[at])
-    return first(_law_and_parts_of(part, at, x))
-end
+_with_numbers(m::_Model, x) =
+    map((part, at) -> _with_numbers_of(part, at, x), m.parts, m.at)
+_with_numbers_of(part, at, x) = first(_law_and_parts_of(part, at, x))
+_with_numbers_of(part::Union{_Call, _Model}, at, x) =
+    _with_numbers(part, at === nothing ? x : x[at])
+_drawn(rng, c::_Call) = FunctionModel(c.f, _drawn(rng, c.args))
 # What the function gives, once every argument is known.
 function (m::FunctionModel)()
     _has_unknown(m) && throw(
