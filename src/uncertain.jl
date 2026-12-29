@@ -1124,7 +1124,7 @@ model
 
 # output
 
-counts(share, cases) with
+counts(cases, share) with
 share ~ Beta(2.0, 2.0)
 ```
 "

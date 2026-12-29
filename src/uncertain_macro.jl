@@ -64,8 +64,9 @@ macro uncertain(x)
     if _is_tilde(x) && Meta.isexpr(x.args[2], :.)
         steps = _steps(x.args[2])
         object, path = first(steps), Base.tail(Tuple(steps))
+        prior = _mark_calls(x.args[3])
         object isa QuoteNode && return esc(
-            :($uncertain($(object.value), ($(path...),) => $(_mark_calls(x.args[3]))))
+            :($uncertain($(object.value), ($(path...),) => $prior))
         )
     end
     if Meta.isexpr(x, :(=)) && Meta.isexpr(x.args[1], :.)

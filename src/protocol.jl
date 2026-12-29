@@ -106,8 +106,8 @@ end
     empty = _not_given(obj)
     isempty(empty) || throw(
         ArgumentError(
-            "$(_kind(obj)) has no value yet for $(join(empty, ", ", " and ")). " *
-                "Give each with `@uncertain`"
+            "$(_kind(obj)) has no value yet for " *
+                "$(join(empty, ", ", " and ")). Give each with `@uncertain`"
         )
     )
     throw(

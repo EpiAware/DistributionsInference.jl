@@ -17,7 +17,7 @@ end
 @noinline _throw_no_argument(m, name) = throw(
     ArgumentError(
         "`$(_kind(m))` has no argument `$name` here. There is: " *
-            join(propertynames(m), ", ")
+            "$(join(propertynames(m), ", "))"
     )
 )
 function _with_arguments(m::FunctionModel, new::NamedTuple)
@@ -62,10 +62,11 @@ _in_order_written(m::FunctionModel, names) =
 # What the macro writes for its whole expression, which has to have an unknown.
 # One can be inside an argument, as in a formula, which marks its own.
 function _outermost_call(f; args...)
+    names = join(("`$k`" for k in keys(args)), ", ")
     any(_has_unknown, values(args)) || throw(
         ArgumentError(
             "nothing in `$(nameof(f))` is unknown. Write `name ~ prior` for " *
-                "each unknown. It has $(join(("`$k`" for k in keys(args)), ", "))"
+                "each unknown. It has $names"
         )
     )
     return _call(f; args...)
@@ -152,9 +153,9 @@ extra_prior_state(m::FunctionModel) = extra_prior_state(_ready(m))
 # --- Priors by name -----------------------------------------------------------
 
 _set(m::FunctionModel, changes) =
-    FunctionModel(_function(m), _set(_args(m), changes))
+    FunctionModel(_function(m), _set(_args(m), changes)::NamedTuple)
 _all_uncertain(m::FunctionModel) =
-    FunctionModel(_function(m), _all_uncertain(_args(m)))
+    FunctionModel(_function(m), _all_uncertain(_args(m))::NamedTuple)
 priors(m::FunctionModel) = priors(_args(m))
 Base.show(io::IO, m::FunctionModel) =
     print(io, _kind(m), "(", join(propertynames(m), ", "), ")")
@@ -241,8 +242,8 @@ _attempt(part, given, x, name) = first(
     )
 end
 _about(x::Real) = string(round(x; sigdigits = 3))
-_about(x::AbstractArray) = join(size(x), " × ") *
-    (eltype(x) <: Real ? " numbers" : " values")
+_about(x::AbstractArray) =
+    "$(join(size(x), " × ")) $(eltype(x) <: Real ? "numbers" : "values")"
 _about(x::Distributions.Distribution) = sprint(print, x)
 _about(x) = summary(x)
 
@@ -261,7 +262,7 @@ function _check_lengths(laws::NamedTuple, data, name)
         hasproperty(data, k) || throw(
             ArgumentError(
                 "the model gives `$k`, and the data have no `$k`. There is: " *
-                    join(propertynames(data), ", ")
+                    "$(join(propertynames(data), ", "))"
             )
         )
         _check_lengths(laws[k], getproperty(data, k), " for `$k`")
