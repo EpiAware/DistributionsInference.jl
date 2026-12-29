@@ -190,6 +190,7 @@ model_priors(u::UncertainModel) = model_priors(u.obj)
 extra_logprior(u::UncertainModel, law, x, state) =
     _joint_logprior(u.joint, x) + _own_extra(u.joint, u, law, x, state)
 _kind(u::UncertainModel) = _kind(u.obj)
+_check_records(u::UncertainModel, data) = _check_records(u.obj, data)
 _check_records(u::UncertainModel, data::AbstractVector) =
     _check_records(u.obj, data)
 _prepare_default_loglik_data(u::UncertainModel, data) =

@@ -30,18 +30,34 @@ function _check_prior(name, prior)
     return nothing
 end
 
-# A record that is missing or text stops here, unless the object can score one.
-_check_records(obj, data) = nothing
+# Without a `loglik` the data are records that the law scores one by one. What
+# it cannot score stops here, where the problem is built, and not in a sampler.
+function _check_records(obj, data)
+    data isa Union{NamedTuple, Distributions.Distribution} ||
+        !applicable(iterate, data) || return nothing
+    _has_own_method(_default_loglik, obj, data) && return nothing
+    throw(
+        ArgumentError(
+            "$(_kind(obj)) scores records one by one, and the data are a " *
+                "$(_kind(data)). $_LOGLIK_HINT"
+        )
+    )
+end
+const _LOGLIK_HINT = "Give the score of the whole data with " *
+    "`loglik = (law, data) -> ...`"
 function _check_records(obj, data::AbstractVector)
     eltype(data) <: Real && return nothing
+    law = obj isa Distributions.UnivariateDistribution
     for (i, record) in pairs(data)
-        record isa Union{Missing, AbstractString} || continue
+        record isa Union{Missing, AbstractString} || law || continue
+        record isa Real && continue
         applicable(Distributions.logpdf, obj, record) && continue
+        hint = record isa Union{Missing, AbstractString} ?
+            "Leave it out or convert it to a number" : _LOGLIK_HINT
         throw(
             ArgumentError(
                 "record $i of the data is $(repr(record)), which " *
-                    "$(_kind(obj)) cannot score; leave it out or convert it " *
-                    "to a number"
+                    "$(_kind(obj)) cannot score. $hint"
             )
         )
     end
