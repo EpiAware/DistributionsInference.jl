@@ -44,6 +44,7 @@ using FillArrays: Fill
 using Distributions: Distributions
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES
+using LinearAlgebra: isdiag
 using LogDensityProblems: LogDensityProblems
 using PrecompileTools: @compile_workload, @setup_workload
 using Random: Random

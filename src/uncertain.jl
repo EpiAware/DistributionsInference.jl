@@ -839,7 +839,32 @@ end
     )
 )
 _line_text(path, setting) = "$(_path_text(path)) " *
-    "$(_is_known(setting) || setting isa Known ? "=" : "~") $setting"
+    "$(_is_known(setting) || setting isa Known ? "=" : "~") " *
+    _law_text(setting)
+
+# Distributions prints every number of a law of many values. A long one is
+# written by the law that each value has, or by how many values there are.
+_law_text(setting) = string(setting)
+function _law_text(law::Distributions.Distribution)
+    text = string(law)
+    law isa Distributions.UnivariateDistribution && return text
+    length(text) > 80 || return text
+    each = _law_of_each(law)
+    n = join(size(law), ", ")
+    return each === nothing ?
+        "$(nameof(typeof(law))) of $(length(law)) values" :
+        "product_distribution(fill($each, $n))"
+end
+_law_of_each(law) = nothing
+_law_of_each(law::Distributions.Product) = _only_law(law.v)
+_law_of_each(law::Distributions.ProductDistribution) = _only_law(law.dists)
+function _law_of_each(law::Distributions.AbstractMvNormal)
+    means, spreads = Distributions.mean(law), Distributions.std(law)
+    isdiag(Distributions.cov(law)) || return nothing
+    allequal(means) && allequal(spreads) || return nothing
+    return Distributions.Normal(first(means), first(spreads))
+end
+_only_law(laws) = allequal(laws) ? first(laws) : nothing
 
 # --- What a fit reads ---------------------------------------------------------
 

@@ -147,6 +147,13 @@ end
 end
 
 @testitem "a mistake in a model is named" setup = [Fits, Counts, Models] begin
+    struct Village
+        people::Float64
+        share::Float64
+    end
+    @test_throws "(; people, share) -> Village(people, share)" uncertain(
+        Village, :share => Beta(2, 2), :people => Gamma(2, 1)
+    )
     # When it is written.
     short = [1.0, 2.0]
     @test_throws "cases (given): 2 numbers" @uncertain reported(
@@ -180,6 +187,21 @@ end
     @test_throws "`s ~ 0.5` needs a distribution" uncertain(
         reported, :s => 0.5; cases = base, delay = Gamma(2.0, 1.0), days
     )
+end
+
+@testitem "a law of many values prints in short" setup = [
+    Fits, Counts, Models,
+] begin
+    total(; x) = Normal(sum(x), 1.0)
+    prints(law) = only(listed(uncertain(total, :x => law)))
+    gammas = product_distribution(fill(Gamma(1.0, 2.0), 40))
+    @test prints(gammas) ==
+        "x ~ product_distribution(fill($(Gamma(1.0, 2.0)), 40))"
+    # This is an `MvNormal` in Distributions.
+    normals = product_distribution(fill(Normal(1.0, 2.0), 40))
+    @test prints(normals) ==
+        "x ~ product_distribution(fill($(Normal(1.0, 2.0)), 40))"
+    @test prints(MvNormal(1.0:40.0, 1.0)) == "x ~ MvNormal of 40 values"
 end
 
 @testitem "a function that only builds a distribution" setup = [
