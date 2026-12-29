@@ -303,16 +303,22 @@ _elements(d::Distributions.ProductDistribution) = d.dists
 _group_read(group, k, x) =
     _read_slot(x, group.slots[k], size(group.priors[k]))
 
-function FitLogDensity(obj, data, loglik, priors = true)
+# With and without the priors are two functions, because Enzyme cannot follow a
+# problem built from rows that may have one of two types.
+FitLogDensity(obj, data, loglik) = _assemble(
+    obj, data, loglik, estimated_rows(obj), extra_prior_state(obj), true
+)
+function _without_priors(obj, data, loglik)
     rows = estimated_rows(obj)
+    _check_free_of_priors(obj, rows)
+    bare = [merge(row, (; prior = nothing)) for row in rows]
+    return _assemble(obj, data, loglik, bare, _NoExtraPrior(), false)
+end
+
+function _assemble(obj, data, loglik, rows, extra_state, priors)
     _require_unique_names(:to_logdensity, rows)
-    if !priors
-        _check_free_of_priors(obj, rows)
-        rows = [merge(row, (; prior = nothing)) for row in rows]
-    end
     flat_priors = [_flat_prior(row) for row in rows]
     slots = _row_slots(rows)
-    extra_state = priors ? extra_prior_state(obj) : _NoExtraPrior()
     concrete_fields = _concrete_field_candidates(typeof(obj), rows)
     scored_data = _prepare_scored_data(obj, data, loglik)
     return FitLogDensity(
@@ -637,9 +643,12 @@ function to_logdensity(
         :to_logdensity, kwargs, (:loglik, :priors, :unconstrained)
     )
     priors isa Bool || _throw_priors_not_bool(priors)
-    prob = FitLogDensity(obj, data, loglik, priors)
+    priors && return _on_scale(FitLogDensity(obj, data, loglik), unconstrained)
+    return _on_scale(_without_priors(obj, data, loglik), unconstrained)
+end
+function _on_scale(prob, unconstrained)
     isempty(prob.flat_priors) &&
-        _throw_nothing_estimated(:to_logdensity, obj)
+        _throw_nothing_estimated(:to_logdensity, template(prob))
     return unconstrained ? UnconstrainedLogDensity(prob) : prob
 end
 
