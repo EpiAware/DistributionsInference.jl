@@ -48,6 +48,7 @@ model = @uncertain reports(
 
 # It prints each unknown with its prior, and each known number, under its full name.
 # The names are those of the lines in [`priors`](@ref InferenceAdapters.priors).
+# Go by these names, and not by the place of a value in the vector that a sampler sees, as the same model written another way can have another order.
 
 # ## Change the model
 #
