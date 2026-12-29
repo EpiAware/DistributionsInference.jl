@@ -18,10 +18,13 @@ It prints as it is written with [`@uncertain`](@ref).
 - `specs`: a `NamedTuple` with the prior of each unknown parameter, in the order
   that `template` has them.
 "
-struct Uncertain{V <: Distributions.ValueSupport, L, S <: NamedTuple} <:
+struct Uncertain{V <: Distributions.ValueSupport, L, S <: NamedTuple, P} <:
     Distributions.UnivariateDistribution{V}
     template::L
     specs::S
+    # Where the unknown values go among all of them, found once here, or
+    # `nothing` for a plain family, which has them in its type.
+    places::P
 
     function Uncertain(template::L, specs::S) where {L, S <: NamedTuple}
         isempty(specs) && throw(
@@ -29,7 +32,10 @@ struct Uncertain{V <: Distributions.ValueSupport, L, S <: NamedTuple} <:
                 "nothing in $template is unknown; use it as it is"
             )
         )
-        return new{_support_kind(L), L, S}(template, specs)
+        places = _places(template, specs)
+        return new{_support_kind(L), L, S, typeof(places)}(
+            template, specs, places
+        )
     end
 end
 _support_kind(
@@ -191,12 +197,22 @@ function _with_values(d::Uncertain, x)
                 "a flat vector of length $(length(x))"
         )
     )
+    return _filled(d, d.places, x)
+end
+function _filled(d, ::Nothing, x)
     names, values = _names_and_values(_base(d))
     full = Vector{promote_type(eltype(values), eltype(x))}(values)
     k = 0
     for (i, name) in enumerate(names)
         haskey(d.specs, name) || continue
         k += 1
+        full[i] = x[k]
+    end
+    return reconstruct_rows(_base(d), full)
+end
+function _filled(d, places, x)
+    full = Vector{promote_type(eltype(places.values), eltype(x))}(places.values)
+    for (k, i) in enumerate(places.at)
         full[i] = x[k]
     end
     return reconstruct_rows(_base(d), _mark_all(_base(d), full))
@@ -214,8 +230,21 @@ function _names_and_values(d)
 end
 function _names_and_values_of_rows(d)
     rows = [estimated_rows(d); _own_rows(d)]
-    return [row.name for row in rows], Float64[row.value for row in rows]
+    return [row.name for row in rows], [float(row.value) for row in rows]
 end
+function _places(template, specs)
+    law = _innermost(template)
+    # The specs of another package, and a type that it fits in its own way.
+    all(_is_law_or_default, values(specs)) || return nothing
+    (law isa Real || _is_family(law) || !_says_its_rows(law)) && return nothing
+    names, values_ = _names_and_values_of_rows(template)
+    at = [findfirst(==(name), names) for name in keys(specs)]
+    any(isnothing, at) && return nothing
+    return (; values = values_, at = sort!(Int[at...]))
+end
+_innermost(d) = _inner(d) === nothing ? d : _innermost(_inner(d))
+_is_law_or_default(spec) =
+    spec isa Union{Distributions.Distribution, DefaultPrior}
 
 # The numbers of a wrapper itself, such as a scale. They are known unless they
 # are given a prior, so a fit leaves them out of the flat vector until then, and

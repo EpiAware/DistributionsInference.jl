@@ -62,7 +62,10 @@ _is_plain(d::Distributions.UnivariateDistribution) =
     !_has_own_rows(d) && _is_family(d)
 # Whether the type says itself what is unknown, by a method of `parameter_rows`.
 # The laws that the extensions have rows for do not.
-_has_own_rows(obj) = _has_own_method(parameter_rows, obj) &&
+_has_own_rows(obj) = _says_its_rows(obj)
+
+# Whether there is a method of `parameter_rows` for its type at all.
+_says_its_rows(obj) = _has_own_method(parameter_rows, obj) &&
     which(parameter_rows, Tuple{typeof(obj)}) !==
     which(parameter_rows, Tuple{Distributions.UnivariateDistribution})
 
@@ -470,8 +473,18 @@ sigma = 0.4
 "
 function uncertain(obj, given...; named...)
     changes = _changes(_in_order(obj, given, keys(named)), named)
+    obj = _lifted(obj)
     return isempty(changes) ? _all_uncertain(obj) : _set(obj, changes)
 end
+
+# A wrapper of an uncertain distribution as an uncertain wrapper, so that one
+# distribution has the priors of both.
+_lifted(obj) = obj
+function _lifted(d::Distributions.UnivariateDistribution)
+    known = _with_template(d)
+    return known === nothing ? d : Uncertain(known, uncertain_specs(d))
+end
+_with_template(d) = nothing
 
 function _all_uncertain(obj)
     given = _given(obj)
@@ -919,22 +932,28 @@ end
 _center(x::Real, value) = x
 _center(spec::DefaultPrior, value) = _center(spec.law, value)
 # A spec of another package, such as a pool, starts at the usual value.
-_center(spec, value) = value === nothing ? throw(
-        ArgumentError(
-            "$spec gives no value to build the distribution with; build it " *
-            "first, and give it the prior with `uncertain`"
-        )
-    ) : value
+_center(spec, value) = value === nothing ? _throw_no_center(spec) : value
 _center(d::Uncertain, value) = _center(d.template, value)
 function _center(law::Distributions.Distribution, value)
     middle = _middle(law)
     middle === nothing || return middle
-    # A flat law has no mean.
-    _has_own_method(Distributions.mean, law) || return value
-    center = Distributions.mean(law)
-    all(isfinite, center) && return center
-    return Distributions.median(law)
+    # Some laws have no mean, and a flat one has no median either.
+    for summary in (Distributions.mean, Distributions.median)
+        center = try
+            summary(law)
+        catch
+            continue
+        end
+        all(isfinite, center) && return center
+    end
+    return value === nothing ? _throw_no_center(law) : value
 end
+@noinline _throw_no_center(spec) = throw(
+    ArgumentError(
+        "$spec gives no value to build the distribution with; build it " *
+            "first, and give it the prior with `uncertain`"
+    )
+)
 
 # --- Functions that build a distribution --------------------------------------
 
@@ -980,7 +999,12 @@ _is_law(::Real) = true
 Base.show(io::IO, n::_Number) = print(io, n.value)
 uncertain(x::Real, setting::Distributions.UnivariateDistribution) =
     _set(x, _Change[((), setting)])
-_set(x::Real, changes) = _set(_Number(x), changes)
+function _set(x::Real, changes)
+    isfinite(x) || throw(
+        ArgumentError("an unknown number starts at a finite value; got $x")
+    )
+    return _set(_Number(x), changes)
+end
 _all_uncertain(x::Real) = throw(
     ArgumentError(
         "a plain number has no default prior; write `uncertain($x, law)`"
