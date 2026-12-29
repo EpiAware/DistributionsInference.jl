@@ -12,7 +12,7 @@ Pkg.add("InferenceAdapters")
 
 Fitting needs a sampler and a chain type as well, and you choose both.
 This package builds the model or the log-density, and you sample or optimise it with the package's own tools.
-The tutorials sample with `Wren` and hold the draws in `FlexiChains`.
+The tutorials sample with `Wren`, which returns the draws as a chain from `FlexiChains`.
 A separate tutorial shows the [`to_turing`](@ref InferenceAdapters.to_turing) interface for `DynamicPPL` models.
 
 ```julia

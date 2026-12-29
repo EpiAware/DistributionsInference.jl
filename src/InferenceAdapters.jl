@@ -19,7 +19,8 @@ Extensions add the rest. `Bijectors` provides the unconstrained transform
 and `Wren` (`to_wren`) return models for their samplers, with a
 `VarName`-keyed readback. `ModifiedDistributions`, `CensoredDistributions`,
 `ConvolvedDistributions` and `LoweredDistributions` make those types fittable
-on their own, not only as a leaf inside a composed tree.
+on their own, `ComposedDistributions` makes its trees fittable, and
+`FlexiChains` reads a chain back.
 
 Sampling and optimising are left to each package's own tools.
 
@@ -38,14 +39,12 @@ using InferenceAdapters, Distributions
 """
 module InferenceAdapters
 
-using ComposedDistributions: ComposedDistributions
 using EpiAwareADTools: primal, truncated_ad_safe
 using FillArrays: Fill
 using Distributions: Distributions
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES
 using LogDensityProblems: LogDensityProblems
-using FlexiChains: FlexiChains
 using PrecompileTools: @compile_workload, @setup_workload
 using Random: Random
 
@@ -56,8 +55,8 @@ include("protocol.jl")
 include("validation.jl")
 include("engine.jl")
 include("priors.jl")
+include("families.jl")
 include("distributions.jl")
-include("composed.jl")
 include("readback.jl")
 include("inference.jl")
 include("turing.jl")

@@ -10,7 +10,7 @@
         sprint(show, MIME"text/plain"(), rows)
         prob = to_logdensity(template, data)
         logdensity(prob, [2.0, 1.0])
-        chain = to_chain(template, [2.0 2.1; 1.0 1.1])
+        chain = _draw_columns(template, [2.0 2.1; 1.0 1.1])
         from_inference(template, chain, Distributions.mean)
     end
 end

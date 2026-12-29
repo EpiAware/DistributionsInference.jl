@@ -10,9 +10,9 @@
 # and a truncation at any depth, resolve by recursion.
 module InferenceAdaptersCensoredDistributionsExt
 
-using CensoredDistributions: IntervalCensored, PrimaryCensored, get_dist
-using ComposedDistributions: from_table, node_attributes
-import InferenceAdapters: _inner, _one_pass, reconstruct_rows
+using CensoredDistributions: IntervalCensored, PrimaryCensored, get_dist,
+    interval_censored, primary_censored
+import InferenceAdapters: _inner, _is_unresolved, _one_pass, reconstruct_rows
 
 const _Censored = Union{IntervalCensored, PrimaryCensored}
 
@@ -20,10 +20,20 @@ _inner(d::_Censored) = get_dist(d)
 # Neighbouring intervals share a bound, which is costly to find only when the
 # primary event is censored too.
 _one_pass(::IntervalCensored{<:PrimaryCensored}) = true
-function reconstruct_rows(d::_Censored, x::AbstractVector)
-    return from_table(
-        typeof(d), reconstruct_rows(get_dist(d), x), node_attributes(d)
-    )
+function reconstruct_rows(d::IntervalCensored, x::AbstractVector)
+    return interval_censored(reconstruct_rows(get_dist(d), x), d.boundaries)
 end
+function reconstruct_rows(d::PrimaryCensored, x::AbstractVector)
+    _is_unresolved(d.primary_event) && _throw_event(d.primary_event)
+    delay = reconstruct_rows(get_dist(d), x)
+    return primary_censored(delay, d.primary_event; method = d.method)
+end
+
+@noinline _throw_event(event) = throw(
+    ArgumentError(
+        "the primary event $event has parameters to estimate, and only those " *
+            "of the delay are fitted; keep the primary event fixed"
+    )
+)
 
 end # module InferenceAdaptersCensoredDistributionsExt

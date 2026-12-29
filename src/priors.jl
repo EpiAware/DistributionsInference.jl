@@ -66,7 +66,7 @@ end
         ArgumentError(
             "the range of parameter `$name` is not known. Give its " *
                 "distribution type a " *
-                "`ComposedDistributions.param_supports` method, such as " *
+                "`InferenceAdapters.param_supports` method, such as " *
                 "`param_supports(::MyDelay) = ((0.0, Inf), (-Inf, Inf))`, or " *
                 "its own `parameter_rows` and `reconstruct_rows` methods"
         )

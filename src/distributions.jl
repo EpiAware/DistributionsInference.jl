@@ -1,16 +1,11 @@
 # The fit protocol for standard `Distributions.jl` families, so a plain
 # `Gamma`, `LogNormal`, ... is fittable without hand-written methods.
 #
-# ComposedDistributions knows the names and the ranges of the parameters and how
-# to rebuild a law from them, so a distribution has one set of names standalone,
-# inside a modifier and inside a composed tree.
-
 # Whether `d` is a plain law with known ranges. A wrapper is not, as rebuilding
 # the law inside it would lose the wrapper.
 _is_family(d) = false
 function _is_family(d::Distributions.UnivariateDistribution)
-    return ComposedDistributions.free_leaf(d) === d &&
-        all(!isnothing, ComposedDistributions.param_supports(d))
+    return _inner(d) === nothing && all(!isnothing, param_supports(d))
 end
 
 # Whether each parameter can be estimated, as a `Val`. A sampler moves in real
@@ -38,7 +33,7 @@ Parameter rows for a univariate `Distributions.jl` law, every parameter
 estimated under a default prior.
 
 `parameter_rows(d)` returns one row per parameter for any law whose parameter
-ranges ComposedDistributions knows, such as `Normal`, `Gamma`,
+ranges are known, such as `Normal`, `Gamma`,
 `InverseGaussian` or `NegativeBinomial`. The rows are named after the family's
 own fields with Greek letters spelt in Latin (`Gamma` is `:alpha` and `:theta`,
 `Normal` is `:mu` and `:sigma`, `Exponential` is `:theta`). Each row's `support`
@@ -50,7 +45,7 @@ fixed. Use
 rebuild the family from a flat vector.
 
 A law with an unknown range is an `ArgumentError`. Give its type a
-`ComposedDistributions.param_supports` method, or implement `parameter_rows` and
+[`param_supports`](@ref) method, or implement `parameter_rows` and
 `reconstruct_rows` for it.
 
 # Arguments
@@ -78,16 +73,20 @@ function parameter_rows(d::Distributions.UnivariateDistribution)
     d isa Distributions.AbstractMixtureModel && _throw_mixture(d)
     inner = _inner(d)
     inner === nothing || return parameter_rows(inner)
-    ComposedDistributions.free_leaf(d) === d || _throw_no_rows(d)
+    _is_family(d) || !_holds_law(d) || _throw_no_rows(d)
     return map(
-        ComposedDistributions.param_names(d), Distributions.params(d),
-        ComposedDistributions.param_supports(d), _estimable(d)
+        param_names(d), Distributions.params(d), param_supports(d),
+        _estimable(d)
     ) do name, value, support, estimable
         row = (; name, value, prior = nothing, support)
         return estimable === Val(true) ?
             merge(row, (; prior = default_prior(row))) : row
     end
 end
+
+# A wrapper with no methods of its own, whose parameters are not those of a law.
+_holds_law(d) =
+    any(T -> T <: Distributions.Distribution, fieldtypes(typeof(d)))
 
 @noinline function _throw_mixture(d)
     throw(
@@ -100,7 +99,7 @@ end
 end
 
 # The law with its estimated parameters taken from `x`. A proposal at the edge
-# of a range must not throw, which `rebuild_leaf` sees to.
+# of a range must not throw, which `_rebuild_law` sees to.
 function _rebuild_family(d, x)
     n = _n_estimable(d)
     length(x) == n || throw(
@@ -110,7 +109,7 @@ function _rebuild_family(d, x)
         )
     )
     values = _fill_values(Distributions.params(d), _estimable(d), x, 1)
-    return ComposedDistributions.rebuild_leaf(d, values)
+    return _rebuild_law(d, values)
 end
 
 # The parameter values with those to estimate read from `x`, starting at `i`.

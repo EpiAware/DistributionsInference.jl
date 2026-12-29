@@ -93,7 +93,7 @@ end
 # Reduce each estimated row's selected draws by `summary`, then
 # `reconstruct_rows` once: the plug-in used by the 3-argument
 # `from_inference`.
-function _reconstruct_summary(obj, chain::FlexiChains.FlexiChain, summary, idx)
+function _reconstruct_summary(obj, chain::_DrawColumns, summary, idx)
     rows = estimated_rows(obj)
     vals = [
         _summarise(summary, vec(_chain_column(chain, row.name))[idx])
@@ -262,7 +262,7 @@ each_draw = from_inference(leaf, chain; each = true)
 - `from_inference(prob, values)`: the same for the answer of an optimiser.
 "
 function from_inference(
-        obj, chain::FlexiChains.FlexiChain, reduction = nothing;
+        obj, chain::_DrawColumns, reduction = nothing;
         draws = nothing, rng = Random.default_rng(), each::Bool = false,
         kwargs...
     )
@@ -308,7 +308,7 @@ function from_inference(
         :from_inference, kwargs, (:draws, :nchains, :rng, :each)
     )
     return from_inference(
-        obj, to_chain(obj, raw; nchains = nchains), reduction;
+        obj, _draw_columns(obj, raw; nchains = nchains), reduction;
         draws = draws, rng = rng, each = each
     )
 end
@@ -392,7 +392,7 @@ to_parameters(leaf, chain)
   this function.
 "
 function to_parameters(
-        obj, chain::FlexiChains.FlexiChain;
+        obj, chain::_DrawColumns;
         draws = nothing, rng = Random.default_rng(), kwargs...
     )
     _check_keywords(:to_parameters, kwargs, (:draws, :rng))
@@ -421,7 +421,7 @@ function to_parameters(
     )
     _check_keywords(:to_parameters, kwargs, (:draws, :nchains, :rng))
     return to_parameters(
-        obj, to_chain(obj, raw; nchains = nchains);
+        obj, _draw_columns(obj, raw; nchains = nchains);
         draws = draws, rng = rng
     )
 end

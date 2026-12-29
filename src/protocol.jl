@@ -113,6 +113,9 @@ parameter_rows(rows::AbstractVector{<:NamedTuple}) = rows
 # new wrapper adds a method here and one of `reconstruct_rows`.
 _inner(::Any) = nothing
 
+# Whether a law still has parameters with no value, as an `uncertain` one.
+_is_unresolved(::Any) = false
+
 @doc "
 
 The estimated rows of a fittable object: those with a non-`nothing` `prior`.
@@ -253,11 +256,7 @@ which case `reconstruct_rows(obj, x) == obj`.
 
 This is the companion hook every fittable object implements with its own
 method, alongside [`parameter_rows`](@ref). An object with no method here is
-rebuilt if it is a univariate law whose parameter ranges are known, and
-otherwise passed to `ComposedDistributions.reconstruct`, which covers composed
-trees.
-This uses this package's row layout ([`parameter_rows`](@ref) order), which
-differs from the layout of `ComposedDistributions.reconstruct`.
+rebuilt if it is a univariate law whose parameter ranges are known.
 The engine's [`logdensity`](@ref) calls it once per evaluation to score the
 observations against the object collapsed at `x`.
 
@@ -309,10 +308,7 @@ rebuilt = InferenceAdapters.reconstruct_rows(DemoLeaf(2.0, 1.0), [3.5])
 "
 function reconstruct_rows(obj, x::AbstractVector)
     _is_family(obj) && return _rebuild_family(obj, x)
-    hasmethod(
-        ComposedDistributions.reconstruct, Tuple{typeof(obj), typeof(x)}
-    ) || _throw_no_reconstruct(obj)
-    return ComposedDistributions.reconstruct(obj, x)
+    return _throw_no_reconstruct(obj)
 end
 
 @noinline function _throw_no_reconstruct(obj)
