@@ -257,13 +257,15 @@ function Distributions._logpdf(d::FirstHeavy, x::AbstractVector{<:Real})
     end
     return total
 end
-InferenceAdapters.on_real_line(::FirstHeavy) = true
-struct Slopes
+InferenceAdapters.prior_limits(::FirstHeavy) = (-Inf, Inf)
+struct Slopes{P}
     n::Int
+    prior::P
 end
+Slopes(n) = Slopes(n, FirstHeavy(n))
 InferenceAdapters.parameter_rows(d::Slopes) = [
     (
-        name = :slopes, value = zeros(d.n), prior = FirstHeavy(d.n),
+        name = :slopes, value = zeros(d.n), prior = d.prior,
         support = (-Inf, Inf),
     ),
     (
@@ -273,6 +275,15 @@ InferenceAdapters.parameter_rows(d::Slopes) = [
 ]
 InferenceAdapters.reconstruct_rows(d::Slopes, x::AbstractVector) =
     (; mean = sum(view(x, 1:d.n)), sigma = x[d.n + 1])
+slopes_fits() = (
+    "a prior over the real line" => Slopes(3),
+    "three types of prior" => Slopes(
+        3, [
+            2.5 * Distributions.TDist(3), truncated(Normal(); lower = 0.0),
+            Distributions.Uniform(-1.0, 2.0),
+        ]
+    ),
+)
 function _slopes_loglik(law, y)
     total = zero(law.mean)
     for v in y
@@ -580,17 +591,19 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         )
     end
 
-    slopes_prob = InferenceAdapters.to_logdensity(
-        Slopes(3), _NORMAL_DATA; loglik = _slopes_loglik
-    )
-    scen(
-        _engine_target, [0.3, -0.2, 0.5, 1.2], (Constant(slopes_prob),),
-        "engine logdensity (a prior over the real line)"
-    )
-    scen(
-        _unconstrained_target, [0.3, -0.2, 0.5, 0.2], (Constant(slopes_prob),),
-        "unconstrained logdensity (a prior over the real line)"
-    )
+    for (label, slopes) in slopes_fits()
+        slopes_prob = InferenceAdapters.to_logdensity(
+            slopes, _NORMAL_DATA; loglik = _slopes_loglik
+        )
+        scen(
+            _engine_target, [0.3, 0.2, 0.5, 1.2], (Constant(slopes_prob),),
+            "engine logdensity ($label)"
+        )
+        scen(
+            _unconstrained_target, [0.3, -0.2, 0.5, 0.2],
+            (Constant(slopes_prob),), "unconstrained logdensity ($label)"
+        )
+    end
 
     normal_prob = InferenceAdapters.to_logdensity(
         NormalFit(0.0, 1.0), _NORMAL_DATA
@@ -1098,19 +1111,21 @@ function _dynamicppl_scenarios(; with_reference::Bool)
             )
         )
     end
-    slopes_ldf = DynamicPPL.LogDensityFunction(
-        InferenceAdapters.to_turing(
-            Slopes(3), _NORMAL_DATA; loglik = _slopes_loglik
-        ), DynamicPPL.getlogjoint_internal, DynamicPPL.LinkAll()
-    )
-    push!(
-        out,
-        _scenario(
-            _turing_target, [0.3, -0.2, 0.5, 0.2], (Constant(slopes_ldf),),
-            "to_turing unconstrained with a prior over the real line";
-            with_reference = with_reference
+    for (label, slopes) in slopes_fits()
+        slopes_ldf = DynamicPPL.LogDensityFunction(
+            InferenceAdapters.to_turing(
+                slopes, _NORMAL_DATA; loglik = _slopes_loglik
+            ), DynamicPPL.getlogjoint_internal, DynamicPPL.LinkAll()
         )
-    )
+        push!(
+            out,
+            _scenario(
+                _turing_target, [0.3, -0.2, 0.5, 0.2], (Constant(slopes_ldf),),
+                "to_turing unconstrained ($label)";
+                with_reference = with_reference
+            )
+        )
+    end
     # A larger model that uses the law the fit returns.
     counts_ldf = DynamicPPL.LogDensityFunction(
         _counts_model(

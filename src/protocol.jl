@@ -18,9 +18,10 @@ each a `NamedTuple` with fields:
 - `value`: the parameter's current value, a number or an array of any shape.
 - `prior`: the attached prior if the parameter is estimated, or `nothing` if it
   is fixed at `value`. A number takes a univariate distribution. An array takes
-  a univariate one too, as the prior of every element, or one distribution over
-  the whole array, of the same size, such as an `MvNormal` or
-  `product_distribution(priors)` with a prior for each element.
+  a univariate one too, as the prior of every element, an array of them with one
+  for each element, or one distribution over the whole array, of the same size,
+  such as an `MvNormal`. One of a type of your own needs a method of
+  [`prior_limits`](@ref).
 - `support`: the `(lower, upper)` bounds of the parameter's admissible domain,
   or of every element of an array. It is `nothing` when they are not known.
   An estimated value outside them scores `-Inf`.
@@ -76,7 +77,7 @@ score(prior) = logdensity(
             support = (-Inf, Inf))], nothing; loglik = (law, data) -> 0.0
     ), [0.5, -0.5]
 )
-each = product_distribution([Normal(0, 1), Normal(0, 2)])
+each = [Normal(0, 1), Normal(0, 2)]
 round.((score(Normal(0, 1)), score(each)); digits = 3)
 
 # output

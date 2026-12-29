@@ -8,6 +8,17 @@
 # The kind of an object for a message, without its type parameters.
 _kind(obj) = nameof(typeof(obj))
 
+function _check_prior(name, prior::AbstractArray)
+    for law in prior
+        law isa Distributions.UnivariateDistribution || throw(
+            ArgumentError(
+                "the prior of $(repr(name)) is an array, so each entry has " *
+                    "to be the distribution of a number; got $law"
+            )
+        )
+    end
+    return nothing
+end
 function _check_prior(name, prior)
     prior isa Union{Nothing, Distributions.Distribution} || throw(
         ArgumentError(

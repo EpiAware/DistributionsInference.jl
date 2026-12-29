@@ -245,73 +245,13 @@ function _flat_prior(row)
         flat = SupportFlat(row.support...)
         return _for_each(flat, dims)
     end
+    row.prior isa AbstractArray && return _separate(row, dims)
     _check_prior(row.name, row.prior)
     row.prior isa Distributions.UnivariateDistribution &&
         return _for_each(row.prior, dims)
     size(row.prior) == dims || _throw_prior_size(row, dims)
-    return on_real_line(row.prior) ? _OnRealLine(row.prior) : row.prior
+    return _by_limits(_split_product(row.prior))
 end
-
-@doc "
-
-Whether a vector prior of your own allows every value and needs no change of
-scale.
-
-`on_real_line(law)` is `false` unless a law has a method.
-Samplers work on an unconstrained scale, and the packages that change to it go
-by the type of a law, so one of your own is an error there.
-With a method that is `true`, the values are used as they are by
-[`to_turing`](@ref), [`to_wren`](@ref) and [`to_logdensity`](@ref).
-A law that does not allow every value needs a change of scale of its own
-instead, as a method of `Bijectors.bijector`.
-
-# Arguments
-- `law`: a multivariate distribution.
-
-# Examples
-```jldoctest
-using InferenceAdapters, Distributions
-
-# Heavy tails for the first value, and normal ones for the rest.
-struct Slopes <: ContinuousMultivariateDistribution
-    n::Int
-end
-Base.length(d::Slopes) = d.n
-Distributions._logpdf(::Slopes, x::AbstractVector{<:Real}) =
-    logpdf(TDist(3), x[1]) + sum(logpdf.(Normal(), x[2:end]))
-InferenceAdapters.on_real_line(::Slopes) = true
-
-InferenceAdapters.on_real_line(Slopes(3))
-
-# output
-
-true
-```
-
-# See also
-- [`parameter_rows`](@ref): the rows that such a law is the prior of.
-"
-on_real_line(law) = false
-
-# A vector prior that says so, for the extensions to use its values as they are.
-struct _OnRealLine{F <: Distributions.ValueSupport, D} <:
-    Distributions.MultivariateDistribution{F}
-    law::D
-end
-_OnRealLine(
-    law::D
-) where {F, D <: Distributions.MultivariateDistribution{F}} =
-    _OnRealLine{F, D}(law)
-Base.length(d::_OnRealLine) = length(d.law)
-Base.eltype(::Type{<:_OnRealLine{<:Any, D}}) where {D} = eltype(D)
-Base.show(io::IO, d::_OnRealLine) = show(io, d.law)
-Distributions.logpdf(d::_OnRealLine, x::AbstractVector{<:Real}) =
-    Distributions.logpdf(d.law, x)
-Distributions._logpdf(d::_OnRealLine, x::AbstractVector{<:Real}) =
-    Distributions.logpdf(d.law, x)
-Distributions.insupport(d::_OnRealLine, x::AbstractVector) =
-    Distributions.insupport(d.law, x)
-Base.rand(rng::Random.AbstractRNG, d::_OnRealLine) = rand(rng, d.law)
 
 # One law for every element of an array. It is held once, as Wren and Turing
 # transform an array much faster when its type says that.
@@ -323,8 +263,8 @@ _for_each(law, dims) = isempty(dims) ? law :
         ArgumentError(
             "the prior of $(repr(row.name)) has size $(size(row.prior)) but " *
                 "its value has size $dims; give one distribution of a " *
-                "number for every element to have it, or for one each use " *
-                "`product_distribution` on an array of priors of that size"
+                "number for every element to have it, or an array of them " *
+                "of that size"
         )
     )
 end
@@ -358,6 +298,8 @@ const _Independent = Union{
 # needs runtime activity under Enzyme.
 _terms(prior, slot) = [(prior, slot)]
 _terms(prior::_Independent, slot) = vec(collect(zip(_elements(prior), slot)))
+_terms(prior::_Limited{<:Any, <:Any, <:_Separate}, slot) =
+    vec(collect(zip(prior.law.laws, slot)))
 _elements(d::Distributions.Product) = d.v
 _elements(d::Distributions.ProductDistribution) = d.dists
 
@@ -416,7 +358,7 @@ end
 function _tied(rows)
     i = findfirst(rows) do row
         row.prior isa _MayTie && !(row.prior isa _Untied) &&
-            !on_real_line(row.prior)
+            prior_limits(row.prior) === nothing
     end
     return i === nothing ? nothing : rows[i]
 end
