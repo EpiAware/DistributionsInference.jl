@@ -54,12 +54,12 @@ end
     delay = @uncertain Gamma(alpha ~ law, theta = 1.0)
     @test listed(delay) == ["alpha ~ $law", "theta = 1.0"]
     for same in (
-            uncertain(Gamma; alpha = law, theta = 1.0),
+            uncertain(Gamma, :alpha => law; theta = 1.0),
             uncertain(Gamma, :theta => 1.0, :alpha => law),
             uncertain(Gamma, :alpha => law, 1.0),
             @uncertain(Gamma(alpha ~ law, 1.0)),
-            uncertain(Gamma(2.0, 1.0); alpha = law),
-            uncertain(uncertain(Gamma(2.0, 1.0)); alpha = law, theta = 1.0),
+            uncertain(Gamma(2.0, 1.0), :alpha => law),
+            uncertain(uncertain(Gamma(2.0, 1.0)), :alpha => law; theta = 1.0),
         )
         @test listed(same) == listed(delay)
         @test logdensity(to_logdensity(same, [2.0, 3.0]), [2.5]) ≈
@@ -79,7 +79,7 @@ end
 
     @test occursin(
         "needs a prior or a number for `theta`", message() do
-            uncertain(Gamma; alpha = law)
+            uncertain(Gamma, :alpha => law)
         end
     )
     @test occursin(
@@ -89,7 +89,7 @@ end
     )
     @test occursin(
         "no `shape`. There is: alpha, theta", message() do
-            uncertain(Gamma(2.0, 1.0); shape = law)
+            uncertain(Gamma(2.0, 1.0), :shape => law)
         end
     )
     @test occursin(
@@ -99,7 +99,7 @@ end
     )
     @test occursin(
         "or a number; got", message() do
-            uncertain(Gamma(2.0, 1.0); alpha = "2")
+            uncertain(Gamma(2.0, 1.0), :alpha => "2")
         end
     )
 end
@@ -147,7 +147,7 @@ end
             uncertain(risk, (:age, "young") => a)
         end
     )
-    @test !occursin("place.z", message(() -> uncertain(risk; plaice = a)))
+    @test !occursin("place.z", message(() -> uncertain(risk, :plaice => a)))
 
     # A name for two things is refused, and not given to both.
     struct Twice end
@@ -159,7 +159,7 @@ end
         row.name === :coef ? [(:coef,)] : [(:a,), (:coef,)]
     @test occursin(
         "the name of two things", message() do
-            uncertain(Twice(); coef = a)
+            uncertain(Twice(), :coef => a)
         end
     )
 end
@@ -287,7 +287,7 @@ end
     @test fitted.seed == 9.0
     @test fitted.known === parts.known
     # A group of settings in one.
-    @test listed(uncertain(parts; delay = (; theta = 2.0)))[2] ==
+    @test listed(uncertain(parts, :delay => (; theta = 2.0)))[2] ==
         "delay.theta = 2.0"
 
     @test occursin(
@@ -395,7 +395,7 @@ end
         ["c1.alpha = 2.0", "c1.theta = 1.0", "c2.mu ~ $law", "c2.sigma = 0.5"]
     @test reconstruct_rows(changed, [1.5]) ==
         convolved(Gamma(2.0, 1.0), LogNormal(1.5, 0.5))
-    scaled = uncertain(affine(delay; scale = 2.0); alpha = Exponential())
+    scaled = uncertain(affine(delay; scale = 2.0), :alpha => Exponential())
     @test listed(scaled)[1] ==
         "alpha ~ $(Exponential())"
     @test occursin(
@@ -505,7 +505,7 @@ end
     peak = mean(log.(y))
     spread = sqrt(mean(abs2, log.(y) .- peak))
     # A flat law has no mean, so the fit starts at the usual value.
-    delay = uncertain(LogNormal; mu = Flat(), sigma = FlatPos(0.0))
+    delay = uncertain(LogNormal, :mu => Flat(), :sigma => FlatPos(0.0))
     @test [row.value for row in estimated_rows(delay)] == [0.0, 1.0]
     parts = (; delay, scale = 2.0)
     loglik(m, y) = sum(logpdf.(m.delay, y))
@@ -683,7 +683,7 @@ end
 ] begin
     @test occursin(
         "`alpha` cannot be -1.0, as its range is 0", message() do
-            uncertain(Gamma; alpha = -1.0, theta = Exponential())
+            uncertain(Gamma, :theta => Exponential(); alpha = -1.0)
         end
     )
     # Whole numbers are given where the law is built.
@@ -708,7 +708,7 @@ end
     InferenceAdapters.rebuild_leaf(::ByMoments{D}, values::Tuple) where {D} =
         ByMoments{D}(values)
     prior = LogNormal(1.0, 0.2)
-    d = uncertain(ByMoments{Gamma}((3.0, 1.0)); mean = prior)
+    d = uncertain(ByMoments{Gamma}((3.0, 1.0)), :mean => prior)
     @test listed(d) == ["mean ~ $prior", "sd = 1.0"]
     @test uncertain(d; mean = 4.0) == ByMoments{Gamma}((4.0, 1.0))
     @test logdensity(to_logdensity(d, [2.5, 3.1]), [2.8]) ≈
@@ -723,7 +723,7 @@ end
     end
     Distributions.params(d::Gated) = (d.rate,)
     gated = Gated(2.0, 0.5)
-    @test uncertain(gated; rate = prior).template === gated
+    @test uncertain(gated, :rate => prior).template === gated
 
     # Fields in another order than `params` give no names.
     struct Swapped <: ContinuousUnivariateDistribution
@@ -733,10 +733,10 @@ end
     Distributions.params(d::Swapped) = (d.mu, d.sigma)
     @test occursin(
         "`params` of Swapped has another order than its fields",
-        message(() -> uncertain(Swapped(1.0, 2.0); sigma = prior))
+        message(() -> uncertain(Swapped(1.0, 2.0), :sigma => prior))
     )
     InferenceAdapters.param_names(::Swapped) = (:mu, :sigma)
-    @test listed(uncertain(Swapped(1.0, 2.0); sigma = prior)) ==
+    @test listed(uncertain(Swapped(1.0, 2.0), :sigma => prior)) ==
         ["mu = 2.0", "sigma ~ $prior"]
 end
 
@@ -744,11 +744,11 @@ end
     Fits, Named,
 ] begin
     prior, other = LogNormal(0.7, 0.2), Exponential(2.0)
-    named = uncertain(Gamma; alpha = prior, theta = 3.0)
+    named = uncertain(Gamma, :alpha => prior; theta = 3.0)
     @test uncertain(Gamma, prior, 3.0) == named
     @test uncertain(Gamma, 3.0, :alpha => prior) == named
     @test uncertain(Gamma, prior, other) ==
-        uncertain(Gamma; alpha = prior, theta = other)
+        uncertain(Gamma, :alpha => prior, :theta => other)
     @test occursin(
         "one value too many", message() do
             uncertain(Gamma, prior, other, 1.0)
@@ -785,7 +785,7 @@ end
         icu.share = 0.3
     end
     @test lines == (
-        (:onset,) => uncertain(Gamma; alpha = law, theta = 1.0),
+        (:onset,) => uncertain(Gamma, :alpha => law; theta = 1.0),
         (:death, :share) => Beta(3, 7), (:icu, :share) => 0.3,
     )
 end
@@ -797,7 +797,9 @@ end
             Cauchy(3.0, 1.0) => 3.0, Levy(0.0, 1.0) => median(Levy(0.0, 1.0)),
             truncated(Cauchy(0.0, 1.0); lower = 0.0) => 1.0,
         )
-        @test uncertain(LogNormal; mu = prior, sigma = 1.0).template.μ ≈ start
+        @test uncertain(
+            LogNormal, :mu => prior; sigma = 1.0
+        ).template.μ ≈ start
         d = uncertain(affine, Gamma(2.0, 1.0), :scale => prior)
         @test mean(d.template) ≈ 2 * start
     end
@@ -820,12 +822,12 @@ end
     end
     same(; mu, sigma) = LogNormal(mu, sigma)
     @test uncertain(same, :mu => prior; sigma = 0.5) ==
-        uncertain(LogNormal; mu = prior, sigma = 0.5)
+        uncertain(LogNormal, :mu => prior; sigma = 0.5)
     @test uncertain(same, :mu => prior, :sigma => Exponential()) ==
-        uncertain(LogNormal; mu = prior, sigma = Exponential())
+        uncertain(LogNormal, :mu => prior, :sigma => Exponential())
     # Modifiers, also of an uncertain delay, and one that holds arrays.
     law = LogNormal(0.0, 0.3)
-    inner = uncertain(delay; alpha = law)
+    inner = uncertain(delay, :alpha => law)
     @test listed(uncertain(affine, inner, :scale => law; shift = 1.0)) ==
         ["alpha ~ $law", "theta = 1.0", "scale ~ $law", "shift = 1.0"]
     effect = piecewise_effect(; breaks = [1.0], multipliers = [1.0, 2.0])
@@ -840,7 +842,7 @@ end
     law = MvNormal([1.0, 1.0], [0.1 0.0; 0.0 0.1])
     joint = uncertain(LogNormal(1.0, 1.0), [:mu, :sigma] => law)
     @test uncertain(joint; mu = 1.5, sigma = 2.0) == LogNormal(1.5, 2.0)
-    @test listed(uncertain(joint; mu = Normal(), sigma = 2.0)) ==
+    @test listed(uncertain(joint, :mu => Normal(); sigma = 2.0)) ==
         ["mu ~ $(Normal())", "sigma = 2.0"]
     other = MvNormal([0.0, 1.0], [1.0 0.2; 0.2 0.5])
     again = uncertain(joint, [:sigma, :mu] => other)
@@ -904,4 +906,25 @@ end
         @test logdensity(prob, [0.3]) ≈ logpdf(law, 0.3) + 0.6
         @test reconstruct_rows(model, [0.3]) == (; mu = 0.3, table)
     end
+end
+
+@testitem "a keyword is a known value" setup = [Fits, Named] begin
+    law = LogNormal(0.7, 0.2)
+    @test occursin(
+        "For a prior write `:alpha => $law`",
+        message(() -> uncertain(Gamma; alpha = law, theta = 1.0))
+    )
+    parts = (; delay = Gamma(2.0, 1.0), seed = 1.0)
+    @test occursin(
+        "`delay.alpha = $law` gives a known value", message() do
+            uncertain(parts; delay = (; alpha = law))
+        end
+    )
+    @test occursin(
+        "write `(:delay, :alpha) => $law`", message() do
+            uncertain(parts; delay = (; alpha = law))
+        end
+    )
+    @test uncertain(parts; delay = (; alpha = 3.0), seed = 2) ==
+        (; delay = Gamma(3.0, 1.0), seed = 2.0)
 end

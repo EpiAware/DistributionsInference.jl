@@ -5,7 +5,7 @@
 
     law = uncertain(Gamma(2.0, 1.0))
     prior = LogNormal(0.0, 1.0)
-    held = uncertain(Gamma(2.0, 1.0); alpha = prior)
+    held = uncertain(Gamma(2.0, 1.0), :alpha => prior)
     ignore(obj, data) = 0.0
     held_text = "Gamma(alpha ~ LogNormal(0.0, 1.0), theta = 1.0)"
     text = "Gamma(alpha ~ truncated(Normal(2.0, 2.0), 0.0, nothing), " *
@@ -35,7 +35,7 @@ end
         @test_throws "prior of :alpha" to_logdensity(rows, data)
     end
     @test_throws ["`alpha` takes", "got $LogNormal"] begin
-        InferenceAdapters.uncertain(law; alpha = LogNormal)
+        InferenceAdapters.uncertain(law, :alpha => LogNormal)
     end
     @test_throws "not its type: `Gamma`" to_logdensity(Gamma, data)
     @test_throws "every parameter of `Gamma` is known" to_logdensity(law, data)
@@ -46,7 +46,7 @@ end
     text(prob; context = ()) =
         split(sprint(show, MIME"text/plain"(), prob; context), "\n")
     chosen = InferenceAdapters.uncertain(
-        InferenceAdapters.uncertain(Gamma(2.0, 1.0)); alpha = LogNormal()
+        InferenceAdapters.uncertain(Gamma(2.0, 1.0)), :alpha => LogNormal()
     )
     default = "truncated(Normal(1.0, 1.0), 0.0, nothing)"
     for unconstrained in (false, true)

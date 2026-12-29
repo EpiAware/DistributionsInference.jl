@@ -34,12 +34,12 @@ end
     ]
     @test keys.(filled) == keys.(rows)
     @test _flat_length(filled) == 3
-    @test priors_of(uncertain(rows, :shape => custom; scale = custom)) ==
+    @test priors_of(uncertain(rows, :shape => custom, :scale => custom)) ==
         [custom, custom, nothing]
     held = uncertain(filled; scale = 3.0)
     @test names_of(estimated_rows(held)) == [:shape, :mu]
     @test values_of(held)[2] == 3.0
-    @test_throws ["no `beta`", "scale"] uncertain(rows; beta = custom)
+    @test_throws ["no `beta`", "scale"] uncertain(rows, :beta => custom)
     weights = [row(:w, ones(2), Normal())]
     @test_throws "one row" uncertain(weights, (:w, 1) => 0.5)
 end

@@ -272,12 +272,14 @@ end
     @test uncertain(delay; scale = 3.0) ==
         affine(Gamma(2.0, 1.0); scale = 3.0, shift = 1.0)
 
-    d = uncertain(delay; alpha = prior, scale)
+    d = uncertain(delay, :alpha => prior, :scale => scale)
     @test logdensity(to_logdensity(d, data), x) ≈
         prior_part + sum(logpdf.(fitted, data))
     # Inside a wrapper, given before or after it.
     cut = truncated(d; upper = 20.0)
-    after = uncertain(truncated(delay; upper = 20.0); alpha = prior, scale)
+    after = uncertain(
+        truncated(delay; upper = 20.0), :alpha => prior, :scale => scale
+    )
     for u in (cut, after)
         @test logdensity(to_logdensity(u, data), x) ≈ prior_part +
             sum(logpdf.(truncated(fitted; upper = 20.0), data))
@@ -294,10 +296,10 @@ end
         logpdf(joint, reverse(x)) + sum(logpdf.(fitted, data))
 
     # Around a delay with a prior of its own, it is one distribution with both.
-    inner = uncertain(Gamma(2.0, 1.0); alpha = prior)
+    inner = uncertain(Gamma(2.0, 1.0), :alpha => prior)
     around(d) = affine(d; scale = 2.0, shift = 1.0)
-    @test uncertain(around(inner); scale) ==
-        uncertain(around(Gamma(2.0, 1.0)); alpha = prior, scale)
+    @test uncertain(around(inner), :scale => scale) ==
+        uncertain(around(Gamma(2.0, 1.0)), :alpha => prior, :scale => scale)
     @test listed(uncertain(thin(inner, 0.5); theta = 3.0)) ==
         ["alpha ~ $prior", "theta = 3.0", "thin = 0.5"]
     # Several layers are numbered from the outermost, as in a tree.
@@ -307,7 +309,7 @@ end
         "thin = 0.5",
     ]
     base = truncated(LogNormal(0.5, 0.4); upper = 9.0)
-    u = uncertain(tilt(base, 0.1); rate = Normal())
+    u = uncertain(tilt(base, 0.1), :rate => Normal())
     @test logdensity(to_logdensity(u, data), [0.3]) ≈
         logpdf(Normal(), 0.3) + sum(logpdf.(tilt(base, 0.3), data))
 end

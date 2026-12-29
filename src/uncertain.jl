@@ -27,7 +27,7 @@ where some numbers are known.
 using InferenceAdapters, Distributions
 using InferenceAdapters: named_rows, uncertain
 
-delay = uncertain(Gamma; alpha = LogNormal(0.7, 0.2), theta = 1.0)
+delay = uncertain(Gamma, :alpha => LogNormal(0.7, 0.2); theta = 1.0)
 [row.name => row.prior for row in named_rows(delay)]
 
 # output
@@ -440,7 +440,7 @@ Everything else stays as it is.
 - `obj` can be a distribution, a tree, a formula, a named tuple of parts, or a
   type of your own with [`parameter_rows`](@ref).
   The numbers of a plain distribution are known until they are given a prior.
-- It can be a family too, as in `uncertain(Gamma; alpha = law, theta = 1.0)`,
+- It can be a family too, as in `uncertain(Gamma, :alpha => law; theta = 1.0)`,
   which needs a setting for each parameter, by name or in order.
 - With nothing named, every number gets the default prior for its range.
 - A joint prior is given to several names, `[:mu, :sigma] => law`.
@@ -462,15 +462,15 @@ Two names that set one value, neither more specific, are an error.
   numbers and priors in order.
 
 # Keyword Arguments
-- `name = setting`: the same for a plain name.
-  A named tuple is a group, as in `place = (; σ = law)`.
+- `name = value`: a known number, for a plain name.
+  A named tuple is a group, as in `place = (; σ = 0.3)`.
 
 # Examples
 ```jldoctest
 using InferenceAdapters, Distributions
 using InferenceAdapters: priors, uncertain
 
-delay = uncertain(LogNormal; mu = Normal(1.5, 0.5), sigma = Exponential(0.5))
+delay = uncertain(LogNormal, :mu => Normal(1.5, 0.5); sigma = 0.6)
 priors(uncertain(delay; sigma = 0.4))
 
 # output
@@ -530,8 +530,25 @@ const _Change = Tuple{Tuple, Any}
 function _changes(given, named)
     changes = _Change[]
     foreach(x -> _add_change!(changes, (), x), given)
-    foreach(x -> _add_change!(changes, (), x), pairs(named))
+    for (name, value) in pairs(named)
+        _check_known((name,), value)
+        _add_change!(changes, (), name => value)
+    end
     return changes
+end
+# A keyword is a known value, as `=` is in the macro.
+_check_known(path, ::Union{Real, AbstractArray{<:Real}}) = nothing
+_check_known(path, group::NamedTuple) =
+    foreach(((name, x),) -> _check_known((path..., name), x), pairs(group))
+function _check_known(path, setting)
+    name = length(path) == 1 ? ":$(only(path))" :
+        "($(join((":$step" for step in path), ", ")))"
+    throw(
+        ArgumentError(
+            "`$(_path_text(path)) = $setting` gives a known value, which has " *
+                "to be a number. For a prior write `$name => $setting`"
+        )
+    )
 end
 function _add_change!(changes, outer, (name, setting)::Pair)
     path = (outer..., _path(name)...)

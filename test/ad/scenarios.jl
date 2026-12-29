@@ -225,7 +225,7 @@ end
     end
 
     gamma = InferenceAdapters.uncertain(
-        Gamma; alpha = Normal(2, 2), theta = Exponential(2.0)
+        Gamma, :alpha => Normal(2, 2), :theta => Exponential(2.0)
     )
     data = [0.2, 0.4]
     # Inside, outside, and on the end, where the law does not exist.
