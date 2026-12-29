@@ -22,9 +22,11 @@ Fit a delay, a time series or any other EpiAware model with Turing, Wren or an o
 ## Getting started
 
 See the [documentation](https://distributionsinference.epiaware.org/dev/) for worked examples.
+Besides this package, the code below needs `Distributions`, `Bijectors`, `Optim` and `ComposedDistributions`.
 
-Three steps fit any model with an optimiser.
+Three steps find the peak of the posterior of any model with an optimiser.
 `to_logdensity` joins a template and the data, `to_unconstrained` gives a place to start, and `from_inference` turns the answer back into a model.
+`unconstrained = true` lets each parameter take any value, so the peak is the one on that scale.
 
 ```julia
 using InferenceAdapters, Distributions, Random
@@ -32,7 +34,7 @@ using InferenceAdapters: from_inference, logdensity, to_logdensity,
     to_unconstrained
 using Bijectors, Optim
 
-function most_likely(template, data)
+function posterior_mode(template, data)
     problem = to_logdensity(template, data; unconstrained = true)
     result = Optim.optimize(
         z -> -logdensity(problem, z), to_unconstrained(problem), LBFGS())
@@ -46,14 +48,14 @@ A distribution whose parameter ranges are known, such as a `Gamma`, can be fitte
 
 ```julia
 delays = rand(Xoshiro(1), Gamma(3.0, 1.5), 200)
-delay = most_likely(Gamma(2.0, 1.0), delays)
+delay = posterior_mode(Gamma(2.0, 1.0), delays)
 ```
 
-`parameter_rows` shows what is estimated, and the prior of each parameter.
-The template here also sets the default priors, which `with_priors` replaces.
+Printing a problem lists the parameters with their priors, and marks each default.
+The defaults follow the values in the template, and `with_priors` replaces them.
 
 ```julia
-parameter_rows(Gamma(2.0, 1.0))
+to_logdensity(with_priors(Gamma(2.0, 1.0); alpha = LogNormal(1.0, 0.5)), delays)
 ```
 
 ### A pathway of several delays
@@ -72,12 +74,10 @@ pathway = compose((
 truth = compose((
     onset_admit = Gamma(4.0, 1.0), onset_report = LogNormal(0.5, 0.5)))
 patients = [rand(Xoshiro(i), truth) for i in 1:100]
-fitted = most_likely(pathway, patients)
+fitted = posterior_mode(pathway, patients)
 ```
 
 ![The fitted delay, and the two fitted delays of the pathway, each against its data](docs/src/assets/readme-fit.svg)
-
-`docs/readme_figure.jl` draws the figure.
 
 ### A sampler
 

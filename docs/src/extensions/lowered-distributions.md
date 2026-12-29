@@ -8,9 +8,3 @@ In a `CTMC`, `PhaseType` or `PhaseTypeDist` a rate of 0 means that there is no s
 A `PhaseType` that can start in several phases has a weight for each, named `alpha_1`, `alpha_2` and so on.
 Only their ratios matter: the probability of starting in a phase is its weight over the sum of the weights.
 [`from_inference`](@ref InferenceAdapters.from_inference) gives a law with the probabilities, and `to_parameters` gives the weights as they were sampled.
-
-## Public API
-
-```@autodocs
-Modules = [Base.get_extension(InferenceAdapters, :InferenceAdaptersLoweredDistributionsExt)]
-```

@@ -555,6 +555,9 @@ log-Jacobian) is a `Bijectors` extension concern, reached with
   over the whole of its `support`. It is an error for an object with
   [`model_priors`](@ref).
 
+Printed at the prompt, the result lists the parameters with their priors, and
+marks the ones that are a [`default_prior`](@ref).
+
 An unknown keyword is an `ArgumentError` naming it and the valid set.
 An object that estimates nothing is an `ArgumentError` too. Read
 [`parameter_rows`](@ref) to see which rows are fixed.

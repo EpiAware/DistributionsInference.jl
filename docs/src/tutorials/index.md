@@ -26,6 +26,12 @@ The custom-distribution page finds a maximum-a-posteriori point through `Bijecto
 Pkg.add(["Bijectors", "Optim", "Pathfinder", "ComposedDistributions"])
 ```
 
+The figures are drawn with `AlgebraOfGraphics` and `CairoMakie`.
+
+```julia
+Pkg.add(["AlgebraOfGraphics", "CairoMakie"])
+```
+
 ## Steps of a fit
 
 Every fit here is the same three steps, whatever the distribution and sampler.
