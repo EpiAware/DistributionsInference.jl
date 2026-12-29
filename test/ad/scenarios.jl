@@ -368,7 +368,8 @@ end
     using InferenceAdapters: @uncertain, from_inference, to_wren
     using InferenceAdapters.Distributions: Exponential, Gamma, LogNormal,
         Normal, logpdf, mean, std
-    using Random: Xoshiro
+    using InferenceAdapters.Random: Xoshiro
+    using Wren: Wren
 
     # What studies report of a delay, with gaps.
     studies = (;
