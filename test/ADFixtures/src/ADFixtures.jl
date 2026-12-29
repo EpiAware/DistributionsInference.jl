@@ -430,6 +430,35 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "engine logdensity (Gamma shape and scale estimated)"
     )
 
+    # The likelihood alone, for one number of each kind of range and an array.
+    without(obj, data; kwargs...) = DistributionsInference.to_logdensity(
+        obj, data; priors = false, kwargs...
+    )
+    for (label, obj, data, point) in (
+            (
+                "Gamma", GammaShapeScaleFit(2.0, 1.5), _GAMMA_DATA, [2.2, 1.3],
+            ),
+            ("Normal", NormalFit(0.0, 1.0), _NORMAL_DATA, [0.35, 1.2]),
+            (
+                "unit interval", UnitIntervalFit(0.4, 5.0), _UNIT_DATA,
+                [0.45, 6.0],
+            ),
+            (
+                "array rows", ArrayFit(0.3, zeros(2), ones(2, 2)), [[2, 4]],
+                [0.4, 0.2, -0.3, 1.1, 0.8, 1.3, 0.9],
+            ),
+        )
+        scen(
+            _engine_target, point, (Constant(without(obj, data)),),
+            "engine logdensity without priors ($label)"
+        )
+        scen(
+            _engine_target, point,
+            (Constant(without(obj, data; unconstrained = true)),),
+            "unconstrained logdensity without priors ($label)"
+        )
+    end
+
     normal_prob = DistributionsInference.to_logdensity(
         NormalFit(0.0, 1.0), _NORMAL_DATA
     )

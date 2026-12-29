@@ -20,6 +20,9 @@
                 "to_logdensity(Gamma(2.0, 1.0), [1 record])",
             to_logdensity(held, data; unconstrained = true) =>
                 "to_logdensity($held_text, [8 records]; unconstrained = true)",
+            to_logdensity(law, [1.0]; unconstrained = true, priors = false) =>
+                "to_logdensity(Gamma(2.0, 1.0), [1 record]; " *
+                "unconstrained = true, priors = false)",
             to_logdensity(law, nothing; loglik = ignore) =>
                 "to_logdensity(Gamma(2.0, 1.0), nothing; loglik = ignore)",
             to_logdensity(law, (day = 1:3, n = [4, 2, 1]); loglik = ignore) =>

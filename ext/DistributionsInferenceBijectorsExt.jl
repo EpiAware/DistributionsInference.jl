@@ -6,7 +6,7 @@ module DistributionsInferenceBijectorsExt
 using DistributionsInference: DistributionsInference, FitLogDensity,
     UnconstrainedLogDensity, estimated_rows, template, flat_priors, _dimension,
     _flatten, _group_read, _read_slot, _write_slot!,
-    _check_keywords, _kind, _parameter_draws, _Problem, _RawDraws
+    _check_keywords, _kind, _RawDraws
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 using Distributions: Gamma, MvNormal
 using FlexiChains: FlexiChains
@@ -136,7 +136,11 @@ end
 # `to_unconstrained` build their per-row transform from, so no re-ordering is
 # needed between the two.
 #
-# The problem is built only for its transform, so it is given no data.
+# The problem is built only for its transform, so it is given no data. A problem
+# has a transform of its own, which differs where its priors are left out.
+_transform_of(obj) = DistributionsInference.to_logdensity(obj, nothing)
+_transform_of(prob::FitLogDensity) = prob
+_transform_of(prob::UnconstrainedLogDensity) = prob.prob
 function DistributionsInference.to_parameter_distribution(
         obj, chain::FlexiChains.FlexiChain;
         draws = nothing, rng = Random.default_rng(), kwargs...
@@ -155,7 +159,7 @@ function DistributionsInference.to_parameter_distribution(
                 "selected draw; the resolved `draws` selection is empty"
         )
     )
-    prob = DistributionsInference.to_logdensity(obj, nothing)
+    prob = _transform_of(obj)
     dim = _dimension(prob)
     # A Gaussian fitted to `n <= dim` draws gives a singular (at best
     # rank-deficient) sample covariance, which `MvNormal` would otherwise
@@ -191,14 +195,6 @@ function DistributionsInference.to_parameter_distribution(
         )
     )
     return MvNormal(mu, Sigma)
-end
-
-function DistributionsInference.to_parameter_distribution(
-        prob::_Problem, draws::_RawDraws; kwargs...
-    )
-    return DistributionsInference.to_parameter_distribution(
-        template(prob), _parameter_draws(prob, draws); kwargs...
-    )
 end
 
 function DistributionsInference.to_parameter_distribution(

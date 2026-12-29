@@ -28,8 +28,8 @@ using ModifiedDistributions: ModifiedDistributions,
     get_weight, modify, piecewise_effect, series_transform, thin,
     thin_factors, thin_layer_key, weight, _has_batched_method, _has_held
 import DistributionsInference: _flat_length, _is_law, _one_pass,
-    estimated_rows, extra_logprior, extra_prior_state, parameter_rows,
-    reconstruct_rows
+    estimated_rows, extra_logprior, extra_prior_state, model_priors,
+    parameter_rows, reconstruct_rows
 
 # Whether the records are scored in one call: where any layer shares work
 # between them, such as an integrated hazard, and on a ReverseDiff tape, which
@@ -252,6 +252,7 @@ _is_law(d::AbstractModifiedDistribution) = _is_law(_native(d))
 function extra_prior_state(d::AbstractModifiedDistribution)
     return extra_prior_state(_native(d))
 end
+model_priors(d::AbstractModifiedDistribution) = model_priors(_native(d))
 
 function extra_logprior(
         d::AbstractModifiedDistribution, reconstructed, x::AbstractVector,

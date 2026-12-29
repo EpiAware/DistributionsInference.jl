@@ -183,10 +183,14 @@ directly, so it is sampleable by any LogDensityProblems consumer.
 - `bounds`: the range of each entry of the flat vector, from the `support` of
   its row. A value outside its range scores `-Inf`.
 - `extra_state`: [`extra_prior_state`](@ref)`(obj)`, collected once at
-  construction and threaded into every [`extra_logprior`](@ref) call.
+  construction and threaded into every [`extra_logprior`](@ref) call. It is a
+  marker that skips the call when the priors are left out.
 - `concrete_fields`: the estimated rows whose field in `obj` has a concrete
   type, which cannot hold the number type of a gradient. They are named in the
   error when one is taken. Empty when every field is generic.
+- `priors`: whether the priors are scored. Without them
+  [`logdensity`](@ref) is the log-likelihood on either scale, and
+  `flat_priors` holds a flat density on each row's support.
 
 # See also
 - [`to_logdensity`](@ref): the assembler.
@@ -203,6 +207,7 @@ struct FitLogDensity{D, T, L, SD, FP, GP, ES, CF}
     bounds::Vector{NTuple{2, Float64}}
     extra_state::ES
     concrete_fields::CF
+    priors::Bool
 end
 
 # The density an estimated row takes when `extra_logprior` scores it instead of
@@ -298,20 +303,62 @@ _elements(d::Distributions.ProductDistribution) = d.dists
 _group_read(group, k, x) =
     _read_slot(x, group.slots[k], size(group.priors[k]))
 
-function FitLogDensity(obj, data, loglik)
+# With and without the priors are two functions, because Enzyme cannot follow a
+# problem built from rows that may have one of two types.
+FitLogDensity(obj, data, loglik) = _assemble(
+    obj, data, loglik, estimated_rows(obj), extra_prior_state(obj), true
+)
+function _without_priors(obj, data, loglik)
     rows = estimated_rows(obj)
+    _check_free_of_priors(obj, rows)
+    bare = [merge(row, (; prior = nothing)) for row in rows]
+    return _assemble(obj, data, loglik, bare, _NoExtraPrior(), false)
+end
+
+function _assemble(obj, data, loglik, rows, extra_state, priors)
     _require_unique_names(:to_logdensity, rows)
     flat_priors = [_flat_prior(row) for row in rows]
     slots = _row_slots(rows)
-    extra_state = extra_prior_state(obj)
     concrete_fields = _concrete_field_candidates(typeof(obj), rows)
     scored_data = _prepare_scored_data(obj, data, loglik)
     return FitLogDensity(
         obj, data, loglik, scored_data, flat_priors, slots,
         _group_priors(flat_priors, slots), _flat_bounds(rows, flat_priors),
-        extra_state, concrete_fields
+        extra_state, concrete_fields, priors
     )
 end
+
+# Whether the priors can be left out. One that is part of the model cannot, nor
+# can one that ties the values of an array together, as nothing else does.
+function _check_free_of_priors(obj, rows)
+    names = model_priors(obj)
+    isempty(names) || throw(
+        ArgumentError(
+            "`priors = false` cannot leave out the priors of " *
+                "$(join(["`$name`" for name in names], ", ")), which are " *
+                "part of the model: without them its parameters have no " *
+                "most likely values. Sample the model instead, with its " *
+                "priors"
+        )
+    )
+    for row in rows
+        row.prior isa _MayTie && !(row.prior isa _Untied) && throw(
+            ArgumentError(
+                "`priors = false` cannot leave out the prior of " *
+                    "`$(row.name)`, as a $(nameof(typeof(row.prior))) can " *
+                    "tie its values together"
+            )
+        )
+    end
+    return nothing
+end
+const _MayTie = Union{
+    Distributions.MultivariateDistribution, Distributions.MatrixDistribution,
+}
+const _Untied = Union{
+    _Independent, Distributions.AbstractMvNormal,
+    Distributions.AbstractMvLogNormal, Distributions.AbstractMvTDist,
+}
 
 # The range of each entry of the flat vector, inside which both the law and the
 # prior exist.
@@ -501,6 +548,12 @@ log-Jacobian) is a `Bijectors` extension concern, reached with
   [`logdensity`](@ref) carries the transform's log-Jacobian, ready for an
   optimiser or a sampler that wants an unconstrained target (default `false`).
   This needs `Bijectors` loaded.
+- `priors`: when `false`, leave out the priors, [`extra_logprior`](@ref) and the
+  log-Jacobian, for a maximum likelihood fit (default `true`).
+  [`logdensity`](@ref) is then
+  the log-likelihood on either scale. The same parameters are estimated, each
+  over the whole of its `support`. It is an error for an object with
+  [`model_priors`](@ref).
 
 An unknown keyword is an `ArgumentError` naming it and the valid set.
 An object that estimates nothing is an `ArgumentError` too. Read
@@ -562,6 +615,21 @@ extra ≈ sum(logpdf.(Exponential(2.5), data))
 true
 ```
 
+Without the priors, the log density is the likelihood:
+
+```jldoctest
+using DistributionsInference, Distributions
+using DistributionsInference: logdensity, to_logdensity
+
+data = [1.5, 2.0, 3.2]
+prob = to_logdensity(Exponential(1.0), data; priors = false)
+logdensity(prob, [2.5]) ≈ loglikelihood(Exponential(2.5), data)
+
+# output
+
+true
+```
+
 # See also
 - [`logdensity`](@ref): evaluate the assembled spec on a flat vector.
 - [`parameter_rows`](@ref), [`reconstruct_rows`](@ref): the fit protocol this
@@ -569,16 +637,28 @@ true
 "
 function to_logdensity(
         obj, data; loglik = default_loglik(obj), unconstrained::Bool = false,
-        kwargs...
+        priors = true, kwargs...
     )
     _check_keywords(
-        :to_logdensity, kwargs, (:loglik, :unconstrained)
+        :to_logdensity, kwargs, (:loglik, :priors, :unconstrained)
     )
-    prob = FitLogDensity(obj, data, loglik)
+    priors isa Bool || _throw_priors_not_bool(priors)
+    priors && return _on_scale(FitLogDensity(obj, data, loglik), unconstrained)
+    return _on_scale(_without_priors(obj, data, loglik), unconstrained)
+end
+function _on_scale(prob, unconstrained)
     isempty(prob.flat_priors) &&
-        _throw_nothing_estimated(:to_logdensity, obj)
+        _throw_nothing_estimated(:to_logdensity, template(prob))
     return unconstrained ? UnconstrainedLogDensity(prob) : prob
 end
+
+@noinline _throw_priors_not_bool(priors) = throw(
+    ArgumentError(
+        "`priors` says whether to use the priors, as `true` or `false`; got " *
+            "a $(typeof(priors)). Choose the priors themselves with " *
+            "`with_priors`"
+    )
+)
 
 @doc "
 
@@ -591,6 +671,8 @@ unconstrained flat vector `z`: its [`logdensity`](@ref) is
 `logdensity(prob, x) + logjac` at
 `(x, logjac) = `[`to_constrained`](@ref)`(prob, z)`, so an optimiser or a
 sampler works on the whole real line with no further setup.
+With `priors = false` it is `logdensity(prob, x)`, as a likelihood has no
+Jacobian.
 [`to_unconstrained`](@ref)`(prob)` gives a start point from the template's own
 values, and [`from_inference`](@ref)`(prob, z)` rebuilds the fitted
 object from a minimiser.
@@ -620,7 +702,8 @@ function _score(prob::UnconstrainedLogDensity, z::AbstractVector)
     # Only rounding, far enough out, puts a value on the end of its range.
     _on_an_end(prob.prob.bounds, x) && return oftype(logjac, -Inf)
     lp = _score(prob.prob, x)
-    return lp == -Inf ? lp : lp + logjac
+    # A likelihood is not a density of the parameters, so it has no Jacobian.
+    return lp == -Inf || !prob.prob.priors ? lp : lp + logjac
 end
 
 # `@noinline` keeps the error-message construction (which `show`s `obj`) out
@@ -723,11 +806,16 @@ end
     _check_generic_fields(typeof(template), concrete_fields, x)
     law = reconstruct_rows(template, x)
     _is_law(law) || return _stand_in(template, values, x), none
-    extra = extra_logprior(template, law, x, extra_state)
+    extra = _extra(template, law, x, extra_state)
     extra == -Inf && return _stand_in(template, values, x), oftype(none, extra)
     score = extra + loglik(law, scored_data)
     return law, _score_at_end(score, bounds, x)
 end
+
+# In place of the state of the extra prior when the priors are left out.
+struct _NoExtraPrior end
+_extra(template, law, x, state) = extra_logprior(template, law, x, state)
+_extra(template, law, x, ::_NoExtraPrior) = zero(float(eltype(x)))
 
 _stand_in(template, ::Nothing, x) = nothing
 _stand_in(template, values, x) =

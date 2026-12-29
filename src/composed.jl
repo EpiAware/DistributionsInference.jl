@@ -81,6 +81,15 @@ function estimated_rows(d::_ComposedTree)
     return [_di_row(t, i) for i in idx if !isnothing(t.prior[i])]
 end
 
+# The members of a pool, and not its hyperparameters. A centred member is marked
+# by its prior, and a non-centred one is the row `z` of a `Pool`.
+function model_priors(d::_ComposedTree)
+    t, idx = _validated_param_rows(d)
+    return [_di_row(t, i).name for i in idx if _is_member(t, i)]
+end
+_is_member(t, i) = t.prior[i] isa ComposedDistributions.CentredPoolPrior ||
+    t.node[i] === ComposedDistributions.Pool && t.param[i] === :z
+
 # A tree truncated on one event (`truncated(tree; on = event)`) is fitted
 # through the tree it wraps, and the truncation is put back on the rebuilt tree.
 _inner(d::ComposedDistributions.TruncatedTree) = d.tree
@@ -109,6 +118,12 @@ function parameter_rows(d::ComposedDistributions.Uncertain)
 end
 function estimated_rows(d::ComposedDistributions.Uncertain)
     return [_bare(row) for row in estimated_rows(_wrapped(d))]
+end
+function model_priors(d::ComposedDistributions.Uncertain)
+    return [
+        Symbol(chopprefix(string(name), "x."))
+            for name in model_priors(_wrapped(d))
+    ]
 end
 function _flat_length(d::ComposedDistributions.Uncertain)
     return ComposedDistributions.flat_dimension(d)
