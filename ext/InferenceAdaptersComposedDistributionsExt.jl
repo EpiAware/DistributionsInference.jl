@@ -9,8 +9,8 @@ module InferenceAdaptersComposedDistributionsExt
 using ComposedDistributions: ComposedDistributions
 using Distributions: Distributions
 using InferenceAdapters: InferenceAdapters
-import InferenceAdapters: _default_loglik, _flat_length, _inner, _is_law,
-    _is_unresolved, _prepare_default_loglik_data, _share_tag, _supports_of_leaf,
+import InferenceAdapters: _default_loglik, _flat_length, _inner, _is_law, _kind,
+    _prepare_default_loglik_data, _share_tag, _supports_of_leaf,
     estimated_rows, extra_logprior, extra_prior_state, model_priors,
     parameter_rows, reconstruct_rows
 
@@ -37,8 +37,10 @@ end
 # takes the protocol's object-dependent-prior path (`prior = nothing` at the
 # row level, scored through `extra_logprior`).
 function _di_prior(prior)
-    return prior isa ComposedDistributions.CentredPoolPrior ? nothing : prior
+    return prior isa ComposedDistributions.CentredPoolPrior ? nothing :
+        InferenceAdapters.prior_law(prior)
 end
+_is_default(prior) = prior isa InferenceAdapters.DefaultPrior
 
 # A centred member lies in the support of its population as well as its own
 # range, and the row's support is all a sampler has to go on. A population with
@@ -53,16 +55,12 @@ function _di_support(prior::ComposedDistributions.CentredPoolPrior, support)
     return (max(support[1], lower), min(support[2], upper))
 end
 
-# A parameter marked `no_prior()` is free with no prior chosen yet, so it takes
-# the package's default prior for its name, value and support.
 function _di_row(t, i::Int)
-    row = (
+    return (
         name = Symbol(t.edge[i], ".", t.param[i]), value = t.value[i],
         prior = _di_prior(t.prior[i]),
         support = _di_support(t.prior[i], t.support[i]),
     )
-    t.prior[i] isa ComposedDistributions.NoPrior || return row
-    return merge(row, (; prior = InferenceAdapters.default_prior(row)))
 end
 
 # `composed_to_table` does not itself check pool groups and names, so check them
@@ -119,39 +117,32 @@ end
 
 _is_law(d::_ComposedTree) = all(_is_law, ComposedDistributions.node_children(d))
 
-# A bare `uncertain` leaf (not inside a tree) is fitted as a one-leaf tree, with
-# the tree's `x.` edge prefix dropped from the row names and the fitted leaf
-# taken back out of the rebuilt tree.
-function _wrapped(d::ComposedDistributions.Uncertain)
-    return ComposedDistributions.compose((x = d,))
+# A delay with a pooled parameter that is not inside a tree. It is fitted as a
+# tree of one leaf, with the `x.` of the tree dropped from the names of the rows
+# and the fitted leaf taken out again.
+struct _OneLeaf{D}
+    leaf::D
 end
-_bare(row) = merge(row, (; name = Symbol(chopprefix(string(row.name), "x."))))
-
-function parameter_rows(d::ComposedDistributions.Uncertain)
-    return [_bare(row) for row in parameter_rows(_wrapped(d))]
-end
-function estimated_rows(d::ComposedDistributions.Uncertain)
-    return [_bare(row) for row in estimated_rows(_wrapped(d))]
-end
-function model_priors(d::ComposedDistributions.Uncertain)
-    return [
-        Symbol(chopprefix(string(name), "x."))
-            for name in model_priors(_wrapped(d))
-    ]
-end
-function _flat_length(d::ComposedDistributions.Uncertain)
-    return ComposedDistributions.flat_dimension(d)
-end
-function extra_prior_state(d::ComposedDistributions.Uncertain)
-    return extra_prior_state(_wrapped(d))
-end
+InferenceAdapters._taken_over(d::InferenceAdapters.Uncertain) = _OneLeaf(d)
+_tree(d::_OneLeaf) = ComposedDistributions.compose((x = d.leaf,))
+_leaf(tree) = only(ComposedDistributions.node_children(tree))
+_bare(name) = Symbol(chopprefix(string(name), "x."))
+_bare(row::NamedTuple) = merge(row, (; name = _bare(row.name)))
+parameter_rows(d::_OneLeaf) = map(_bare, parameter_rows(_tree(d)))
+estimated_rows(d::_OneLeaf) = map(_bare, estimated_rows(_tree(d)))
+model_priors(d::_OneLeaf) = map(_bare, model_priors(_tree(d)))
+_flat_length(d::_OneLeaf) = ComposedDistributions.flat_dimension(d.leaf)
+extra_prior_state(d::_OneLeaf) = extra_prior_state(_tree(d))
 function extra_logprior(
-        d::ComposedDistributions.Uncertain, reconstructed, x::AbstractVector,
-        state
+        d::_OneLeaf, reconstructed, x::AbstractVector, state
     )
     isempty(state) && return zero(float(eltype(x)))
-    return extra_logprior(_wrapped(d), reconstructed, x, state)
+    return extra_logprior(_tree(d), reconstructed, x, state)
 end
+reconstruct_rows(d::_OneLeaf, x::AbstractVector) =
+    ComposedDistributions.reconstruct(d.leaf, x)
+_kind(d::_OneLeaf) = _kind(d.leaf)
+Base.show(io::IO, d::_OneLeaf) = show(io, d.leaf)
 
 # The centred-pooled rows depend only on `d`, not on `x`, so this walk runs
 # once at `to_logdensity` construction rather than per
@@ -215,7 +206,6 @@ end
 # The parts a tree is made of are rebuilt by its own codec.
 const _Rebuilt = Union{
     _ComposedTree, ComposedDistributions.TruncatedTree,
-    ComposedDistributions.Uncertain,
 }
 function reconstruct_rows(d::_Rebuilt, x::AbstractVector)
     return ComposedDistributions.reconstruct(d, x)
@@ -227,8 +217,6 @@ function _supports_of_leaf(d::Distributions.UnivariateDistribution, ::Nothing)
     ComposedDistributions.free_leaf(d) === d || return nothing
     return ComposedDistributions.param_supports(d)
 end
-
-_is_unresolved(::ComposedDistributions.Uncertain) = true
 
 
 # --- Priors by name -----------------------------------------------------------
@@ -276,14 +264,13 @@ end
 function _named_row(t, i)
     row = _di_row(t, i)
     isnothing(t.prior[i]) && return merge(row, (; prior = row.value))
-    return (; row..., default = t.prior[i] isa ComposedDistributions.NoPrior)
+    return (; row..., default = _is_default(t.prior[i]))
 end
 function _probability_row(path, node)
     value = collect(Float64, Distributions.probs(node))
     attributes = ComposedDistributions.node_attributes(node)
     law = get(attributes, :branch_prob_prior, value)
-    default = law isa ComposedDistributions.NoPrior
-    prior = default ? InferenceAdapters._flat_simplex(value) : law
+    default, prior = _is_default(law), InferenceAdapters.prior_law(law)
     return (;
         name = Symbol(join(path, ".")), value, prior, support = (0.0, 1.0),
         together = true, default,
@@ -328,7 +315,9 @@ end
 # changed in gets all of its parameters. `used` collects what found its place.
 function InferenceAdapters.with_named_rows(d::_ComposedTree, rows)
     old = Dict(row.name => row.prior for row in InferenceAdapters.named_rows(d))
-    given = [InferenceAdapters._row_path(row) => row.prior for row in rows]
+    marked(row) = get(row, :default, false) === true ?
+        InferenceAdapters.DefaultPrior(row.prior) : row.prior
+    given = [InferenceAdapters._row_path(row) => marked(row) for row in rows]
     changed = Set(
         InferenceAdapters._row_path(row) for row in rows
             if !isequal(row.prior, old[row.name])
@@ -354,7 +343,7 @@ function _rebuilt(d::_ComposedTree, path, given, changed, used)
     push!(used, here)
     names = ComposedDistributions.component_names(d)
     setting = last(given[findfirst(==(here) ∘ first, given)])
-    if setting isa Distributions.Distribution
+    if !(setting isa AbstractVector)
         outcomes = map(=>, names, children)
         return ComposedDistributions.resolve(
             outcomes...; branch_probs = setting
@@ -410,8 +399,7 @@ InferenceAdapters.named_rows(d::_WrappedTree) =
 InferenceAdapters.value_paths(d::_WrappedTree, row) =
     InferenceAdapters.value_paths(d.tree, row)
 
-# A wrapper of a whole tree, and an uncertain delay, which is a tree of one
-# leaf.
+# A wrapper of a whole tree.
 InferenceAdapters.with_named_rows(
     d::ComposedDistributions.TruncatedTree{on}, rows
 ) where {on} = Distributions.truncated(
@@ -422,16 +410,19 @@ InferenceAdapters.with_named_rows(
 ) = ComposedDistributions._LoweredTime(
     InferenceAdapters.with_named_rows(d.tree, rows), d.wrap, d.verb
 )
-InferenceAdapters.named_rows(d::ComposedDistributions.Uncertain) =
-    map(_bare, InferenceAdapters.named_rows(_wrapped(d)))
-function InferenceAdapters.with_named_rows(
-        d::ComposedDistributions.Uncertain, rows
-    )
+InferenceAdapters.named_rows(d::_OneLeaf) =
+    map(_bare, InferenceAdapters.named_rows(_tree(d)))
+function InferenceAdapters.with_named_rows(d::_OneLeaf, rows)
     inside = map(rows) do row
-        merge(row, (; name = Symbol("x.", row.name)))
+        shared = any(
+            spec -> spec isa ComposedDistributions.Pool &&
+                startswith(
+                string(row.name), "$(ComposedDistributions.pool_group(spec))."
+            ), InferenceAdapters.uncertain_specs(d.leaf)
+        )
+        shared ? row : merge(row, (; name = Symbol("x.", row.name)))
     end
-    tree = InferenceAdapters.with_named_rows(_wrapped(d), inside)
-    return only(ComposedDistributions.node_children(tree))
+    return _leaf(InferenceAdapters.with_named_rows(_tree(d), inside))
 end
 
 _nested(path::Tuple{Symbol}, x) = NamedTuple{path}((x,))
