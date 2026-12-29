@@ -135,6 +135,20 @@ end
         sum(logpdf.(reported(; cases = base, delay, s = 0.5, days), seen))
     # A whole number is listed as one.
     @test "people = 3" in listed(both)
+    # A part that is given twice is two sets of unknowns, and it says so.
+    laws(; delay) = delay
+    apart(; reports, people) = (; reports, people)
+    twice = uncertain(
+        apart; people = uncertain(laws; model.delay),
+        reports = (; model.delay)
+    )
+    @test names_in(twice) == [
+        "people.delay.mu", "people.delay.sigma",
+        "reports.delay.mu", "reports.delay.sigma",
+    ]
+    note = "# `reports.delay` is the same part as `people.delay`, and is"
+    @test occursin(note, sprint(show, MIME("text/plain"), twice))
+    @test !occursin("#", sprint(show, MIME("text/plain"), both))
     # The data go by name, in any order.
     @test logdensity(to_logdensity(both, (; people, counts = seen)), x) ≈
         expected

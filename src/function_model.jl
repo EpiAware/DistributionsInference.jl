@@ -242,7 +242,35 @@ Base.show(io::IO, m::FunctionModel) =
     print(io, _kind(m), "(", join(propertynames(m), ", "), ")")
 function Base.show(io::IO, mime::MIME"text/plain", m::FunctionModel)
     print(io, m, " with\n")
-    return show(io, mime, priors(m))
+    show(io, mime, priors(m))
+    for (first_use, use) in _used_twice(m)
+        print(
+            io, "\n# `$use` is the same part as `$first_use`, and is " *
+                "estimated apart from it"
+        )
+    end
+    return nothing
+end
+# Where an unknown part of the model is given again, by the names of both.
+function _used_twice(m)
+    uses, twice = Pair{Any, String}[], NTuple{2, String}[]
+    _find_uses!(uses, twice, _args(m), "")
+    return twice
+end
+function _find_uses!(uses, twice, parts, outer)
+    for (name, part) in pairs(parts)
+        _has_unknown(part) || continue
+        path = "$outer$name"
+        k = findfirst(use -> first(use) === part, uses)
+        if k !== nothing
+            push!(twice, (last(uses[k]), path))
+            continue
+        end
+        push!(uses, part => path)
+        inner = part isa FunctionModel ? _args(part) : part
+        inner isa NamedTuple && _find_uses!(uses, twice, inner, "$path.")
+    end
+    return nothing
 end
 
 # --- The score ----------------------------------------------------------------
