@@ -152,7 +152,7 @@ to_unconstrained(unconstrained)
 # ## Keep the gradient fast
 #
 # Give each value inside the function a name of its own.
-# Julia can't tell the type of a variable that is assigned twice and then used in a comprehension, and the gradient can be 20 times slower.
+# Julia can't tell the type of a variable that is assigned twice and then used in a comprehension, and here the gradient takes five times as long.
 
 function slow(; cases, delay, table)
     p = pdf.(interval_censored(delay, 1.0), 0:9)
