@@ -22,13 +22,15 @@
     )
     convolution = convolved(Gamma(2.0, 1.0), Normal(1.0, 0.5))
     counts = reparameterise(NegativeBinomial; mean = 1.5, dispersion = 0.5)
+    scaled(d) = affine(d; scale = 1.5, shift = 0.5)
     # The object to fit, and what its data are drawn from where that differs.
     for (kind, given, truth...) in (
             ("law", law),
             ("one parameter held", uncertain(law; alpha = LogNormal()), law),
             ("truncated", truncated(LogNormal(0.5, 0.4); upper = 3.0)),
             ("censored", censored),
-            ("affine", affine(law; scale = 1.5, shift = 0.5)),
+            # A free scale cannot be told from `theta`, so it stays known.
+            ("affine", scaled(uncertain(law)), scaled(law)),
             ("modified", modify(law, 0.5)),
             ("convolved", convolution),
             ("reparameterised", counts),
