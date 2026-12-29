@@ -86,6 +86,7 @@ from_inference(updated, updated_chain, mean)
 
 # The answer is close to a fit of both sets of delays together, as long as the first fit is close to a normal distribution on the unconstrained scale.
 # For a group of effects fitted in the non-centred form it is not, and the result is too narrow, most of all for the spread of the group.
+# Fit the centred form to pass a result on.
 # In a tree, name the part that the parameters belong to, as in `with_priors(tree, :onset => learned)`.
 
 # ## Use your own likelihood

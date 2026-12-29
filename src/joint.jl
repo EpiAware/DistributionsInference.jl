@@ -118,12 +118,17 @@ _middle(law::ParameterDistribution) =
     first(to_constrained(law.scale, law.normal.μ))
 
 # A law with the names it covers in one object, and where those parameters are
-# in the flat vector of that object.
-struct _JointPrior{L}
+# in the flat vector of that object. `Whole` is whether it covers all that the
+# object estimates. It is then the whole prior, and takes the place of
+# `extra_logprior` too.
+struct _JointPrior{Whole, L}
     law::L
     names::Vector{Symbol}
     at::Vector{Int}
 end
+_JointPrior{Whole}(law::L, names, at) where {Whole, L} =
+    _JointPrior{Whole, L}(law, names, at)
+_covers_all(joint, free) = issubset(free, _names_in(joint))
 
 _joint_logprior(::Tuple{}, x) = false
 function _joint_logprior(joint::Tuple, x)
@@ -150,6 +155,7 @@ _law_of((_, law)::Pair{Symbol}) = law
 function _check_joint(obj, rows, joints, chosen)
     names = [row.name for row in rows]
     free = [row.name for row in estimated_rows(obj)]
+    left = filter(name -> get(chosen, name, missing) !== nothing, free)
     taken = copy(_jointly_covered(obj))
     for name in keys(chosen)
         name in taken && _throw_taken(name)
@@ -171,13 +177,14 @@ function _check_joint(obj, rows, joints, chosen)
             )
         )
         (name in taken || haskey(chosen, name)) && _throw_taken(name)
-        rows[findfirst(==(name), names)].prior === nothing && throw(
+        _covers_all(joint, left) ||
+            rows[findfirst(==(name), names)].prior !== nothing || throw(
             ArgumentError(
                 "with_priors: $(repr(name)) has no prior of its own in " *
                     "$(_kind(obj)), which scores it with other parameters, " *
-                    "so a joint prior would count twice. For a pooled " *
-                    "group, leave its members out and give the pool a prior " *
-                    "from the first fit"
+                    "so a joint prior would count twice. Give one over " *
+                    "all the estimated parameters, $left, or leave this one " *
+                    "out"
             )
         )
         push!(taken, name)
@@ -249,7 +256,8 @@ function _locate(rows, joints)
                         "parameters $names have $(length(at))"
                 )
             )
-            _JointPrior(law, names, at)
+            whole = _covers_all(joint, [row.name for row in rows])
+            _JointPrior{whole}(law, names, at)
         end
     )
 end
