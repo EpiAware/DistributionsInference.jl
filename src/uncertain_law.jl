@@ -17,13 +17,13 @@ It prints as it is written with [`@uncertain`](@ref).
   is, as in `uncertain(10.0, law)`.
 - `specs`: a `NamedTuple` with the prior of each unknown parameter, in the order
   that `template` has them.
+- `places`: where the unknown values go among all of them, or `nothing` for a
+  plain family, which has them in its type.
 "
 struct Uncertain{V <: Distributions.ValueSupport, L, S <: NamedTuple, P} <:
     Distributions.UnivariateDistribution{V}
     template::L
     specs::S
-    # Where the unknown values go among all of them, found once here, or
-    # `nothing` for a plain family, which has them in its type.
     places::P
 
     function Uncertain(template::L, specs::S) where {L, S <: NamedTuple}
@@ -151,8 +151,9 @@ function _with_specs(rows, specs, field = (;))
 end
 # A spec that is not a law, such as a pool, has parameters of its own. The
 # package that it is from takes the whole distribution over then.
+const _LawOrDefault = Union{Distributions.Distribution, DefaultPrior}
 _has_only_laws(::Uncertain{<:Any, <:Any, S}) where {S} =
-    all(T -> T <: Union{Distributions.Distribution, DefaultPrior}, fieldtypes(S))
+    all(T -> T <: _LawOrDefault, fieldtypes(S))
 _taken_over(d) = throw(
     ArgumentError(
         "$d has a prior that is not a distribution, so it needs the package " *
@@ -235,7 +236,7 @@ end
 function _places(template, specs)
     law = _innermost(template)
     # The specs of another package, and a type that it fits in its own way.
-    all(_is_law_or_default, values(specs)) || return nothing
+    all(spec -> spec isa _LawOrDefault, values(specs)) || return nothing
     (law isa Real || _is_family(law) || !_says_its_rows(law)) && return nothing
     names, values_ = _names_and_values_of_rows(template)
     at = [findfirst(==(name), names) for name in keys(specs)]
@@ -243,8 +244,6 @@ function _places(template, specs)
     return (; values = values_, at = sort!(Int[at...]))
 end
 _innermost(d) = _inner(d) === nothing ? d : _innermost(_inner(d))
-_is_law_or_default(spec) =
-    spec isa Union{Distributions.Distribution, DefaultPrior}
 
 # The numbers of a wrapper itself, such as a scale. They are known unless they
 # are given a prior, so a fit leaves them out of the flat vector until then, and

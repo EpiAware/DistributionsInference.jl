@@ -40,7 +40,8 @@
     end
     InferenceAdapters.path_hint(::Risk, path) =
         path == (Level(:age, "young"),) ?
-        "The other levels are compared with it. " : ""
+        "The other levels are compared with it. " :
+        path == (:place, :z) ? "Set `place.σ` instead." : ""
     risk_loglik(r, y) = logpdf(Normal(sum(r.fixed) + r.σ * sum(r.z), 1.0), y)
 end
 
@@ -137,7 +138,7 @@ end
         end
     )
     @test occursin(
-        "is part of the model and not a choice", message() do
+        "around it mean. Set `place.σ` instead.", message() do
             uncertain(risk, (:place, :z) => a)
         end
     )
@@ -770,6 +771,22 @@ end
         ["age[:old] = 0.5", "age[:young] ~ $(Normal())    # default"]
     @test !occursin(
         "Level", message(() -> uncertain(Ages(), (:age, :new) => 0.5))
+    )
+end
+
+@testitem "@uncertain: a line that builds a distribution" setup = [Fits, Named] begin
+    # An object with places to fill reads the lines in its own way.
+    struct Blank end
+    InferenceAdapters.uncertain(::Blank, lines::Pair...) = lines
+    law = LogNormal(0.7, 0.2)
+    lines = @uncertain Blank() begin
+        onset = Gamma(alpha ~ law, theta = 1.0)
+        death.share ~ Beta(3, 7)
+        icu.share = 0.3
+    end
+    @test lines == (
+        (:onset,) => uncertain(Gamma; alpha = law, theta = 1.0),
+        (:death, :share) => Beta(3, 7), (:icu, :share) => 0.3,
     )
 end
 

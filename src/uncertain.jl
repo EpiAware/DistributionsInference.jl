@@ -259,8 +259,11 @@ _is_fixed_row(row) = get(row, :fixed, false)
 # A number of a wrapper itself, which `_own_rows` lists.
 _is_own_row(row) = get(row, :own, false)
 # Whether something other than its own value is given for one of those.
-_sets_own(given) = any(zip(given.rows, given.settings)) do (row, settings)
-    _is_own_row(row) && !_is_fixed_row(row) && !isequal(settings, [row.value])
+function _sets_own(given::_Given)
+    return any(zip(given.rows, given.settings)) do (row, settings)
+        _is_own_row(row) && !_is_fixed_row(row) &&
+            !isequal(settings, [row.value])
+    end
 end
 _is_left_out(row, with_own) =
     _is_fixed_row(row) || _is_own_row(row) && !with_own
@@ -399,9 +402,12 @@ _ready(u::UncertainModel) = u
 _ready(rows::AbstractVector{<:NamedTuple}) = rows
 _ready(d::Uncertain) =
     _has_only_laws(d) ? _wrap(_base(d), _given(d)) : _taken_over(d)
-_ready(d::Distributions.UnivariateDistribution) =
-    _has_own_rows(d) || _has_own_method(with_named_rows, d, []) ? d :
-    _with_known_held(d)
+function _ready(d::Distributions.UnivariateDistribution)
+    (_has_own_rows(d) || _has_own_method(with_named_rows, d, [])) && return d
+    # A wrapper of an uncertain law puts every value in place once this way.
+    lifted = _lifted(d)
+    return lifted isa Uncertain ? _ready(lifted) : _with_known_held(d)
+end
 function _with_known_held(obj)
     given = _given(obj)
     settings = Iterators.flatten(
@@ -489,8 +495,7 @@ _with_template(d) = nothing
 function _all_uncertain(obj)
     given = _given(obj)
     for (r, row) in enumerate(given.rows), i in eachindex(given.settings[r])
-        _is_known(given.settings[r][i]) && !_is_left_out(row, false) ||
-            continue
+        _is_known(given.settings[r][i]) && !_is_fixed_row(row) || continue
         _set_value!(given, (r, i), _usual_prior(row, i); default = true)
     end
     return _finish(_unwrapped(obj), given)
@@ -584,7 +589,8 @@ function _check_reached(obj, rows, paths, lines, reached)
     inner = _inner_names(obj)
     for ((written, setting), found) in zip(lines, reached)
         isempty(found) && _throw_no_path(obj, written, rows, paths)
-        any(((r, _),) -> rows[r].name in inner, found) && _throw_inner(written)
+        any(((r, _),) -> rows[r].name in inner, found) &&
+            _throw_inner(obj, written)
         any(found) do (r, _)
             _is_fixed_row(rows[r]) && setting != rows[r].value
         end && _throw_fixed(written)
@@ -760,11 +766,13 @@ end
             "object is built"
     )
 )
-@noinline _throw_inner(path) = throw(
+@noinline _throw_inner(obj, path) = throw(
     ArgumentError(
-        "`$(_path_text(path))` is part of the model and not a choice: " *
-            "another prior for it would change what the parameters around " *
-            "it mean"
+        rstrip(
+            "`$(_path_text(path))` is part of the model and not a choice: " *
+                "another prior for it would change what the parameters " *
+                "around it mean. " * path_hint(obj, path)
+        )
     )
 )
 _line_text(path, setting) =

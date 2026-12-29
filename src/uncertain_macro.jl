@@ -99,7 +99,8 @@ function _line_pair(ex)
     name, value = ex.args
     # `log(x) = 0` is read as a function, whose body is a block.
     Meta.isexpr(value, :block) && (value = last(value.args))
-    return :($(_path_code(name)) => $value)
+    # A delay that fills a place can have unknown parameters itself.
+    return :($(_path_code(name)) => $(_mark_calls(value)))
 end
 
 _path_code(ex) = Meta.isexpr(ex, :tuple) ?

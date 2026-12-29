@@ -178,7 +178,7 @@ println(InferenceAdapters.rebuild_leaf(Gamma(2.0, 1.0), (3.0, 1.5)))
 
 # output
 
-Gamma{Float64}(α=3.0, θ=1.5)
+Gamma(3.0, 1.5)
 ```
 
 # See also

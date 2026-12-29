@@ -23,8 +23,8 @@ end
         :logdensity, :model_priors, :named_rows, :observations, :param_names,
         :param_supports, :parameter_names, :path_hint, :prior_law,
         :prior_limits, :priors, :rebuild_leaf, :reconstruct_rows,
-        :reported_parameters, :template, :to_chain, :to_constrained, :to_logdensity,
-        :to_parameter_distribution, :to_parameters, :to_turing,
+        :reported_parameters, :template, :to_chain, :to_constrained,
+        :to_logdensity, :to_parameter_distribution, :to_parameters, :to_turing,
         :to_unconstrained, :to_wren, :uncertain, :uncertain_specs, :value_paths,
         :with_named_rows,
     ]

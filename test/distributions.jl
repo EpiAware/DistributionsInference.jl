@@ -123,10 +123,10 @@ end
     @test names_of(estimated_rows(once)) == [:thin]
     @test thin_factors(reconstruct_rows(once, [0.6])) == (0.6,)
     twice = affine(thin(thin(Gamma(2.0, 1.0), 0.3), 0.5); scale = 2.0)
-    names = names_of(parameter_rows(twice))
-    @test thin_factors(reconstruct_rows(twice, [2.0, 1.0, 0.6, 0.7])) ==
-        (0.6, 0.7)
-    inner = uncertain(twice, names[4] => Beta(2.0, 2.0))
+    every = uncertain(twice)
+    x = [2.0, 1.0, 2.5, 0.1, 0.6, 0.7]
+    @test thin_factors(reconstruct_rows(every, x)) == (0.6, 0.7)
+    inner = uncertain(twice; thin_2 = Beta(2.0, 2.0))
     @test thin_factors(reconstruct_rows(inner, [0.9])) == (0.5, 0.9)
 end
 
