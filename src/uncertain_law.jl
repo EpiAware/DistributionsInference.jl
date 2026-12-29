@@ -100,6 +100,7 @@ InferenceAdapters.is_prior(Normal()), InferenceAdapters.is_prior(1.0)
 "
 is_prior(x) = false
 is_prior(::Distributions.UnivariateDistribution) = true
+is_prior(::DefaultPrior) = true
 
 @doc "
 
@@ -141,19 +142,43 @@ function _with_specs(rows, specs, field = (;))
         return (; row..., prior = prior_law(spec), default...)
     end
 end
-parameter_rows(d::Uncertain) = _with_specs(
-    [merge(row, (; prior = nothing)) for row in parameter_rows(d.template)],
-    d.specs
+# A spec that is not a law, such as a pool, has parameters of its own. The
+# package that it is from takes the whole distribution over then.
+_has_only_laws(::Uncertain{<:Any, <:Any, S}) where {S} =
+    all(T -> T <: Union{Distributions.Distribution, DefaultPrior}, fieldtypes(S))
+_taken_over(d) = throw(
+    ArgumentError(
+        "$d has a prior that is not a distribution, so it needs the package " *
+            "which that prior is from"
+    )
 )
-estimated_rows(d::Uncertain) =
-    filter(row -> haskey(d.specs, row.name), parameter_rows(d))
-_flat_length(d::Uncertain) = length(d.specs)
+
+function parameter_rows(d::Uncertain)
+    _has_only_laws(d) || return parameter_rows(_taken_over(d))
+    return _with_specs(
+        [merge(row, (; prior = nothing)) for row in parameter_rows(d.template)],
+        d.specs
+    )
+end
+function estimated_rows(d::Uncertain)
+    _has_only_laws(d) || return estimated_rows(_taken_over(d))
+    return filter(row -> haskey(d.specs, row.name), parameter_rows(d))
+end
+_flat_length(d::Uncertain) =
+    _has_only_laws(d) ? length(d.specs) : _flat_length(_taken_over(d))
+model_priors(d::Uncertain) =
+    _has_only_laws(d) ? Symbol[] : model_priors(_taken_over(d))
+extra_prior_state(d::Uncertain) =
+    _has_only_laws(d) ? nothing : extra_prior_state(_taken_over(d))
+extra_logprior(d::Uncertain, law, x, state) = _has_only_laws(d) ?
+    zero(float(eltype(x))) : extra_logprior(_taken_over(d), law, x, state)
 _kind(d::Uncertain) = _kind(d.template)
 _is_unresolved(::Uncertain) = true
 
 # The estimated values are written over those of the template, as Enzyme cannot
 # follow a choice between the two for each one.
 function reconstruct_rows(d::Uncertain, x::AbstractVector)
+    _has_only_laws(d) || return reconstruct_rows(_taken_over(d), x)
     length(x) == length(d.specs) || throw(
         DimensionMismatch(
             "$(_kind(d)) has $(length(d.specs)) unknown parameter(s), got " *

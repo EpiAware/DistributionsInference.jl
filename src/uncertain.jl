@@ -240,10 +240,11 @@ function _named_rows_of_part(part)
 end
 _is_fixed_row(row) = get(row, :fixed, false)
 _is_together_row(row) = get(row, :together, false)
-named_rows(d::Uncertain) =
-    _with_specs(named_rows(d.template), d.specs, (; default = true))
+named_rows(d::Uncertain) = _has_only_laws(d) ?
+    _with_specs(named_rows(d.template), d.specs, (; default = true)) :
+    named_rows(_taken_over(d))
 _unwrapped(obj) = obj
-_unwrapped(d::Uncertain) = d.template
+_unwrapped(d::Uncertain) = _has_only_laws(d) ? d.template : _taken_over(d)
 _unwrapped(u::UncertainModel) = u.obj
 
 _flat_simplex(value) = Distributions.Dirichlet(ones(length(value)))
@@ -349,7 +350,8 @@ _as_template(x::Real) = _Number(x)
 # What a verb fits. Everything known is held at its value, wherever it is.
 _ready(obj) = _is_plain(obj) ? _with_known_held(obj) : obj
 _ready(u::UncertainModel) = u
-_ready(d::Uncertain) = _wrap(d.template, _given(d))
+_ready(d::Uncertain) =
+    _has_only_laws(d) ? _wrap(d.template, _given(d)) : _taken_over(d)
 _ready(d::Distributions.UnivariateDistribution) =
     _has_own_method(with_named_rows, d, []) ? d : _with_known_held(d)
 function _with_known_held(obj)
