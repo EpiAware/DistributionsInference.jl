@@ -573,7 +573,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     for (label, obj, law, data, point) in (
             (
                 "Gamma", shape_scale,
-                law_near(_unknown(shape_scale), [0.7, 0.3]), _GAMMA_DATA, [2.2, 1.3],
+                law_near(_unknown(shape_scale), [0.7, 0.3]),
+                _GAMMA_DATA, [2.2, 1.3],
             ),
             (
                 "Beta", UnitIntervalFit(0.4, 5.0),

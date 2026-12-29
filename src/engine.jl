@@ -453,15 +453,14 @@ as the fields of `FitLogDensity` are internal.
 # Examples
 ```jldoctest
 using InferenceAdapters, Distributions
-using InferenceAdapters: template, to_logdensity
+using InferenceAdapters: @uncertain, template, to_logdensity
 
-delay = Gamma(2.0, 1.0)
-prob = to_logdensity(delay, [1.5, 2.0, 3.2])
-template(prob) === delay
+delay = @uncertain Exponential(theta ~ LogNormal(1.0, 0.5))
+template(to_logdensity(delay, [1.5, 2.0, 3.2])) |> println
 
 # output
 
-true
+Exponential(theta ~ LogNormal(1.0, 0.5))
 ```
 
 # See also
@@ -482,10 +481,10 @@ These are the records each [`logdensity`](@ref) call scores.
 # Examples
 ```jldoctest
 using InferenceAdapters, Distributions
-using InferenceAdapters: observations, to_logdensity
+using InferenceAdapters: observations, to_logdensity, uncertain
 
 data = [1.5, 2.0, 3.2]
-prob = to_logdensity(Gamma(2.0, 1.0), data)
+prob = to_logdensity(uncertain(Gamma(2.0, 1.0)), data)
 observations(prob) === data
 
 # output
@@ -617,12 +616,13 @@ This one counts every record twice:
 
 ```jldoctest
 using InferenceAdapters, Distributions
-using InferenceAdapters: logdensity, to_logdensity
+using InferenceAdapters: @uncertain, logdensity, to_logdensity
 
 data = [1.5, 2.0, 3.2]
+delay = @uncertain Exponential(theta ~ LogNormal(1.0, 0.5))
 twice = (d, records) -> 2 * sum(logpdf.(d, records))
-once = to_logdensity(Exponential(2.0), data)
-double = to_logdensity(Exponential(2.0), data; loglik = twice)
+once = to_logdensity(delay, data)
+double = to_logdensity(delay, data; loglik = twice)
 extra = logdensity(double, [2.5]) - logdensity(once, [2.5])
 extra ≈ sum(logpdf.(Exponential(2.5), data))
 
@@ -635,10 +635,10 @@ Without the priors, the log density is the likelihood:
 
 ```jldoctest
 using InferenceAdapters, Distributions
-using InferenceAdapters: logdensity, to_logdensity
+using InferenceAdapters: logdensity, to_logdensity, uncertain
 
 data = [1.5, 2.0, 3.2]
-prob = to_logdensity(Exponential(1.0), data; priors = false)
+prob = to_logdensity(uncertain(Exponential(1.0)), data; priors = false)
 logdensity(prob, [2.5]) ≈ loglikelihood(Exponential(2.5), data)
 
 # output

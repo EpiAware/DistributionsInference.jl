@@ -65,11 +65,11 @@ using InferenceAdapters, Distributions
 using InferenceAdapters: prior_law, uncertain, uncertain_specs
 
 specs = uncertain_specs(uncertain(Normal(0.0, 1.0)))
-prior_law(specs.mu)
+println(prior_law(specs.mu))
 
 # output
 
-Normal{Float64}(μ=0.0, σ=1.0)
+Normal(0.0, 1.0)
 ```
 "
 prior_law(spec) = spec

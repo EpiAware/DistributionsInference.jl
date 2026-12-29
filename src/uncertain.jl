@@ -268,7 +268,7 @@ function _with_settings(given)
 end
 
 # To the object, which may build itself again, or to the wrapper around it.
-function _finish(obj, given)
+function _finish(obj, given::_Given)
     if !_has_own_method(with_named_rows, obj, given.rows)
         law = _uncertain_law(obj, given)
         return law === nothing ? _wrap(obj, given) : law
@@ -312,9 +312,7 @@ end
 # It is `nothing` where a distribution cannot say all that is given: a joint
 # prior, a prior for an array, or known values in a type that has priors of its
 # own for them.
-function _uncertain_law(
-        d, given
-    )
+function _uncertain_law(d, given::_Given)
     d isa Union{Distributions.UnivariateDistribution, _Number} ||
         _is_plain(d) || return nothing
     isempty(given.shared) || return nothing
@@ -685,7 +683,7 @@ _line_text(path, setting) =
 
 # --- What a fit reads ---------------------------------------------------------
 
-function _wrap(obj, given)
+function _wrap(obj, given::_Given)
     start = Dict(
         at => group.start[k] for group in given.shared
             if group.start !== nothing for (k, at) in enumerate(group.at)
