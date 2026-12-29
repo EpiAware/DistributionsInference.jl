@@ -64,6 +64,7 @@ include("inference.jl")
 include("turing.jl")
 include("wren.jl")
 include("bijectors.jl")
+include("uncertain.jl")
 include("show.jl")
 include("public.jl")
 
