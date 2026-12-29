@@ -1021,14 +1021,15 @@ _numbers_of(a, x) = Pair{Symbol, Any}[
 # for the parameter of that name is another prior. The start alone does not show
 # it, as 1 squared is 1.
 function _check_built(f, law, built, given)
-    names = join(["`$name`" for a in given for name in _names_of(a)], ", ")
+    names = [name for a in given for name in _names_of(a)]
+    shown = join(("`$name`" for name in names), ", ")
     for k in 1:2
         values = [_other_value(last(a), k) for a in given]
         numbers = mapreduce(_numbers_of, vcat, given, values)
         set = uncertain(law, numbers...)
         _is_alike(_lifted(built(values)), set) || throw(
             ArgumentError(
-                "`$(nameof(f))` does not give a distribution whose $names " *
+                "`$(nameof(f))` does not give a distribution whose $shown " *
                     "is the value that it is called with, so a prior for the " *
                     "argument is not one for the parameter. Give the prior to " *
                     "a distribution inside the call"
