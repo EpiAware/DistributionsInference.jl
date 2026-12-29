@@ -259,8 +259,11 @@ _is_fixed_row(row) = get(row, :fixed, false)
 # A number of a wrapper itself, which `_own_rows` lists.
 _is_own_row(row) = get(row, :own, false)
 # Whether something other than its own value is given for one of those.
-_sets_own(given) = any(zip(given.rows, given.settings)) do (row, settings)
-    _is_own_row(row) && !_is_fixed_row(row) && !isequal(settings, [row.value])
+function _sets_own(given::_Given)
+    return any(zip(given.rows, given.settings)) do (row, settings)
+        _is_own_row(row) && !_is_fixed_row(row) &&
+            !isequal(settings, [row.value])
+    end
 end
 _is_left_out(row, with_own) =
     _is_fixed_row(row) || _is_own_row(row) && !with_own
