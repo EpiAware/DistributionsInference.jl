@@ -250,6 +250,9 @@ struct FirstHeavy <: Distributions.ContinuousMultivariateDistribution
     n::Int
 end
 Base.length(d::FirstHeavy) = d.n
+Distributions._rand!(
+    rng::Distributions.AbstractRNG, ::FirstHeavy, x::AbstractVector{<:Real}
+) = map!(_ -> randn(rng), x, x)
 function Distributions._logpdf(d::FirstHeavy, x::AbstractVector{<:Real})
     total = logpdf(Distributions.TDist(3), x[1])
     for i in 2:d.n
