@@ -39,7 +39,8 @@ end
 
 # A chain of a model holds the parameters of each part under a name, as
 # `effect.shape`. This keeps those of `obj`, by row name.
-function _part_chain(obj, chain::FlexiChains.FlexiChain, prefix)
+function _part_chain(given, chain::FlexiChains.FlexiChain, prefix)
+    obj = InferenceAdapters._ready(given)
     rows = estimated_rows(obj)
     _require_estimated(:from_inference, obj)
     columns = Dict(string(vn) => vn for vn in FlexiChains.parameters(chain))

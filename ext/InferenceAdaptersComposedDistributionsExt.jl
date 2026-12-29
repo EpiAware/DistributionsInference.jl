@@ -101,6 +101,13 @@ _is_member(t, i) = t.prior[i] isa ComposedDistributions.CentredPoolPrior ||
 # through the tree it wraps, and the truncation is put back on the rebuilt tree.
 _inner(d::ComposedDistributions.TruncatedTree) = d.tree
 
+# A delay that starts at a named event.
+_inner(d::ComposedDistributions.FromEvent) = d.dist
+reconstruct_rows(
+    d::ComposedDistributions.FromEvent{name}, x::AbstractVector
+) where {name} =
+    ComposedDistributions.from_event(name, reconstruct_rows(d.dist, x))
+
 # A chain truncated or censored on its total time keeps its tree until its
 # uncertain parameters have values.
 _inner(d::ComposedDistributions._LoweredTime) = d.tree
@@ -216,11 +223,223 @@ end
 
 # A range that a leaf type has for use in a tree. A wrapper has none, as
 # rebuilding the law inside it would lose the wrapper.
-function _supports_of_leaf(d, ::Nothing)
+function _supports_of_leaf(d::Distributions.UnivariateDistribution, ::Nothing)
     ComposedDistributions.free_leaf(d) === d || return nothing
     return ComposedDistributions.param_supports(d)
 end
 
 _is_unresolved(::ComposedDistributions.Uncertain) = true
+
+
+# --- Priors by name -----------------------------------------------------------
+
+# Every number of a tree, with its prior or its value. The probabilities of a
+# node are one row, as they add to one and have one prior between them.
+function InferenceAdapters.named_rows(d::_ComposedTree)
+    t, idx = _validated_param_rows(d)
+    nodes = _resolves(d)
+    rows, seen = NamedTuple[], Set{Symbol}()
+    for i in idx
+        path = InferenceAdapters._row_path(_di_row(t, i))
+        node = get(nodes, Base.front(path), nothing)
+        row = node === nothing ? _named_row(t, i) :
+            _probability_row(Base.front(path), node)
+        row.name in seen && continue
+        push!(seen, row.name)
+        push!(rows, row)
+    end
+    # The table leaves out what is known of a pool.
+    for pool in _pools(d), row in _population_rows(pool)
+        row.name in seen && continue
+        push!(seen, row.name)
+        push!(rows, row)
+    end
+    return rows
+end
+function _pools(d, found = [])
+    d isa _ComposedTree &&
+        foreach(x -> _pools(x, found), ComposedDistributions.node_children(d))
+    d isa _ComposedTree || append!(found, _pool_specs(d))
+    return found
+end
+_pool_specs(leaf) = filter(
+    x -> x isa ComposedDistributions.Pool,
+    something(ComposedDistributions.uncertain_specs(leaf), (;))
+)
+function _population_rows(pool)
+    law = ComposedDistributions.free_leaf(pool.population)
+    group = ComposedDistributions.pool_group(pool)
+    return map(InferenceAdapters.parameter_rows(law)) do row
+        merge(row, (; name = Symbol(group, ".", row.name), prior = row.value))
+    end
+end
+function _named_row(t, i)
+    row = _di_row(t, i)
+    isnothing(t.prior[i]) && return merge(row, (; prior = row.value))
+    return (; row..., default = t.prior[i] isa ComposedDistributions.NoPrior)
+end
+function _probability_row(path, node)
+    value = collect(Float64, Distributions.probs(node))
+    attributes = ComposedDistributions.node_attributes(node)
+    law = get(attributes, :branch_prob_prior, value)
+    default = law isa ComposedDistributions.NoPrior
+    prior = default ? InferenceAdapters._flat_simplex(value) : law
+    return (;
+        name = Symbol(join(path, ".")), value, prior, support = (0.0, 1.0),
+        together = true, default,
+    )
+end
+
+# Every node with probabilities by the path of those.
+function _resolves(d, path = (), found = Dict{Tuple, Any}())
+    d isa ComposedDistributions.Resolve &&
+        (found[(path..., :branch_probs)] = d)
+    d isa _ComposedTree || return found
+    for (name, child) in _children(d)
+        _resolves(child, (path..., name), found)
+    end
+    return found
+end
+_children(d) = zip(
+    ComposedDistributions.component_names(d),
+    ComposedDistributions.node_children(d)
+)
+
+# A shared delay goes by its tag, and by each place that it has in the tree.
+function InferenceAdapters.value_paths(d::_ComposedTree, row)
+    get(row, :together, false) && return [InferenceAdapters._row_path(row)]
+    path = InferenceAdapters._row_path(row)
+    places = _places(d, first(path))
+    isempty(places) && return [path]
+    return [[path, ((place..., Base.tail(path)...) for place in places)...]]
+end
+function _places(d, tag, path = (), found = Tuple[])
+    if d isa _ComposedTree
+        for (name, child) in _children(d)
+            _places(child, tag, (path..., name), found)
+        end
+    elseif ComposedDistributions.shared_tag(d) === tag
+        push!(found, path)
+    end
+    return found
+end
+
+# Each node is built again around its children, and a leaf that something
+# changed in gets all of its parameters. `used` collects what found its place.
+function InferenceAdapters.with_named_rows(d::_ComposedTree, rows)
+    old = Dict(row.name => row.prior for row in InferenceAdapters.named_rows(d))
+    given = [InferenceAdapters._row_path(row) => row.prior for row in rows]
+    changed = Set(
+        InferenceAdapters._row_path(row) for row in rows
+            if !isequal(row.prior, old[row.name])
+    )
+    used = Set{Tuple}()
+    new = _rebuilt(d, (), given, changed, used)
+    for path in setdiff(changed, used)
+        throw(
+            ArgumentError(
+                "`$(join(path, "."))` cannot be set from outside the tree. " *
+                    "Give it where the tree is built"
+            )
+        )
+    end
+    return new
+end
+function _rebuilt(d::_ComposedTree, path, given, changed, used)
+    children = map(Tuple(_children(d))) do (name, child)
+        _rebuilt(child, (path..., name), given, changed, used)
+    end
+    here = (path..., :branch_probs)
+    here in changed || return ComposedDistributions.node_rebuild(d, children)
+    push!(used, here)
+    names = ComposedDistributions.component_names(d)
+    setting = last(given[findfirst(==(here) ∘ first, given)])
+    if setting isa Distributions.Distribution
+        outcomes = map(=>, names, children)
+        return ComposedDistributions.resolve(
+            outcomes...; branch_probs = setting
+        )
+    end
+    outcomes = map(names, children, Tuple(setting)) do name, child, p
+        name => (child, p)
+    end
+    return ComposedDistributions.resolve(outcomes...)
+end
+function _rebuilt(leaf, path, given, changed, used)
+    tag = ComposedDistributions.shared_tag(leaf)
+    pools = _pool_specs(leaf)
+    own = _settings_under(tag === nothing ? path : (tag,), given, changed, used)
+    groups = map(pools) do spec
+        group = ComposedDistributions.pool_group(spec)
+        _settings_under((group,), given, changed, used)
+    end
+    own === nothing && all(isnothing, groups) && return leaf
+    new_pools = map(_with_population, pools, groups)
+    new = merge(something(own, (;)), new_pools)
+    return ComposedDistributions.update(
+        leaf, tag === nothing ? new : NamedTuple{(tag,)}((new,))
+    )
+end
+_with_population(spec, ::Nothing) = spec
+_with_population(spec, settings) = ComposedDistributions.pool(
+    ComposedDistributions.pool_group(spec),
+    ComposedDistributions.update(spec.population, settings);
+    noncentred = ComposedDistributions.pool_noncentred(spec)
+)
+
+# All settings of the parameters under `path`, by nested names, or `nothing`
+# where none of them changed.
+function _settings_under(path, given, changed, used)
+    n = length(path)
+    under = [
+        full => setting for (full, setting) in given
+            if length(full) > n && full[1:n] == path
+    ]
+    any(in(changed) ∘ first, under) || return nothing
+    union!(used, map(first, under))
+    return foldl(under; init = (;)) do all, (full, setting)
+        _nested_merge(all, _nested(full[(n + 1):end], setting))
+    end
+end
+
+const _WrappedTree = Union{
+    ComposedDistributions.TruncatedTree, ComposedDistributions._LoweredTime,
+}
+InferenceAdapters.named_rows(d::_WrappedTree) =
+    InferenceAdapters.named_rows(d.tree)
+InferenceAdapters.value_paths(d::_WrappedTree, row) =
+    InferenceAdapters.value_paths(d.tree, row)
+
+# A wrapper of a whole tree, and an uncertain delay, which is a tree of one
+# leaf.
+InferenceAdapters.with_named_rows(
+    d::ComposedDistributions.TruncatedTree{on}, rows
+) where {on} = Distributions.truncated(
+    InferenceAdapters.with_named_rows(d.tree, rows); on
+)
+InferenceAdapters.with_named_rows(
+    d::ComposedDistributions._LoweredTime, rows
+) = ComposedDistributions._LoweredTime(
+    InferenceAdapters.with_named_rows(d.tree, rows), d.wrap, d.verb
+)
+InferenceAdapters.named_rows(d::ComposedDistributions.Uncertain) =
+    map(_bare, InferenceAdapters.named_rows(_wrapped(d)))
+function InferenceAdapters.with_named_rows(
+        d::ComposedDistributions.Uncertain, rows
+    )
+    inside = map(rows) do row
+        merge(row, (; name = Symbol("x.", row.name)))
+    end
+    tree = InferenceAdapters.with_named_rows(_wrapped(d), inside)
+    return only(ComposedDistributions.node_children(tree))
+end
+
+_nested(path::Tuple{Symbol}, x) = NamedTuple{path}((x,))
+_nested(path, x) = NamedTuple{(first(path),)}((_nested(Base.tail(path), x),))
+_nested_merge(a, b) = b
+_nested_merge(a::NamedTuple, b::NamedTuple) =
+    foldl(pairs(b); init = a) do all, (k, x)
+    merge(all, NamedTuple{(k,)}((haskey(a, k) ? _nested_merge(a[k], x) : x,)))
+end
 
 end # module InferenceAdaptersComposedDistributionsExt

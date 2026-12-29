@@ -1,0 +1,141 @@
+# The names by which a user points at a value: `place.σ`, `age["Old"]`,
+# `age["Old"] & sex["M"]` and `log(x)`. A path is a tuple of steps, and a step
+# is a `Symbol`, a `Level`, a `Cell` or, for a call, its text.
+
+@doc "
+
+One level of a term, as `age[\"Old\"]` in a path.
+
+# Fields
+- `name`: the term.
+- `level`: the level, compared with `isequal`.
+"
+struct Level
+    name::Symbol
+    level::Any
+end
+
+@doc "
+
+An interaction of terms, as `age[\"Old\"] & sex[\"M\"]` in a path.
+
+# Fields
+- `parts`: its terms, each a `Symbol`, a [`Level`](@ref) or the text of a call.
+  Their order does not matter.
+"
+struct Cell
+    parts::Vector{Any}
+end
+const _Step = Union{Symbol, Level, Cell}
+
+Base.show(io::IO, s::Level) = print(io, s.name, "[", repr(s.level), "]")
+Base.show(io::IO, s::Cell) = join(io, s.parts, " & ")
+_path_text(path) = join(path, ".")
+
+# The path for what a pair has on its left. In a tuple, what is not a name is a
+# level of the name before it, as in `(:age, \"Old\")`.
+_path(step::Union{_Step, String}) = (step,)
+function _path(steps::Tuple)
+    path = Any[]
+    for step in steps
+        if step isa _Step || step isa String && isempty(path)
+            push!(path, step)
+        else
+            path[end] = Level(path[end], step)
+        end
+    end
+    return Tuple(path)
+end
+
+# Whether what a user wrote means a value: each step the same, or a term without
+# its level.
+_means(written::Tuple, path::Tuple) = length(written) == length(path) &&
+    all(splat(_step_means), zip(written, path))
+_step_means(a, b) = isequal(a, b)
+_step_means(a::Symbol, b::Level) = a === b.name
+_step_means(a::Level, b::Level) =
+    a.name === b.name && isequal(a.level, b.level)
+function _step_means(a::Cell, b::Cell)
+    length(a.parts) == length(b.parts) || return false
+    left = copy(b.parts)
+    for part in a.parts
+        i = findfirst(other -> _step_means(part, other), left)
+        i === nothing && return false
+        deleteat!(left, i)
+    end
+    return true
+end
+
+@doc "
+
+The path of each value of a row, as a user writes it.
+
+`value_paths(obj, row)` returns a vector with an entry for each value of `row`,
+one of the [`named_rows`](@ref) of `obj`.
+An entry is a tuple of names, [`Level`](@ref)s and [`Cell`](@ref)s, or a vector
+of such tuples for a value that has several, with the one to print first.
+The default splits the name of the row at its dots, and takes a level from its
+`labels` for each value of an array.
+Add a method where one row holds several terms.
+
+# Arguments
+- `obj`: the fittable object.
+- `row`: one of its rows.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions
+using InferenceAdapters: value_paths
+
+row = (name = Symbol(\"place.effect\"), value = zeros(2), prior = Normal(),
+    support = (-Inf, Inf), labels = [\"North\", \"South\"])
+value_paths(nothing, row)
+
+# output
+
+2-element Vector{Tuple{Symbol, InferenceAdapters.Level}}:
+ (:place, effect[\"North\"])
+ (:place, effect[\"South\"])
+```
+"
+function value_paths(obj, row)
+    path = _row_path(row)
+    row.value isa AbstractArray || return [path]
+    labels = something(_labels_of(row), CartesianIndices(row.value))
+    return [
+        (Base.front(path)..., Level(last(path), _index(label)))
+            for label in vec(collect(labels))
+    ]
+end
+_row_path(row) = Tuple(Symbol.(split(string(row.name), ".")))
+_index(label) = label
+_index(i::CartesianIndex{1}) = i[1]
+_all_paths(entry::Tuple) = (entry,)
+_all_paths(entry) = entry
+_shown_path(entry) = first(_all_paths(entry))
+
+@doc "
+
+What to add to the error for a path that an object does not have, or that
+cannot be set.
+
+`path_hint(obj, path)` returns a sentence, or `\"\"` for none.
+Add a method to say why, such as that the other levels of a term are compared
+with the one that was asked for.
+
+# Arguments
+- `obj`: the fittable object.
+- `path`: the path that was not found.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions
+
+InferenceAdapters.path_hint(Gamma(2.0, 1.0), (:shape,))
+
+# output
+
+\"\"
+```
+"
+path_hint(obj, path) = ""

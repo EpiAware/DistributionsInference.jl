@@ -22,7 +22,7 @@ function panel!(position, title, data, law, truth)
 end
 
 fig = Figure(size = (960, 320))
-ax = panel!(fig[1, 1], "A delay", delays, delay, Gamma(3.0, 1.5))
+ax = panel!(fig[1, 1], "A delay", delays, fitted_delay, Gamma(3.0, 1.5))
 axislegend(ax)
 for (i, name) in enumerate((:onset_admit, :onset_report))
     title = "Pathway: " * replace(string(name), "_" => " to ")
@@ -30,4 +30,4 @@ for (i, name) in enumerate((:onset_admit, :onset_report))
     panel!(fig[1, i + 1], title, data, event(fitted, name), event(truth, name))
 end
 save(joinpath(@__DIR__, "src", "assets", "readme-fit.svg"), fig)
-println((delay, fitted))
+println((fitted_delay, fitted))

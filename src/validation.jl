@@ -65,19 +65,19 @@ function _check_keywords(fn::Symbol, kwargs, valid::Tuple{Vararg{Symbol}})
 end
 
 function _require_estimated(fn::Symbol, obj)
-    isempty(estimated_rows(obj)) || return nothing
+    isempty(estimated_rows(_ready(obj))) || return nothing
     return _throw_nothing_estimated(fn, obj)
 end
 
-function _throw_nothing_estimated(fn::Symbol, obj)
+function _throw_nothing_estimated(fn::Symbol, given)
+    obj = _unwrapped(given)
+    name = obj isa Distributions.UnivariateDistribution ? "$obj" : "obj"
     throw(
         ArgumentError(
-            "`$fn` needs at least one estimated parameter, but " *
-                "`$(_kind(obj))` estimates nothing: every row of " *
-                "`parameter_rows(obj)` has `prior = nothing`. Give a " *
-                "parameter a prior in the object's own `parameter_rows` (for " *
-                "a composed tree, `uncertain(...)`), or call " *
-                "`parameter_rows(obj)` to see which rows are fixed."
+            "`$fn` has nothing to fit, as every parameter of " *
+                "`$(_kind(obj))` is known. Give a prior to each unknown " *
+                "one, as in `uncertain($name, :name => prior)`, or a default " *
+                "prior to all of them with `uncertain($name)`"
         )
     )
 end

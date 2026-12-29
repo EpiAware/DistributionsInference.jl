@@ -178,6 +178,7 @@ end
 @testitem "an object reports its parameters in a form of its own" setup = [
     Fits,
 ] begin
+    using InferenceAdapters: uncertain
     using Bijectors
 
     # Fitted by a turned pair, and reported by the pair itself.
@@ -197,7 +198,7 @@ end
     prob = to_logdensity(Turned(), data; loglik = no_data)
     for (obj, given) in (
             (Turned(), draws), (Turned(), chain), (prob, draws), (prob, chain),
-            (with_priors(Turned(); spread = Exponential(2.0)), draws),
+            (uncertain(Turned(), :spread => Exponential(2.0)), draws),
         )
         reported = to_parameters(obj, given)
         @test keys(reported) == (:pair, :spread)
@@ -210,9 +211,9 @@ end
     end
 
     # A parameter held at its value is there to be used, and is not reported.
-    held = with_priors(Turned(); sum = nothing)
+    held = uncertain(Turned(), (:sum, 1) => 3.0, (:sum, 2) => -1.0)
     @test to_parameters(held, draws[3:3, :]) ==
         (; pair = fill([2.0, 4.0], 4), spread = draws[3, :])
-    held = with_priors(Turned(); spread = nothing)
+    held = uncertain(Turned(); spread = 0.5)
     @test keys(to_parameters(held, draws[1:2, :])) == (:pair,)
 end

@@ -23,12 +23,17 @@ end
     # and after the rebuild. Then come the names and values of all its rows, of
     # which the estimated ones are first.
     for (layer, laws, start, new, names, values) in (
-            (shift, (gamma, gamma_new), [], [], [], []),
+            (
+                shift, (gamma, gamma_new), [], [], [:scale, :shift], [2.0, 1.0],
+            ),
             (d -> weight(d, 5.0), (gamma, gamma_new), [], [], [], []),
-            (d -> thin(d, 0.3), (gamma, gamma_new), [], [], [:thin], [0.3]),
+            (
+                d -> thin(d, 0.3), (gamma, gamma_new), [], [],
+                [:thin], [0.3],
+            ),
             (
                 d -> thin(shift(d), 0.4), (gamma, gamma_new), [], [],
-                [:thin], [0.4],
+                [:thin, :scale, :shift], [0.4, 2.0, 1.0],
             ),
             # The outer factor comes first.
             (
@@ -124,6 +129,7 @@ end
 @testitem "a multiplier that starts at zero is fitted" setup = [
     Fits, Modifiers,
 ] begin
+    using InferenceAdapters: uncertain
     using Bijectors, ForwardDiff
 
     stepped(m) = modify(
@@ -136,7 +142,9 @@ end
     # them. The weight leaves the default priors with no say.
     fit(d, data) = -1.0e8 * sum(abs2, logccdf.(d, days) .- data)
     for start in ([0.0, 0.8, 0.3], [0.5, 0.0, 0.3], [0.5, 0.8, 0.0], zeros(3))
-        prob = to_logdensity(stepped(start), observed; loglik = fit)
+        prob = to_logdensity(
+            uncertain(stepped(start)), observed; loglik = fit
+        )
         score(m) = logdensity(prob, [1.0; m])
         step = ForwardDiff.hessian(score, start) \
             ForwardDiff.gradient(score, start)
@@ -167,7 +175,6 @@ end
     prob = b -> ccdf(b, 1.0)
     for wrap in (
             cumulative, d -> series_transform(d, double),
-            d -> thin(cumulative(d), 0.5),
             d -> conditioned_on(d, above_one; prob = prob, max_tries = 50),
         )
         @test reconstruct_rows(wrap(base), x) == wrap(rebuilt)
@@ -199,18 +206,19 @@ end
 @testitem "a modified law is fitted" setup = [
     Fits, Modifiers, OptimFit,
 ] begin
+    using InferenceAdapters: uncertain
     using Random
 
     shift(d) = affine(d; scale = 1.5, shift = 0.5)
     data = rand(Xoshiro(1), shift(Gamma(3.0, 1.2)), 800)
-    fitted = optim_fit(shift(Gamma(2.0, 1.0)), data)
+    fitted = optim_fit(shift(uncertain(Gamma(2.0, 1.0))), data)
     @test MD.get_scale(fitted) == 1.5
     @test collect(params(MD.get_dist(fitted))) ≈ [3.0, 1.2] atol = 0.6
 
     # The effect trades off with the law, so only the fit itself is checked.
     data = rand(Xoshiro(4), modify(Weibull(1.6, 2.0), 0.7), 400)
     start = modify(Weibull(1.2, 1.5), 0.0)
-    fitted = optim_fit(start, data; method = NelderMead())
+    fitted = optim_fit(uncertain(start), data; method = NelderMead())
     @test MD.get_dist(fitted) isa Weibull
     @test loglikelihood(fitted, data) > loglikelihood(start, data)
 end
@@ -218,6 +226,7 @@ end
 @testitem "records of a modified law are scored in one call" setup = [
     Fits, Modifiers,
 ] begin
+    using InferenceAdapters: uncertain
     # A function effect has no closed form, so its integral is shared.
     law = Gamma(2.0, 1.5)
     integrated = modify(law, t -> -0.1 * exp(-t); link = identity)
@@ -232,7 +241,75 @@ end
         )
         @test InferenceAdapters._one_pass(d) == shared
         x = [row.value for row in estimated_rows(d)] .* 0.9
-        @test logdensity(to_logdensity(d, data), x) ≈
-            logdensity(to_logdensity(d, data; loglik = each), x)
+        priors = (row.name => row.prior for row in estimated_rows(d))
+        free = uncertain(d, priors...)
+        @test logdensity(to_logdensity(free, data), x) ≈
+            logdensity(to_logdensity(free, data; loglik = each), x)
     end
+end
+
+@testitem "ModifiedDistributions: a scale, shift or rate with a prior" setup = [
+    Fits,
+] begin
+    using InferenceAdapters: param_names, param_supports, priors, uncertain
+    using ConvolvedDistributions: convolved
+    using ModifiedDistributions: affine, thin, tilt
+
+    listed(obj) = split(sprint(show, MIME("text/plain"), priors(obj)), "\n")
+    delay, data = affine(Gamma(2.0, 1.0); scale = 2.0, shift = 1.0), [3.0, 4.5]
+    prior, scale = Exponential(2.0), LogNormal(0.7, 0.2)
+    x = [1.5, 2.2]
+    prior_part = logpdf(prior, x[1]) + logpdf(scale, x[2])
+    fitted = affine(Gamma(x[1], 1.0); scale = x[2], shift = 1.0)
+
+    @test listed(delay) ==
+        ["alpha = 2.0", "theta = 1.0", "scale = 2.0", "shift = 1.0"]
+    @test param_names(delay) == (:alpha, :theta)
+    @test param_supports(delay) == ((0.0, Inf), (0.0, Inf))
+    @test all(contains('~'), listed(uncertain(delay)))
+    @test listed(affine(uncertain(Gamma(2.0, 1.0)); scale = 2.0))[3:4] ==
+        ["scale = 2.0", "shift = 0.0"]
+    @test uncertain(delay; scale = 3.0) ==
+        affine(Gamma(2.0, 1.0); scale = 3.0, shift = 1.0)
+
+    d = uncertain(delay, :alpha => prior, :scale => scale)
+    @test logdensity(to_logdensity(d, data), x) ≈
+        prior_part + sum(logpdf.(fitted, data))
+    # Inside a wrapper, given before or after it.
+    cut = truncated(d; upper = 20.0)
+    after = uncertain(
+        truncated(delay; upper = 20.0), :alpha => prior, :scale => scale
+    )
+    for u in (cut, after)
+        @test logdensity(to_logdensity(u, data), x) ≈ prior_part +
+            sum(logpdf.(truncated(fitted; upper = 20.0), data))
+    end
+    # As a part of something else.
+    total = convolved(d, Exponential(1.5))
+    @test listed(total)[3] == "c1.scale ~ $scale"
+    @test logdensity(to_logdensity(total, data), x) ≈ prior_part +
+        sum(logpdf.(convolved(fitted, Exponential(1.5)), data))
+    # With a joint prior, which a distribution cannot say itself.
+    joint = MvNormal([1.0, 1.0], [1.0 0.2; 0.2 1.0])
+    u = uncertain(delay, [:scale, :alpha] => joint)
+    @test logdensity(to_logdensity(u, data), x) ≈
+        logpdf(joint, reverse(x)) + sum(logpdf.(fitted, data))
+
+    # Around a delay with a prior of its own, it is one distribution with both.
+    inner = uncertain(Gamma(2.0, 1.0), :alpha => prior)
+    around(d) = affine(d; scale = 2.0, shift = 1.0)
+    @test uncertain(around(inner), :scale => scale) ==
+        uncertain(around(Gamma(2.0, 1.0)), :alpha => prior, :scale => scale)
+    @test listed(uncertain(thin(inner, 0.5); theta = 3.0)) ==
+        ["alpha ~ $prior", "theta = 3.0", "thin = 0.5"]
+    # Several layers are numbered from the outermost, as in a tree.
+    twice = affine(affine(thin(Gamma(2.0, 1.0), 0.5); scale = 2.0); shift = 1.0)
+    @test listed(twice)[3:7] == [
+        "scale_1 = 1.0", "shift_1 = 1.0", "scale_2 = 2.0", "shift_2 = 0.0",
+        "thin = 0.5",
+    ]
+    base = truncated(LogNormal(0.5, 0.4); upper = 9.0)
+    u = uncertain(tilt(base, 0.1), :rate => Normal())
+    @test logdensity(to_logdensity(u, data), [0.3]) ≈
+        logpdf(Normal(), 0.3) + sum(logpdf.(tilt(base, 0.3), data))
 end

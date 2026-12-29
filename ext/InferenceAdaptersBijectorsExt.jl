@@ -192,7 +192,7 @@ function InferenceAdapters._gaussian(obj, nt::NamedTuple)
                 "selected draw; the resolved `draws` selection is empty"
         )
     )
-    prob = _scale_of(estimated_rows(obj))
+    prob = _scale_of(estimated_rows(InferenceAdapters._ready(obj)))
     dim = _dimension(prob)
     # A Gaussian fitted to `n <= dim` draws gives a singular (at best
     # rank-deficient) sample covariance, which `MvNormal` would otherwise
@@ -235,9 +235,10 @@ end
 # COV_EXCL_START
 @setup_workload begin
     data = [1.5, 2.0, 3.2]
+    delay = InferenceAdapters.uncertain(Gamma(2.0, 1.0))
     @compile_workload begin
         prob = InferenceAdapters.to_logdensity(
-            Gamma(2.0, 1.0), data; unconstrained = true
+            delay, data; unconstrained = true
         )
         z = InferenceAdapters.to_unconstrained(prob)
         LogDensityProblems.logdensity(prob, z)

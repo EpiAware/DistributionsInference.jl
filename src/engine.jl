@@ -308,10 +308,13 @@ _group_read(group, k, x) =
 
 # With and without the priors are two functions, because Enzyme cannot follow a
 # problem built from rows that may have one of two types.
-FitLogDensity(obj, data, loglik) = _assemble(
+FitLogDensity(given, data, loglik) =
+    _assemble_with_priors(_ready(given), data, loglik)
+_assemble_with_priors(obj, data, loglik) = _assemble(
     obj, data, loglik, estimated_rows(obj), extra_prior_state(obj), true
 )
-function _without_priors(obj, data, loglik)
+function _without_priors(given, data, loglik)
+    obj = _ready(given)
     rows = estimated_rows(obj)
     _check_free_of_priors(obj, rows)
     bare = [merge(row, (; prior = nothing)) for row in rows]
@@ -325,7 +328,7 @@ function _assemble(obj, data, loglik, rows, extra_state, priors)
     concrete_fields = _concrete_field_candidates(typeof(obj), rows)
     scored_data = _prepare_scored_data(obj, data, loglik)
     return FitLogDensity(
-        obj, data, loglik, scored_data, flat_priors, slots,
+        _scored(obj), data, loglik, scored_data, flat_priors, slots,
         _group_priors(flat_priors, slots), _flat_bounds(rows, flat_priors),
         extra_state, concrete_fields, priors
     )
@@ -450,15 +453,14 @@ as the fields of `FitLogDensity` are internal.
 # Examples
 ```jldoctest
 using InferenceAdapters, Distributions
-using InferenceAdapters: template, to_logdensity
+using InferenceAdapters: @uncertain, template, to_logdensity
 
-delay = Gamma(2.0, 1.0)
-prob = to_logdensity(delay, [1.5, 2.0, 3.2])
-template(prob) === delay
+delay = @uncertain Exponential(theta ~ LogNormal(1.0, 0.5))
+template(to_logdensity(delay, [1.5, 2.0, 3.2])) |> println
 
 # output
 
-true
+Exponential(theta ~ LogNormal(1.0, 0.5))
 ```
 
 # See also
@@ -479,10 +481,10 @@ These are the records each [`logdensity`](@ref) call scores.
 # Examples
 ```jldoctest
 using InferenceAdapters, Distributions
-using InferenceAdapters: observations, to_logdensity
+using InferenceAdapters: observations, to_logdensity, uncertain
 
 data = [1.5, 2.0, 3.2]
-prob = to_logdensity(Gamma(2.0, 1.0), data)
+prob = to_logdensity(uncertain(Gamma(2.0, 1.0)), data)
 observations(prob) === data
 
 # output
@@ -513,8 +515,8 @@ the transform of each parameter from them.
 using InferenceAdapters, Distributions
 using InferenceAdapters: flat_priors, to_logdensity
 
-delay = with_priors(
-    Gamma(2.0, 1.0); alpha = LogNormal(0.0, 1.0), theta = nothing
+delay = InferenceAdapters.@uncertain Gamma(
+    alpha ~ LogNormal(0.0, 1.0), theta = 1.0
 )
 prob = to_logdensity(delay, [1.5, 2.0, 3.2])
 flat_priors(prob) == [LogNormal(0.0, 1.0)]
@@ -614,12 +616,13 @@ This one counts every record twice:
 
 ```jldoctest
 using InferenceAdapters, Distributions
-using InferenceAdapters: logdensity, to_logdensity
+using InferenceAdapters: @uncertain, logdensity, to_logdensity
 
 data = [1.5, 2.0, 3.2]
+delay = @uncertain Exponential(theta ~ LogNormal(1.0, 0.5))
 twice = (d, records) -> 2 * sum(logpdf.(d, records))
-once = to_logdensity(Exponential(2.0), data)
-double = to_logdensity(Exponential(2.0), data; loglik = twice)
+once = to_logdensity(delay, data)
+double = to_logdensity(delay, data; loglik = twice)
 extra = logdensity(double, [2.5]) - logdensity(once, [2.5])
 extra ≈ sum(logpdf.(Exponential(2.5), data))
 
@@ -632,10 +635,10 @@ Without the priors, the log density is the likelihood:
 
 ```jldoctest
 using InferenceAdapters, Distributions
-using InferenceAdapters: logdensity, to_logdensity
+using InferenceAdapters: logdensity, to_logdensity, uncertain
 
 data = [1.5, 2.0, 3.2]
-prob = to_logdensity(Exponential(1.0), data; priors = false)
+prob = to_logdensity(uncertain(Exponential(1.0)), data; priors = false)
 logdensity(prob, [2.5]) ≈ loglikelihood(Exponential(2.5), data)
 
 # output
@@ -669,7 +672,7 @@ end
     ArgumentError(
         "`priors` says whether to use the priors, as `true` or `false`; got " *
             "a $(typeof(priors)). Choose the priors themselves with " *
-            "`with_priors`"
+            "`uncertain`"
     )
 )
 

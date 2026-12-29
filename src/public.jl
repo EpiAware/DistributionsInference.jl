@@ -11,15 +11,16 @@ export parameter_rows
 public estimated_rows, reconstruct_rows,
     extra_logprior, extra_prior_state, default_loglik, model_priors
 
-# Default-prior assembly over the protocol. `default_prior` is the per-row
-# hook `with_priors` calls, and `ComposedDistributions` exports a function of
-# that name, so exporting it here would make `using InferenceAdapters,
-# ComposedDistributions` ambiguous on first use.
-export with_priors
-public default_prior, WithPriors, ParameterDistribution, parameter_names
+# The prior that nobody chose, and a fitted result as a prior.
+public default_prior, ParameterDistribution, parameter_names
+
+# Priors by name, and what a package adds for a type of its own.
+public uncertain, var"@uncertain", priors, Uncertain, Priors
+public uncertain_specs, is_prior, prior_law, DefaultPrior
+public named_rows, with_named_rows, value_paths, path_hint, Level, Cell
 
 # What makes a law of a type of your own fittable as it stands.
-public param_names, param_supports
+public param_names, param_supports, rebuild_leaf
 
 # The limits of the values of a vector prior of your own.
 public prior_limits

@@ -145,7 +145,7 @@ end
     )
     @test drawn == σ
     @test rate ≈ exp.(σ .* effects.x * z)
-    @test sprint(show, to_wren(Gamma(2.0, 1.0))) == "to_wren(Gamma(2.0, 1.0))"
+    @test sprint(show, to_wren(gamma_leaf)) == "to_wren($gamma_leaf)"
 
     chain = Wren.nuts(
         Xoshiro(1), model, 20, 1;
@@ -194,8 +194,8 @@ end
     using Wren: @addloglikelihood, @wren
 
     # Bounds out of order make no law, and the model still reads its mean.
-    law = with_priors(
-        Uniform(0.0, 3.0); a = Uniform(4.0, 5.0), b = Uniform(1.0, 2.0)
+    law = InferenceAdapters.uncertain(
+        Uniform, :a => Uniform(4.0, 5.0), :b => Uniform(1.0, 2.0)
     )
     @model function turing_larger(part)
         d ~ to_submodel(part)
@@ -235,7 +235,7 @@ end
     # Compiled for any argument, it is looked up again in every gradient, which
     # costs more than the rest of a small model.
     ours(law, data) = sum(logpdf.(law, data))
-    law = Gamma(2.0, 1.0)
+    law = InferenceAdapters.uncertain(Gamma(2.0, 1.0))
     in_wren = to_wren(law, data; loglik = ours)
     Wren.logjoint(
         in_wren, Wren.@vnt begin

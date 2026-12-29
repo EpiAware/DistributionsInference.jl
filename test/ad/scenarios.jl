@@ -224,14 +224,17 @@ end
         end
     end
 
-    gamma = with_priors(Gamma(2.0, 2.0); alpha = Normal(2, 2))
+    gamma = InferenceAdapters.uncertain(
+        Gamma, :alpha => Normal(2, 2), :theta => Exponential(2.0)
+    )
     data = [0.2, 0.4]
     # Inside, outside, and on the end, where the law does not exist.
     points = [[2.0, 1.0], [-1.5, 2.0], [1.0, 0.0], [0.7, 3.0]]
     @test replays_match(to_logdensity(gamma, data), points)
     # A `Poisson` exists on the end.
     @test replays_match(
-        to_logdensity(Poisson(1.0), [0, 0]), [[0.0], [1.2], [-1.0]]
+        to_logdensity(InferenceAdapters.uncertain(Poisson(1.0)), [0, 0]),
+        [[0.0], [1.2], [-1.0]]
     )
     # Far out, an unconstrained value rounds to the end of its range.
     @test replays_match(
@@ -240,11 +243,12 @@ end
     )
     # The bounds of a `Uniform` move past the data, and cross.
     bounds = [[0.0, 5.0], [1.0, 5.0], [5.0, 0.0]]
-    @test replays_match(to_logdensity(Uniform(0.0, 5.0), [0.3, 2.0]), bounds)
-    uniform = uncertain(
-        Uniform(0.0, 5.0); a = Normal(0.0, 2.0), b = Normal(5.0, 2.0)
+    priors = (; a = Normal(0.0, 2.0), b = Normal(5.0, 2.0))
+    uniform = InferenceAdapters.uncertain(Uniform(0.0, 5.0), pairs(priors)...)
+    @test replays_match(to_logdensity(uniform, [0.3, 2.0]), bounds)
+    tree = InferenceAdapters.uncertain(
+        compose((x = Uniform(0.0, 5.0), y = Gamma(2.0, 1.0))), :x => priors
     )
-    tree = compose((x = uniform, y = Gamma(2.0, 1.0)))
     @test replays_match(to_logdensity(tree, [[0.3, 1.0], [2.0, 1.0]]), bounds)
 end
 
@@ -322,9 +326,11 @@ end
     score(prob, x) = ForwardDiff.value(
         logdensity(prob, [ForwardDiff.Dual(v, 1.0) for v in x])
     )
-    gamma = to_logdensity(Gamma(2.0, 2.0), [0.2, 0.4])
+    gamma = to_logdensity(
+        InferenceAdapters.uncertain(Gamma(2.0, 2.0)), [0.2, 0.4]
+    )
     @test score(gamma, [1.0, 0.0]) == -Inf
-    counts = to_logdensity(Poisson(1.0), [0, 0])
+    counts = to_logdensity(InferenceAdapters.uncertain(Poisson(1.0)), [0, 0])
     @test score(counts, [0.0]) ≈ logdensity(counts, [0.0])
 end
 
@@ -339,7 +345,9 @@ end
     function loglik(d, data)
         return d.α > 3 ? logpdf(d, data[1]) : logpdf(d, data[2])
     end
-    prob = to_logdensity(Gamma(2.0, 1.0), [0.5, 4.0]; loglik)
+    prob = to_logdensity(
+        InferenceAdapters.uncertain(Gamma(2.0, 1.0)), [0.5, 4.0]; loglik
+    )
     tape = ReverseDiff.compile(
         ReverseDiff.GradientTape(x -> logdensity(prob, x), [2.0, 1.0])
     )
@@ -350,4 +358,48 @@ end
     @test_throws "compiled ReverseDiff tape" ReverseDiff.gradient!(
         gradient, tape, [4.0, 1.0]
     )
+end
+
+# With no `adtype`, Wren uses Enzyme in reverse, in its strict mode.
+@testitem "Wren samples a likelihood over a table with its own backend" tags = [
+    :ad, :enzyme, :enzyme_reverse,
+] setup = [ADHelpers] begin
+    using InferenceAdapters
+    using InferenceAdapters: @uncertain, from_inference, to_wren
+    using InferenceAdapters.Distributions: Exponential, Gamma, LogNormal,
+        Normal, logpdf, mean, std
+    using InferenceAdapters.Random: Xoshiro
+    using Wren: Wren
+
+    # What studies report of a delay, with gaps.
+    studies = (;
+        n = [100, 200, 150], mean = [4.0, missing, 4.2],
+        sd = [2.1, 1.9, missing],
+    )
+    function loglik(law, table)
+        total = 0.0
+        for i in eachindex(table.n)
+            middle, spread = table.mean[i], table.sd[i]
+            ismissing(middle) || (
+                total += logpdf(
+                    Normal(mean(law), std(law) / sqrt(table.n[i])), middle
+                )
+            )
+            ismissing(spread) ||
+                (total += logpdf(Normal(std(law), 0.2), spread))
+        end
+        return total
+    end
+    shape = LogNormal(1.0, 0.5)
+    for delay in (
+            @uncertain(Gamma(alpha ~ shape, theta ~ Exponential())),
+            @uncertain(LogNormal(mu ~ Normal(1.5, 0.5), sigma ~ Exponential())),
+            @uncertain(Gamma(alpha ~ shape, theta = 1.0)),
+        )
+        chain = Wren.nuts(
+            Xoshiro(1), to_wren(delay, studies; loglik), 200, 1;
+            progress = false
+        )
+        @test mean(from_inference(delay, chain, mean)) ≈ 4.1 rtol = 0.1
+    end
 end

@@ -64,107 +64,184 @@ end
         x = fill(0.5, n)
         @test collect(params(@inferred(reconstruct_rows(d, x)))) == x
     end
-    prob = to_logdensity(Binomial(10, 0.3), [2, 4])
+    prob = to_logdensity(
+        InferenceAdapters.uncertain(Binomial(10, 0.3)), [2, 4]
+    )
     @test logdensity(prob, [0.4]) ≈ sum(logpdf.(Binomial(10, 0.4), [2, 4]))
 end
 
-@testitem "a law needs a known range for each parameter" setup = [Fits] begin
-    @test_throws ["ArgumentError", "mu", "param_supports"] parameter_rows(
+@testitem "a parameter with no known range needs a prior of its own" setup = [
+    Fits,
+] begin
+    using InferenceAdapters: uncertain
+
+    @test_throws ["`mu` is not known", "param_supports"] uncertain(
         VonMises(0.0, 1.0)
     )
-end
+    law = uncertain(VonMises(0.0, 1.0), :mu => Normal())
+    prob = to_logdensity(law, [0.1, 0.4])
+    @test logdensity(prob, [0.3]) ≈
+        logpdf(Normal(), 0.3) + sum(logpdf.(VonMises(0.3, 1.0), [0.1, 0.4]))
 
-@testitem "with_priors wraps a law and reads back the law" setup = [
-    Fits,
-] begin
-    using DynamicPPL, ForwardDiff, Random, Wren
-
-    law, custom = Gamma(2.0, 1.0), LogNormal(log(5.0), 0.05)
-    template = with_priors(law; alpha = custom)
-    @test template isa InferenceAdapters.WithPriors
-    @test [r.prior for r in parameter_rows(template)] ==
-        [custom, parameter_rows(law)[2].prior]
-    @test reconstruct_rows(template, [3.0, 1.5]) === Gamma(3.0, 1.5)
-
-    # Every route scores the override.
-    x = [2.4, 1.1]
-    prob = to_logdensity(template, data)
-    plain = to_logdensity(law, data)
-    change = logpdf(custom, 2.4) - logpdf(parameter_rows(law)[1].prior, 2.4)
-    @test logdensity(prob, x) - logdensity(plain, x) ≈ change
-    model = DynamicPPL.condition(
-        to_turing(template, data), @varname(d.alpha) => x[1],
-        @varname(d.theta) => x[2]
-    )
-    @test DynamicPPL.logjoint(model, DynamicPPL.VarInfo(model)) ≈
-        logdensity(prob, x)
-
-    chain = Wren.nuts(
-        Xoshiro(1), to_wren(template, data), 20, 1;
-        adtype = Wren.AutoForwardDiff(), progress = false
-    )
-    draws = to_parameters(template, chain)
-    @test from_inference(template, chain, mean) ==
-        Gamma(mean(draws.alpha), mean(draws.theta))
-    @test from_inference(template, chain; each = true) isa Vector{<:Gamma}
-
-    @test_throws ["ArgumentError", "shape", "alpha"] with_priors(
-        law; shape = LogNormal(0.0, 1.0)
-    )
-    @test_throws ArgumentError with_priors(
-        law; default = InferenceAdapters.default_prior
-    )
-end
-
-@testitem "with_priors holds a parameter with a prior of nothing" setup = [
-    Fits,
-] begin
-    using Bijectors, DynamicPPL, ForwardDiff, Random, Wren
-
-    law = Gamma(2.0, 1.0)
-    template = with_priors(law; alpha = nothing)
-    @test names_of(estimated_rows(template)) == [:theta]
-    @test first(parameter_rows(template)).prior === nothing
-    @test reconstruct_rows(template, [1.5]) === Gamma(2.0, 1.5)
-    @test_throws DimensionMismatch reconstruct_rows(template, [3.0, 1.5])
-
-    # Every route scores the one parameter that is left.
-    prior = parameter_rows(law)[2].prior
-    expected = logpdf(prior, 1.5) + sum(logpdf.(Gamma(2.0, 1.5), data))
-    prob = to_logdensity(template, data)
-    @test LogDensityProblems.dimension(prob) == 1
-    @test logdensity(prob, [1.5]) ≈ expected
-    @test length(
-        to_unconstrained(to_logdensity(template, data; unconstrained = true))
-    ) == 1
-    turing = DynamicPPL.LogDensityFunction(to_turing(template, data))
-    @test LogDensityProblems.dimension(turing) == 1
-    @test LogDensityProblems.logdensity(turing, [1.5]) ≈ expected
-    values = Wren.@vnt begin
-        θ.theta := 1.5
+    # A type that is not a distribution says that its values are parameters.
+    struct Pair2{A, B}
+        a::A
+        b::B
     end
-    @test Wren.logjoint(to_wren(template, data), values) ≈ expected
+    Distributions.params(d::Pair2) = (d.a, d.b)
+    Distributions.logpdf(d::Pair2, x::Real) = logpdf(Gamma(d.a, d.b), x)
+    @test_throws "no `parameter_rows`" uncertain(
+        Pair2(2.0, 1.0), :a => Gamma()
+    )
+    InferenceAdapters.param_supports(::Pair2) = ((0.0, Inf), (0.0, Inf))
+    law = uncertain(Pair2(2.0, 1.0), :a => Gamma())
+    @test law isa InferenceAdapters.Uncertain
+    @test reconstruct_rows(law, [3.0]) == Pair2(3.0, 1.0)
+end
 
-    chain = Wren.nuts(
-        Xoshiro(1), to_wren(template, data), 20, 1;
-        adtype = Wren.AutoForwardDiff(), progress = false
-    )
-    @test keys(to_parameters(template, chain)) == (:theta,)
-    @test from_inference(template, chain, mean).α == 2.0
+@testitem "a law inside another keeps what is around it" setup = [Fits] begin
+    using ComposedDistributions: from_event
+    using InferenceAdapters: uncertain
+    using ModifiedDistributions: affine, thin, thin_factors
 
-    # Nothing is left to estimate.
-    @test_throws ArgumentError to_logdensity(
-        with_priors(law; alpha = nothing, theta = nothing), data
-    )
-    # A row that is already fixed stays so.
-    leaf = GammaLeaf(2.0, 1.0, LogNormal(0.0, 1.0))
-    @test names_of(
-        estimated_rows(with_priors(leaf; scale = nothing))
-    ) == [:shape]
-    # A row vector follows the same rule.
-    rows = with_priors(
-        collect(parameter_rows(law)); alpha = nothing
-    )
-    @test names_of(estimated_rows(rows)) == [:theta]
-    @test values_of(reconstruct_rows(rows, [1.5])) == [2.0, 1.5]
+    for wrap in (
+            d -> 2 * d + 1.0, d -> censored(d; upper = 3.0),
+            d -> censored(d, 0.5, 3.0), d -> from_event(:onset, d),
+        )
+        law = uncertain(wrap(Gamma(2.0, 1.0)), :alpha => Exponential())
+        @test string(reconstruct_rows(law, [3.0])) ==
+            string(wrap(Gamma(3.0, 1.0)))
+    end
+    for wrap in (d -> 2 * d + 1.0, d -> censored(d; upper = 3.0))
+        prob = to_logdensity(
+            uncertain(
+                wrap(Gamma(2.0, 1.0)), :alpha => Exponential()
+            ), [1.5, 3.0]
+        )
+        @test logdensity(prob, [3.0]) ≈ logpdf(Exponential(), 3.0) +
+            sum(logpdf.(wrap(Gamma(3.0, 1.0)), [1.5, 3.0]))
+    end
+
+    # The chance of a thinned delay is a parameter like the others.
+    once = uncertain(thin(Gamma(2.0, 1.0), 0.3), :thin => Beta(2.0, 2.0))
+    @test names_of(estimated_rows(once)) == [:thin]
+    @test thin_factors(reconstruct_rows(once, [0.6])) == (0.6,)
+    twice = affine(thin(thin(Gamma(2.0, 1.0), 0.3), 0.5); scale = 2.0)
+    every = uncertain(twice)
+    x = [2.0, 1.0, 2.5, 0.1, 0.6, 0.7]
+    @test thin_factors(reconstruct_rows(every, x)) == (0.6, 0.7)
+    inner = uncertain(twice, :thin_2 => Beta(2.0, 2.0))
+    @test thin_factors(reconstruct_rows(inner, [0.9])) == (0.5, 0.9)
+end
+
+@testitem "a law with a prior for each unknown is fitted by every route" setup =
+    [Fits] begin
+    using Bijectors, DynamicPPL, ForwardDiff, Random, Wren
+    using InferenceAdapters: Uncertain, uncertain
+
+    shape_law, scale_law = LogNormal(log(5.0), 0.05), Exponential(2.0)
+    both = uncertain(Gamma, :alpha => shape_law, :theta => scale_law)
+    one = uncertain(Gamma(2.0, 1.0), :theta => scale_law)
+    @test both isa Uncertain && one isa Uncertain
+    @test names_of(estimated_rows(one)) == [:theta]
+    @test first(parameter_rows(one)).prior === nothing
+    @test @inferred(reconstruct_rows(both, [3.0, 1.5])) === Gamma(3.0, 1.5)
+    @test @inferred(reconstruct_rows(one, [1.5])) === Gamma(2.0, 1.5)
+    @test_throws DimensionMismatch reconstruct_rows(one, [3.0, 1.5])
+
+    both_values = Wren.@vnt begin
+        θ.alpha := 2.4
+        θ.theta := 1.1
+    end
+    one_value = Wren.@vnt begin
+        θ.theta := 1.1
+    end
+    for (template, x, values, law, prior) in (
+            (
+                both, [2.4, 1.1], both_values, Gamma(2.4, 1.1),
+                logpdf(shape_law, 2.4),
+            ),
+            (one, [1.1], one_value, Gamma(2.0, 1.1), 0.0),
+        )
+        expected = prior + logpdf(scale_law, 1.1) + sum(logpdf.(law, data))
+        prob = to_logdensity(template, data)
+        @test @inferred(logdensity(prob, x)) ≈ expected
+        free = to_logdensity(template, data; unconstrained = true)
+        @test length(to_unconstrained(free)) == length(x)
+        turing = DynamicPPL.LogDensityFunction(to_turing(template, data))
+        @test LogDensityProblems.logdensity(turing, x) ≈ expected
+        @test Wren.logjoint(to_wren(template, data), values) ≈ expected
+
+        chain = Wren.nuts(
+            Xoshiro(1), to_wren(template, data), 20, 1;
+            adtype = Wren.AutoForwardDiff(), progress = false
+        )
+        draws = to_parameters(template, chain)
+        @test collect(keys(draws)) == names_of(estimated_rows(template))
+        fitted = from_inference(template, chain, mean)
+        @test fitted.θ ≈ mean(draws.theta)
+        @test from_inference(template, chain; each = true) isa Vector{<:Gamma}
+    end
+    @test from_inference(one, [0.5 0.7], mean).α == 2.0
+
+    # A law on its own is known, wherever it is given.
+    known = "uncertain(Gamma(2.0, 1.0))"
+    for call in (
+            () -> to_logdensity(Gamma(2.0, 1.0), data),
+            () -> to_logdensity(Gamma(2.0, 1.0), data; priors = false),
+            () -> to_turing(Gamma(2.0, 1.0)), () -> to_wren(Gamma(2.0, 1.0)),
+            () -> from_inference(Gamma(2.0, 1.0), [2.0 2.1; 1.0 1.1]),
+            () -> to_parameters(Gamma(2.0, 1.0), [2.0 2.1; 1.0 1.1]),
+        )
+        @test_throws ["nothing to fit", known] call()
+    end
+end
+
+@testitem "a law with unknown parameters is a distribution" setup = [
+    Fits,
+] begin
+    using InferenceAdapters: @uncertain, Uncertain, uncertain_specs
+    using Random
+
+    prior = LogNormal(0.7, 0.2)
+    d = @uncertain Gamma(alpha ~ prior, theta = 1.5)
+    @test d isa ContinuousUnivariateDistribution
+    @test @uncertain(Poisson(lambda ~ prior)) isa DiscreteUnivariateDistribution
+    @test uncertain_specs(d) == (; alpha = prior)
+    @test uncertain_specs(Gamma(2.0, 1.0)) === nothing
+    @test (minimum(d), maximum(d), insupport(d, 1.0)) == (0.0, Inf, true)
+    @test d == @uncertain Gamma(alpha ~ prior, 1.5)
+    @test hash(d) == hash(@uncertain Gamma(alpha ~ prior, 1.5))
+    @test d != @uncertain Gamma(alpha ~ prior, 1.0)
+
+    # A draw draws the parameter first, and one may be unknown inside a prior.
+    draws = rand(Xoshiro(1), d, 20_000)
+    @test mean(draws) ≈ mean(prior) * 1.5 rtol = 0.03
+    nested = @uncertain Gamma(alpha ~ LogNormal(mu ~ Normal(), 0.2), 1.5)
+    @test rand(nested) isa Float64
+
+    for f in (logpdf, pdf, cdf, ccdf, logcdf, logccdf, quantile)
+        @test_throws ["`$f` needs a value", "`alpha` is unknown"] f(d, 0.5)
+    end
+    for f in (mean, var, std)
+        @test_throws "`$f` needs a value" f(d)
+    end
+
+    # What needs a distribution function goes inside.
+    for cut in (
+            d -> truncated(d; upper = 9.0), d -> truncated(d; lower = 0.5),
+            d -> truncated(d, 0.5, 9.0), d -> censored(d; upper = 9.0),
+            d -> censored(d; lower = 0.5), d -> censored(d, 0.5, 9.0),
+        )
+        @test cut(d) isa Uncertain
+        @test typeof(cut(d).template) == typeof(cut(Gamma(2.0, 1.5)))
+        @test uncertain_specs(cut(d)) == (; alpha = prior)
+    end
+    @test occursin(", :alpha => $prior)", string(truncated(d; upper = 9.0)))
+
+    # A function that builds a law takes `~` too.
+    capped(theta; upper) = truncated(Exponential(theta); upper)
+    made = @uncertain capped(theta ~ prior; upper = 3.0)
+    @test uncertain_specs(made) == (; theta = prior)
+    @test made.template == truncated(Exponential(mean(prior)); upper = 3.0)
 end

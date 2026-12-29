@@ -80,12 +80,12 @@ end
 
 @testitem "a Convolved fits end to end: log density is finite and an optimiser improves it" begin
     using InferenceAdapters, ConvolvedDistributions, Distributions
-    using InferenceAdapters: from_inference, to_logdensity
+    using InferenceAdapters: from_inference, to_logdensity, uncertain
     using Bijectors, Optim, Random, LogDensityProblems
 
     truth = convolved(Gamma(3.0, 1.0), Gamma(2.0, 0.5))
     data = rand(Random.Xoshiro(3), truth, 300)
-    template = convolved(Gamma(2.0, 1.2), Gamma(2.0, 0.7))
+    template = uncertain(convolved(Gamma(2.0, 1.2), Gamma(2.0, 0.7)))
 
     prob = to_logdensity(template, data; unconstrained = true)
     z0 = InferenceAdapters.to_unconstrained(prob)
@@ -152,7 +152,9 @@ end
     truth = convolved(Normal(1.0, 0.5), difference(truth_inc, truth_inc))
     data = rand(Random.Xoshiro(5), truth, 20)
     inc = shared(:inc, Normal(1.5, 1.0))
-    template = convolved(Normal(0.5, 0.8), difference(inc, inc))
+    template = InferenceAdapters.uncertain(
+        convolved(Normal(0.5, 0.8), difference(inc, inc))
+    )
 
     prob = to_logdensity(template, data; unconstrained = true)
     @test LogDensityProblems.dimension(prob) == 4
@@ -169,28 +171,34 @@ end
 @testitem "a shared tag that names a position, or two laws, is refused" begin
     using ConvolvedDistributions, Distributions
     using ComposedDistributions: shared
-    using InferenceAdapters: from_inference, to_logdensity
+    using InferenceAdapters: from_inference, to_logdensity, uncertain
 
     # The second component is already called `c2`.
     clash = convolved(shared(:c2, Gamma(2.0, 1.0)), Gamma(5.0, 3.0))
-    @test_throws "more than once: c2.alpha" to_logdensity(clash, [1.0])
+    @test_throws "more than once: c2.alpha" to_logdensity(
+        uncertain(clash), [1.0]
+    )
     draws = reshape([2.0, 1.0, 5.0, 3.0], 4, 1)
-    @test_throws "more than once: c2.alpha" from_inference(clash, draws)
+    @test_throws "more than once: c2.alpha" from_inference(
+        uncertain(clash), draws
+    )
 
     laws = (Gamma(2.0, 1.0), Gamma(3.0, 1.0), LogNormal(5.0, 3.0))
     for other in laws[2:3]
         two = convolved(shared(:a, laws[1]), shared(:a, other))
-        @test_throws "`a` is on two different" to_logdensity(two, [1.0])
+        @test_throws "`a` is on two different" to_logdensity(
+            uncertain(two), [1.0]
+        )
     end
     # Built twice, but the same law.
     twice = convolved(shared(:a, Gamma(2.0, 1.0)), shared(:a, Gamma(2.0, 1.0)))
-    @test length(to_logdensity(twice, [1.0]).slots) == 2
+    @test length(to_logdensity(uncertain(twice), [1.0]).slots) == 2
 end
 
 @testitem "a compound law is fitted through its count and its terms" begin
     using ConvolvedDistributions, Distributions
     using InferenceAdapters: from_inference, reconstruct_rows,
-        to_logdensity
+        to_logdensity, uncertain
 
     d = compound(NegativeBinomial(2.0, 0.3), Poisson(1.5))
     @test [row.name for row in parameter_rows(d)] ==
@@ -199,7 +207,9 @@ end
     @test rebuilt.count == NegativeBinomial(1.2, 0.4)
     @test rebuilt.summand == Poisson(2.5)
     @test rebuilt.method == d.method
-    fitted = from_inference(to_logdensity(d, [3, 0]), [1.2, 0.4, 2.5])
+    fitted = from_inference(
+        to_logdensity(uncertain(d), [3, 0]), [1.2, 0.4, 2.5]
+    )
     @test fitted.count == rebuilt.count && fitted.summand == rebuilt.summand
 end
 
@@ -207,7 +217,7 @@ end
     using CensoredDistributions, Distributions
     using ConvolvedDistributions
     using ConvolvedDistributions: Convolved
-    using InferenceAdapters: logdensity, to_logdensity
+    using InferenceAdapters: logdensity, to_logdensity, uncertain
 
     each(d, data) = sum(x -> logpdf(d, x), data)
     delay = Gamma(2.0, 1.5)
@@ -224,11 +234,13 @@ end
         data = d isa Convolved ? batch .+ 0.5 : batch
         @test InferenceAdapters._one_pass(d)
         x = [row.value for row in parameter_rows(d)] .* 0.9
-        @test logdensity(to_logdensity(d, data), x) ≈
-            logdensity(to_logdensity(d, data; loglik = each), x)
+        free = uncertain(d)
+        @test logdensity(to_logdensity(free, data), x) ≈
+            logdensity(to_logdensity(free, data; loglik = each), x)
     end
     # A record with no probability still gives a score of -Inf.
-    impossible = to_logdensity(laws[1], [3, -1, 3, 3])
+    impossible = to_logdensity(uncertain(laws[1]), [3, -1, 3, 3])
     @test logdensity(impossible, [4.0, 2.0]) == -Inf
-    @test logdensity(to_logdensity(laws[1], Int[]), [4.0, 2.0]) isa Real
+    none = to_logdensity(uncertain(laws[1]), Int[])
+    @test logdensity(none, [4.0, 2.0]) isa Real
 end

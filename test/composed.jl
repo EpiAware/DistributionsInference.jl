@@ -102,33 +102,17 @@ end
         extra_prior_state(plain_tree)
     ) == 0.0
 
-    # Every route scores it, also through `with_priors`, which leaves what is
-    # estimated alone.
+    # Every route scores it.
     data = [[0.4, 0.7], [0.6, 0.5]]
     prob = to_logdensity(centred_tree, data)
     expected = logdensity(prob, x)
-    wrapped = with_priors(centred_tree)
-    @test estimated_rows(wrapped) == rows
     values = Wren.@vnt begin
         θ.north.alpha := x[1]
         θ.south.alpha := x[2]
     end
-    for obj in (centred_tree, wrapped)
-        @test logdensity(to_logdensity(obj, data), x) ≈ expected
-        @test Wren.logjoint(to_wren(obj, data), values) ≈ expected
-        turing = DynamicPPL.LogDensityFunction(to_turing(obj, data))
-        @test LogDensityProblems.logdensity(turing, x) ≈ expected
-    end
-
-    # The extra prior still sees a member that is held at its value.
-    member = findfirst(row -> row.prior === nothing, rows)
-    held = with_priors(
-        centred_tree, rows[member].name => nothing
-    )
-    at = copy(x)
-    at[member] = rows[member].value
-    @test logdensity(to_logdensity(held, data), deleteat!(copy(x), member)) ≈
-        logdensity(prob, at)
+    @test Wren.logjoint(to_wren(centred_tree, data), values) ≈ expected
+    turing = DynamicPPL.LogDensityFunction(to_turing(centred_tree, data))
+    @test LogDensityProblems.logdensity(turing, x) ≈ expected
 
     # The transform is the logit on the range of the population.
     back, logjac = to_constrained(prob, to_unconstrained(prob, x))
@@ -212,7 +196,7 @@ end
         return fitted
     end
 
-    fit(with_priors(centred_tree), [[0.4, 0.7], [0.6, 0.5]])
+    fit(centred_tree, [[0.4, 0.7], [0.6, 0.5]])
     # A tie is sampled once and read back onto both leaves.
     tied = fit(shared_tree, [[0.5, 0.6], [1.0, 0.9], [0.8, 0.7]])
     @test event(tied, :a) == event(tied, :b)
@@ -376,13 +360,18 @@ end
     Distributions.params(d::TreeDelay) = (d.shape, d.scale)
     Distributions.logpdf(d::TreeDelay, x::Real) =
         logpdf(Gamma(d.shape, d.scale), x)
-    @test_throws "param_supports" parameter_rows(TreeDelay(2.0, 1.0))
+    @test_throws "param_supports" InferenceAdapters.uncertain(
+        TreeDelay(2.0, 1.0)
+    )
 
     ComposedDistributions.param_supports(::TreeDelay) =
         ((0.0, Inf), (0.0, Inf))
     d = TreeDelay(2.0, 1.0)
     @test names_of(parameter_rows(d)) == [:shape, :scale]
     @test reconstruct_rows(d, [3.0, 0.5]) == TreeDelay(3.0, 0.5)
-    # Not for a wrapper, as the law rebuilt would lose it.
-    @test_throws "parameter_rows" parameter_rows(censored(d; upper = 5.0))
+    # Not for a wrapper of an unknown kind, as the law rebuilt would lose it.
+    struct Around{D} <: ContinuousUnivariateDistribution
+        inside::D
+    end
+    @test_throws "parameter_rows" parameter_rows(Around(d))
 end

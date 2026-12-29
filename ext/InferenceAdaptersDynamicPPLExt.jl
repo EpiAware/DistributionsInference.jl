@@ -177,7 +177,7 @@ end
 # at precompile time only.
 # COV_EXCL_START
 @setup_workload begin
-    template = Gamma(2.0, 1.0)
+    template = InferenceAdapters.uncertain(Gamma(2.0, 1.0))
     @compile_workload begin
         model = to_turing(template, [1.5, 2.0, 3.2])
         DynamicPPL.logjoint(model, DynamicPPL.VarInfo(model))

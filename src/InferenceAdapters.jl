@@ -10,7 +10,7 @@ protocol into a `LogDensityProblems` log-density (`to_logdensity`,
 with `unconstrained = true` for the unconstrained scale) and reads fitted draws
 back onto the distribution (`from_inference`, and
 `to_parameters` for the draws themselves). Default priors come from
-`default_prior` and `with_priors`.
+`default_prior`, and `uncertain` says which parameters are unknown.
 
 Extensions add the rest. `Bijectors` provides the unconstrained transform
 (`to_constrained`, `to_unconstrained`) and
@@ -39,7 +39,7 @@ using InferenceAdapters, Distributions
 """
 module InferenceAdapters
 
-using EpiAwareADTools: primal, truncated_ad_safe
+using EpiAwareADTools: EpiAwareADTools, primal, truncated_ad_safe
 using FillArrays: Fill
 using Distributions: Distributions
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
@@ -56,7 +56,7 @@ include("validation.jl")
 include("limits.jl")
 include("engine.jl")
 include("joint.jl")
-include("priors.jl")
+include("default_prior.jl")
 include("families.jl")
 include("distributions.jl")
 include("readback.jl")
@@ -64,6 +64,12 @@ include("inference.jl")
 include("turing.jl")
 include("wren.jl")
 include("bijectors.jl")
+include("paths.jl")
+include("uncertain_law.jl")
+include("uncertain.jl")
+include("model_parts.jl")
+include("priors_list.jl")
+include("uncertain_macro.jl")
 include("show.jl")
 include("public.jl")
 

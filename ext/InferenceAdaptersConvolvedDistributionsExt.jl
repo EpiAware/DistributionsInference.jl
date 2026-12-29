@@ -31,8 +31,17 @@ import InferenceAdapters: _flat_length, _is_law, _one_pass,
     estimated_rows, extra_logprior, extra_prior_state, model_priors,
     parameter_rows, reconstruct_rows
 
+# An uncertain delay is a layer around its template. Its unknown parameters move
+# the delay and not the chance of an event.
+ConvolvedDistributions.get_dist(d::InferenceAdapters.Uncertain) = d.template
+ConvolvedDistributions.density_breaks(d::InferenceAdapters.Uncertain) =
+    ConvolvedDistributions.density_breaks(d.template)
+ConvolvedDistributions.occurrence_probability(d::InferenceAdapters.Uncertain) =
+    ConvolvedDistributions.occurrence_probability(d.template)
+
 const _Convolution = Union{Convolved, Difference, Compound}
 
+InferenceAdapters._has_own_rows(::_Convolution) = false
 _one_pass(::Union{Convolved, Compound}) = true
 
 # The `(key, component)` pairs of a convolution, in order (row naming only).
@@ -88,6 +97,8 @@ function _rows(rows_of, d::_Convolution)
 end
 parameter_rows(d::_Convolution) = _rows(parameter_rows, d)
 estimated_rows(d::_Convolution) = _rows(estimated_rows, d)
+InferenceAdapters.named_rows(d::_Convolution) =
+    _rows(InferenceAdapters._named_rows_of_part, d)
 function model_priors(d::_Convolution)
     named(part) = [(; name) for name in model_priors(part)]
     return Symbol[row.name for row in _rows(named, d)]

@@ -74,8 +74,8 @@ Base.show(io::IO, part::_WrenPart) = print(io, "to_wren(", part.obj, ")")
 function to_wren(obj; kwargs...)
     _check_keywords(:to_wren, kwargs, ())
     _require_estimated(:to_wren, obj)
-    obj = deepcopy(obj)
-    return _WrenPart(_part_problem(obj), _template_values(obj))
+    prob = _part_problem(deepcopy(obj))
+    return _WrenPart(prob, _template_values(prob.obj))
 end
 
 function to_wren(
@@ -85,9 +85,8 @@ function to_wren(
     _check_keywords(:to_wren, kwargs, (:loglik,))
     _require_estimated(:to_wren, obj)
     obj, data, loglik = deepcopy((obj, data, loglik))
-    return _fit_wren_model(
-        _WrenPart(to_logdensity(obj, data; loglik), _template_values(obj))
-    )
+    prob = to_logdensity(obj, data; loglik)
+    return _fit_wren_model(_WrenPart(prob, _template_values(prob.obj)))
 end
 
 @wren function _fit_wren_model(part)
@@ -222,7 +221,7 @@ end
 # it runs at precompile time only.
 # COV_EXCL_START
 @setup_workload begin
-    template = Distributions.Gamma(2.0, 1.0)
+    template = InferenceAdapters.uncertain(Distributions.Gamma(2.0, 1.0))
     chain = FlexiChains.FlexiChain{VarName}(
         2, 1, Dict(
             FlexiChains.Parameter(_row_varname(name)) => [2.0; 2.1;;]

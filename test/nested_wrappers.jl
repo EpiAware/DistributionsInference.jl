@@ -4,7 +4,8 @@
 @testsnippet Nested begin
     using CensoredDistributions, ConvolvedDistributions, ModifiedDistributions
     using ComposedDistributions: pool, sequential, shared, uncertain
-    row_names(d) = names_of(estimated_rows(d))
+    # Those of a fit, which takes the chance of a thinned delay as known.
+    row_names(d) = names_of(estimated_rows(InferenceAdapters._ready(d)))
 end
 
 @testitem "a pooled parameter is kept inside another law" setup = [
@@ -45,14 +46,15 @@ end
     data = [1.0, 2.0]
 
     other = Exponential(2.0)
-    d = convolved(other, leaf)
+    d = convolved(
+        InferenceAdapters.uncertain(other, :theta => LogNormal()), leaf
+    )
     @test row_names(d) == [
         Symbol("c1.theta"), Symbol("c2.g.mu"),
         Symbol("c2.alpha"),
     ]
-    theta_prior = first(estimated_rows(d)).prior
     @test logdensity(to_logdensity(d, data), [0.7, 0.3, 1.5]) ≈
-        centred_prior + logpdf(theta_prior, 0.7) +
+        centred_prior + logpdf(LogNormal(), 0.7) +
         sum(logpdf.(convolved(Exponential(0.7), Gamma(1.5, 1.0)), data))
 
     # A repeated tag is one parameter set, so its population counts once.
@@ -72,9 +74,14 @@ end
             truncated(uniform; upper = 4.0), interval_censored(uniform, 1.0),
             primary_censored(uniform, Uniform(0, 1)),
         )
-        @test logdensity(to_logdensity(d, [2.0]), [3.0, 1.0]) == -Inf
+        # The scale of `affine` stays known.
+        unknown = InferenceAdapters.uncertain(
+            d, :a => Normal(0.0, 1.0), :b => Normal(5.0, 5.0)
+        )
+        prob = to_logdensity(unknown, [2.0])
+        @test logdensity(prob, [3.0, 1.0]) == -Inf
     end
-    d = convolved(uniform, Exponential(1.0))
+    d = InferenceAdapters.uncertain(convolved(uniform, Exponential(1.0)))
     @test logdensity(to_logdensity(d, [4.0]), [3.0, 1.0, 2.0]) == -Inf
 end
 

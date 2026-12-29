@@ -41,6 +41,7 @@ pages = [
         "Public API" => "lib/public.md",
         "Internal API" => "lib/internals.md",
         "Extensions" => [
+            "Accessors" => "extensions/accessors.md",
             "Bijectors" => "extensions/bijectors.md",
             "CensoredDistributions" => "extensions/censored-distributions.md",
             "ComposedDistributions" => "extensions/composed-distributions.md",
@@ -51,6 +52,7 @@ pages = [
             "FlexiChains + Wren" => "extensions/wren.md",
             "LoweredDistributions" => "extensions/lowered-distributions.md",
             "ModifiedDistributions" => "extensions/modified-distributions.md",
+            "Mooncake" => "extensions/mooncake.md",
             "ReparameterisedDistributions" => "extensions/reparameterised-distributions.md",
             "ReverseDiff" => "extensions/reverse-diff.md",
         ],

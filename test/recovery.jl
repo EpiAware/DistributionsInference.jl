@@ -5,9 +5,9 @@
     Fits, OptimFit,
 ] begin
     using CensoredDistributions: double_interval_censored
-    using ComposedDistributions: sequential, uncertain
+    using ComposedDistributions: sequential
     using ConvolvedDistributions: convolved
-    using InferenceAdapters: with_priors
+    using InferenceAdapters: uncertain
     using ForwardDiff, LinearAlgebra, Random
     using LoweredDistributions: PhaseType, PhaseTypeDist
     using ModifiedDistributions: affine, modify
@@ -22,22 +22,25 @@
     )
     convolution = convolved(Gamma(2.0, 1.0), Normal(1.0, 0.5))
     counts = reparameterise(NegativeBinomial; mean = 1.5, dispersion = 0.5)
+    scaled(d) = affine(d; scale = 1.5, shift = 0.5)
     # The object to fit, and what its data are drawn from where that differs.
-    for (kind, template, truth...) in (
+    for (kind, given, truth...) in (
             ("law", law),
-            ("one parameter held", with_priors(law; theta = nothing), law),
+            ("one parameter held", uncertain(law, :alpha => LogNormal()), law),
             ("truncated", truncated(LogNormal(0.5, 0.4); upper = 3.0)),
             ("censored", censored),
-            ("affine", affine(law; scale = 1.5, shift = 0.5)),
+            # A free scale cannot be told from `theta`, so it stays known.
+            ("affine", scaled(uncertain(law)), scaled(law)),
             ("modified", modify(law, 0.5)),
             ("convolved", convolution),
             ("reparameterised", counts),
             ("lowered", PhaseTypeDist(phases, 1.0)),
-            ("tree", uncertain(tree), tree),
+            ("tree", tree),
         )
         @testset "$kind" begin
             rng = Xoshiro(45)
-            source = isempty(truth) ? template : only(truth)
+            source = isempty(truth) ? given : only(truth)
+            template = isempty(truth) ? uncertain(given) : given
             records = [rand(rng, source) for _ in 1:1000]
             prob = to_logdensity(template, records; unconstrained = true)
             score(z) = -LogDensityProblems.logdensity(prob, z)
@@ -82,7 +85,9 @@ end
         )
         return logpdf(observed, delays)
     end
-    template = convolved(Gamma(1.5, 1.5), Exponential(1.0))
+    template = InferenceAdapters.uncertain(
+        convolved(Gamma(1.5, 1.5), Exponential(1.0))
+    )
     prob = to_logdensity(template, delays; loglik, unconstrained = true)
     result = Optim.optimize(
         z -> -LogDensityProblems.logdensity(prob, z), to_unconstrained(prob),

@@ -24,18 +24,27 @@ Fit a delay, a time series or any other EpiAware model with Turing, Wren or an o
 See the [documentation](https://distributionsinference.epiaware.org/dev/) for worked examples.
 Besides this package, the code below needs `Distributions`, `Bijectors`, `Optim` and `ComposedDistributions`.
 
-Three steps find the peak of the posterior of any model with an optimiser.
-`to_logdensity` joins a template and the data, `to_unconstrained` gives a place to start, and `from_inference` turns the answer back into a model.
-`unconstrained = true` lets each parameter take any value, so the peak is the one on that scale.
+Say what is not known with `@uncertain`, where `~` gives a prior and `=` a value.
 
 ```julia
 using InferenceAdapters, Distributions, Random
-using InferenceAdapters: from_inference, logdensity, to_logdensity,
+using InferenceAdapters: @uncertain
+
+delay = @uncertain Gamma(
+    alpha ~ LogNormal(1.0, 0.5), theta ~ Exponential(1.0))
+```
+
+Three steps find the peak of the posterior of any model with an optimiser.
+`to_logdensity` joins a model and the data, `to_unconstrained` gives a place to start, and `from_inference` turns the answer back into a model.
+`unconstrained = true` lets each parameter take any value, so the peak is the one on that scale.
+
+```julia
+using InferenceAdapters: from_inference, logdensity, priors, to_logdensity,
     to_unconstrained
 using Bijectors, Optim
 
-function posterior_mode(template, data)
-    problem = to_logdensity(template, data; unconstrained = true)
+function posterior_mode(model, data)
+    problem = to_logdensity(model, data; unconstrained = true)
     result = Optim.optimize(
         z -> -logdensity(problem, z), to_unconstrained(problem), LBFGS())
     return from_inference(problem, Optim.minimizer(result))
@@ -44,33 +53,38 @@ end
 
 ### A delay
 
-A distribution whose parameter ranges are known, such as a `Gamma`, can be fitted as it stands.
+The fit gives a `Gamma` back.
 
 ```julia
 delays = rand(Xoshiro(1), Gamma(3.0, 1.5), 200)
-delay = posterior_mode(Gamma(2.0, 1.0), delays)
+fitted_delay = posterior_mode(delay, delays)
 ```
 
-Printing a problem lists the parameters with their priors, and marks each default.
-The defaults follow the values in the template, and `with_priors` replaces them.
+`priors` lists what is unknown and what is known.
+A block changes some of it and leaves the rest, and each line of the list can go into one.
 
 ```julia
-to_logdensity(with_priors(Gamma(2.0, 1.0); alpha = LogNormal(1.0, 0.5)), delays)
+one_unknown = @uncertain delay begin
+    theta = 1.5
+end
+priors(one_unknown)
 ```
 
 ### A pathway of several delays
 
-[ComposedDistributions](https://composeddistributions.epiaware.org/dev/) joins the delays between events, and `uncertain` marks what is not known.
-The rest is as before.
+[ComposedDistributions](https://composeddistributions.epiaware.org/dev/) joins the delays between events.
+Each parameter is named by its place in the pathway, and one that is not named stays known.
 
 ```julia
 using ComposedDistributions
 using ComposedDistributions: event
 
-pathway = compose((
-    onset_admit = uncertain(Gamma(2.0, 1.0); alpha = LogNormal(1.0, 0.5)),
-    onset_report = uncertain(LogNormal(1.0, 0.5); mu = Normal(1.0, 1.0)),
-))
+delays_apart = compose((
+    onset_admit = Gamma(2.0, 1.0), onset_report = LogNormal(1.0, 0.5)))
+pathway = @uncertain delays_apart begin
+    onset_admit.alpha ~ LogNormal(1.0, 0.5)
+    onset_report.mu ~ Normal(1.0, 1.0)
+end
 truth = compose((
     onset_admit = Gamma(4.0, 1.0), onset_report = LogNormal(0.5, 0.5)))
 patients = [rand(Xoshiro(i), truth) for i in 1:100]
@@ -81,7 +95,7 @@ fitted = posterior_mode(pathway, patients)
 
 ### A sampler
 
-For the whole posterior, `to_wren` and `to_turing` take the same template and data, and give a model for [Wren](https://distributionsinference.epiaware.org/dev/tutorials/wren) or [Turing](https://distributionsinference.epiaware.org/dev/tutorials/turing).
+For the whole posterior, `to_wren` and `to_turing` take the same model and data, and give a model for [Wren](https://distributionsinference.epiaware.org/dev/tutorials/wren) or [Turing](https://distributionsinference.epiaware.org/dev/tutorials/turing).
 `from_inference` reads the chain back.
 
 The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with models of several delays and of steps in time.
