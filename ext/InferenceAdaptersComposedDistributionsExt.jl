@@ -10,11 +10,13 @@ using ComposedDistributions: ComposedDistributions
 using Distributions: Distributions
 using InferenceAdapters: InferenceAdapters
 import InferenceAdapters: _default_loglik, _flat_length, _inner, _is_law, _kind,
-    _prepare_default_loglik_data, _share_tag, _supports_of_leaf,
-    estimated_rows, extra_logprior, extra_prior_state, model_priors,
+    _prepare_default_loglik_data, _share_tag, estimated_rows, extra_logprior, extra_prior_state, model_priors,
     parameter_rows, reconstruct_rows
 
 const _ComposedTree = ComposedDistributions.AbstractComposedDistribution
+# What a node calls the probabilities of its outcomes, and the prior of those.
+const _SHARES = :branch_probs
+const _PRIOR_OF_SHARES = :branch_prob_prior
 const _SteppedTree = Union{
     ComposedDistributions.Sequential, ComposedDistributions.Parallel,
 }
@@ -211,14 +213,6 @@ function reconstruct_rows(d::_Rebuilt, x::AbstractVector)
     return ComposedDistributions.reconstruct(d, x)
 end
 
-# A range that a leaf type has for use in a tree. A wrapper has none, as
-# rebuilding the law inside it would lose the wrapper.
-function _supports_of_leaf(d::Distributions.UnivariateDistribution, ::Nothing)
-    ComposedDistributions.free_leaf(d) === d || return nothing
-    return ComposedDistributions.param_supports(d)
-end
-
-
 # --- Priors by name -----------------------------------------------------------
 
 # Every number of a tree, with its prior or its value. The probabilities of a
@@ -269,7 +263,7 @@ end
 function _probability_row(path, node)
     value = collect(Float64, Distributions.probs(node))
     attributes = ComposedDistributions.node_attributes(node)
-    law = get(attributes, :branch_prob_prior, value)
+    law = get(attributes, _PRIOR_OF_SHARES, value)
     default, prior = _is_default(law), InferenceAdapters.prior_law(law)
     return (;
         name = Symbol(join(path, ".")), value, prior, support = (0.0, 1.0),
@@ -280,7 +274,7 @@ end
 # Every node with probabilities by the path of those.
 function _resolves(d, path = (), found = Dict{Tuple, Any}())
     d isa ComposedDistributions.Resolve &&
-        (found[(path..., :branch_probs)] = d)
+        (found[(path..., _SHARES)] = d)
     d isa _ComposedTree || return found
     for (name, child) in _children(d)
         _resolves(child, (path..., name), found)
@@ -338,21 +332,18 @@ function _rebuilt(d::_ComposedTree, path, given, changed, used)
     children = map(Tuple(_children(d))) do (name, child)
         _rebuilt(child, (path..., name), given, changed, used)
     end
-    here = (path..., :branch_probs)
+    here = (path..., _SHARES)
     here in changed || return ComposedDistributions.node_rebuild(d, children)
     push!(used, here)
     names = ComposedDistributions.component_names(d)
     setting = last(given[findfirst(==(here) ∘ first, given)])
-    if !(setting isa AbstractVector)
-        outcomes = map(=>, names, children)
-        return ComposedDistributions.resolve(
-            outcomes...; branch_probs = setting
-        )
-    end
-    outcomes = map(names, children, Tuple(setting)) do name, child, p
+    values = setting isa AbstractVector ? setting : Distributions.probs(d)
+    outcomes = map(names, children, Tuple(values)) do name, child, p
         name => (child, p)
     end
-    return ComposedDistributions.resolve(outcomes...)
+    node = ComposedDistributions.resolve(outcomes...)
+    setting isa AbstractVector && return node
+    return ComposedDistributions.update(node, NamedTuple{(_SHARES,)}((setting,)))
 end
 function _rebuilt(leaf, path, given, changed, used)
     tag = ComposedDistributions.shared_tag(leaf)

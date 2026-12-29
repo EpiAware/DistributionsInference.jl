@@ -108,15 +108,9 @@ InferenceAdapters.param_supports(LogNormal(1.5, 0.4))
 function param_supports(d)
     inner = _inner(d)
     inner === nothing || return param_supports(inner)
-    known = _supports_of_leaf(d, nothing)
-    known === nothing || return known
     d isa Distributions.UnivariateDistribution || return nothing
     return map(_ -> nothing, Distributions.params(d))
 end
-# A range given to ComposedDistributions for a leaf of a tree counts here too:
-# its extension has a method for `nothing`.
-_supports_of_leaf(d, ::Any) = nothing
-
 const _REAL_LINE = (-Inf, Inf)
 const _POSITIVE = (0.0, Inf)
 const _UNIT = (0.0, 1.0)
