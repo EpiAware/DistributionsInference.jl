@@ -124,6 +124,7 @@ end
 @testitem "a multiplier that starts at zero is fitted" setup = [
     Fits, Modifiers,
 ] begin
+    using InferenceAdapters: uncertain
     using Bijectors, ForwardDiff
 
     stepped(m) = modify(
@@ -136,7 +137,9 @@ end
     # them. The weight leaves the default priors with no say.
     fit(d, data) = -1.0e8 * sum(abs2, logccdf.(d, days) .- data)
     for start in ([0.0, 0.8, 0.3], [0.5, 0.0, 0.3], [0.5, 0.8, 0.0], zeros(3))
-        prob = to_logdensity(stepped(start), observed; loglik = fit)
+        prob = to_logdensity(
+            uncertain(stepped(start)), observed; loglik = fit
+        )
         score(m) = logdensity(prob, [1.0; m])
         step = ForwardDiff.hessian(score, start) \
             ForwardDiff.gradient(score, start)
@@ -199,18 +202,19 @@ end
 @testitem "a modified law is fitted" setup = [
     Fits, Modifiers, OptimFit,
 ] begin
+    using InferenceAdapters: uncertain
     using Random
 
     shift(d) = affine(d; scale = 1.5, shift = 0.5)
     data = rand(Xoshiro(1), shift(Gamma(3.0, 1.2)), 800)
-    fitted = optim_fit(shift(Gamma(2.0, 1.0)), data)
+    fitted = optim_fit(shift(uncertain(Gamma(2.0, 1.0))), data)
     @test MD.get_scale(fitted) == 1.5
     @test collect(params(MD.get_dist(fitted))) ≈ [3.0, 1.2] atol = 0.6
 
     # The effect trades off with the law, so only the fit itself is checked.
     data = rand(Xoshiro(4), modify(Weibull(1.6, 2.0), 0.7), 400)
     start = modify(Weibull(1.2, 1.5), 0.0)
-    fitted = optim_fit(start, data; method = NelderMead())
+    fitted = optim_fit(uncertain(start), data; method = NelderMead())
     @test MD.get_dist(fitted) isa Weibull
     @test loglikelihood(fitted, data) > loglikelihood(start, data)
 end
@@ -218,6 +222,7 @@ end
 @testitem "records of a modified law are scored in one call" setup = [
     Fits, Modifiers,
 ] begin
+    using InferenceAdapters: uncertain
     # A function effect has no closed form, so its integral is shared.
     law = Gamma(2.0, 1.5)
     integrated = modify(law, t -> -0.1 * exp(-t); link = identity)
@@ -232,7 +237,8 @@ end
         )
         @test InferenceAdapters._one_pass(d) == shared
         x = [row.value for row in estimated_rows(d)] .* 0.9
-        @test logdensity(to_logdensity(d, data), x) ≈
-            logdensity(to_logdensity(d, data; loglik = each), x)
+        free = uncertain(d)
+        @test logdensity(to_logdensity(free, data), x) ≈
+            logdensity(to_logdensity(free, data; loglik = each), x)
     end
 end

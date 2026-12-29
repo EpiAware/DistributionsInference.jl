@@ -4,19 +4,33 @@ const _Parts = NamedTuple{<:Any, <:Tuple{Any, Vararg}}
 
 # A distribution on its own is known in a model, and a part can be anything,
 # such as a table that a likelihood reads.
-_part_rows(::Distributions.UnivariateDistribution) = ()
 _part_rows(part) = _has_rows(part) ? estimated_rows(part) : ()
+_ready_part(part) = part
+_ready_part(parts::_Parts) = _Model(parts)
+_ready_part(d::Distributions.UnivariateDistribution) =
+    _is_all_known(d) ? _Known(d) : _ready(d)
+_is_all_known(d) = !_has_own_method(with_named_rows, d, []) &&
+    all(row -> _is_known(row.prior), named_rows(d))
+# A distribution that is taken as it is.
+struct _Known{D}
+    law::D
+end
+_part_rows(::_Known) = ()
+_scored(part::_Known) = part
+model_priors(::_Known) = Symbol[]
+Base.show(io::IO, part::_Known) = print(io, part.law)
 _has_rows(::_Parts) = true
 _has_rows(part) = _has_own_method(parameter_rows, part)
 _in_part(name, row) = merge(
     row, (; name = row.name === :value ? name : Symbol(name, ".", row.name))
 )
-estimated_rows(parts::_Parts) = map(
+_rows_of_parts(parts) = map(
     identity, NamedTuple[
         _in_part(name, row) for (name, part) in pairs(parts)
             for row in _part_rows(part)
     ]
 )
+estimated_rows(parts::_Parts) = _rows_of_parts(map(_ready_part, parts))
 parameter_rows(parts::_Parts) = estimated_rows(parts)
 
 function _set(parts::_Parts, changes)
@@ -51,8 +65,8 @@ struct _Model{P <: NamedTuple, A <: NamedTuple}
     parts::P
     at::A
 end
-function _Model(parts::_Parts)
-    n = 0
+function _Model(given::_Parts)
+    n, parts = 0, map(_ready_part, given)
     at = map(parts) do part
         k = sum(_row_length, _part_rows(part); init = 0)
         n += k
@@ -61,8 +75,8 @@ function _Model(parts::_Parts)
     return _Model(parts, at)
 end
 Base.show(io::IO, m::_Model) = print(io, m.parts)
-estimated_rows(m::_Model) = estimated_rows(m.parts)
-parameter_rows(m::_Model) = estimated_rows(m.parts)
+estimated_rows(m::_Model) = _rows_of_parts(m.parts)
+parameter_rows(m::_Model) = _rows_of_parts(m.parts)
 model_priors(m::_Model) = Symbol[
     _in_part(name, (; name = own)).name for (name, part) in pairs(m.parts)
         if m.at[name] !== nothing for own in model_priors(part)
@@ -73,6 +87,8 @@ _is_law(::NamedTuple) = true
 reconstruct_rows(m::_Model, x::AbstractVector) =
     map((part, at) -> _rebuilt_part(part, at, x), m.parts, m.at)
 _rebuilt_part(part, ::Nothing, x) = part
+_rebuilt_part(part::_Known, ::Nothing, x) = part.law
+_rebuilt_part(part::_Model, ::Nothing, x) = reconstruct_rows(part, x)
 _rebuilt_part(part, at, x) = reconstruct_rows(part, x[at])
 
 extra_prior_state(m::_Model) = map(m.parts, m.at) do part, at

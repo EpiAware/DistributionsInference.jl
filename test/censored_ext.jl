@@ -10,6 +10,7 @@ end
 @testitem "a censored delay has the rows of the delay" setup = [
     Fits, Censored,
 ] begin
+    using InferenceAdapters: uncertain
     unit = Uniform(0, 1)
     x = [3.0, 1.5]
     for wrap in (
@@ -36,7 +37,7 @@ end
         @test logpdf.(rebuilt, times) ≈ logpdf.(expected, times)
         @test_throws DimensionMismatch reconstruct_rows(d, [1.0])
         data = [1.0, 2.0]
-        @test logdensity(to_logdensity(d, data), x) ≈
+        @test logdensity(to_logdensity(uncertain(d), data), x) ≈
             sum(logpdf(r.prior, v) for (r, v) in zip(rows, x)) +
             sum(logpdf.(expected, data))
     end
@@ -62,7 +63,9 @@ end
     truth = Gamma(2.5, 1.2)
     censor(d) = double_interval_censored(d, Uniform(0, 1); interval = 1.0)
     data = rand(Xoshiro(3), censor(truth), 600)
-    fitted = optim_fit(censor(Gamma(2.0, 1.0)), data)
+    fitted = optim_fit(
+        InferenceAdapters.uncertain(censor(Gamma(2.0, 1.0))), data
+    )
     @test mean(get_dist(get_dist(fitted))) ≈ mean(truth) atol = 0.5
 
     tree(d) = sequential(:a => d, :b => LogNormal(0.8, 0.4))

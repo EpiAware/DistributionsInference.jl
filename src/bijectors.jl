@@ -322,7 +322,7 @@ It keeps the correlations that a summary of each parameter leaves out.
 The result is a [`ParameterDistribution`](@ref), which knows the names of its
 parameters.
 
-Give it to [`with_priors`](@ref) to use what one data set says about an object
+Give it to [`uncertain`](@ref) to use what one data set says about an object
 as the prior for a fit to another.
 
 The approximation is a normal distribution on the unconstrained scale, brought
@@ -372,7 +372,7 @@ chain = FlexiChain{Symbol}(4, 1, Dict(
     Parameter(:shape) => reshape(shape_draws, 4, 1),
     Parameter(:scale) => reshape(scale_draws, 4, 1)))
 law = to_parameter_distribution(leaf, chain)
-next = with_priors(leaf, law)
+next = InferenceAdapters.uncertain(leaf, law)
 InferenceAdapters.parameter_names(law), logpdf(law, [2.2, -1.0])
 
 # output
@@ -382,7 +382,7 @@ InferenceAdapters.parameter_names(law), logpdf(law, [2.2, -1.0])
 
 # See also
 - [`to_parameters`](@ref): the exact draws this fits over.
-- [`with_priors`](@ref): takes the result as a prior.
+- [`uncertain`](@ref): takes the result as a prior.
 "
 function to_parameter_distribution(obj, chain; kwargs...)
     _check_keywords(
@@ -398,7 +398,7 @@ parameter_rows(d::_AsDrawn) = parameter_rows(d.obj)
 estimated_rows(d::_AsDrawn) = estimated_rows(d.obj)
 _kind(d::_AsDrawn) = _kind(d.obj)
 _drawn_parameters(obj, chain; kwargs...) =
-    to_parameters(_AsDrawn(obj), chain; kwargs...)
+    to_parameters(_AsDrawn(_ready(obj)), chain; kwargs...)
 _drawn_parameters(prob::_Problem, draws::_RawDraws; kwargs...) =
     _drawn_parameters(
     template(prob), _parameter_draws(prob, draws); kwargs...

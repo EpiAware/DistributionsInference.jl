@@ -71,16 +71,24 @@ function _mark_calls(ex)
         error("@uncertain: `$ex` has to be inside a call or a block")
     marked = Expr(ex.head, map(_mark_argument, ex.args)...)
     ex.head === :call || return marked
-    given = Any[]
+    all_args = Any[]
     for a in ex.args[2:end]
-        Meta.isexpr(a, :parameters) ? append!(given, a.args) : push!(given, a)
+        Meta.isexpr(a, :parameters) ? append!(all_args, a.args) :
+            push!(all_args, a)
     end
-    any(_is_tilde, given) || return marked
-    pairs = [_is_setting(a) ? _line_pair(a) : _mark_calls(a) for a in given]
-    return Expr(:call, uncertain, _mark_calls(ex.args[1]), pairs...)
+    any(_is_tilde, all_args) || return marked
+    is_keyword(a) = Meta.isexpr(a, (:kw, :...))
+    keywords = map(_mark_calls, filter(is_keyword, all_args))
+    given = [
+        _is_tilde(a) ? _line_pair(a) : _mark_calls(a)
+            for a in all_args if !is_keyword(a)
+    ]
+    return Expr(
+        :call, uncertain, Expr(:parameters, keywords...),
+        _mark_calls(ex.args[1]), given...
+    )
 end
 _mark_argument(ex) = _is_tilde(ex) ? ex : _mark_calls(ex)
-_is_setting(ex) = _is_tilde(ex) || Meta.isexpr(ex, :kw)
 
 function _line_pair(ex)
     _is_tilde(ex) &&

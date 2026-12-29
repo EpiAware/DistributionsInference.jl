@@ -29,8 +29,7 @@ _n_estimable(d) = count(==(Val(true)), _estimable(d))
 
 @doc "
 
-Parameter rows for a univariate `Distributions.jl` law, every parameter
-estimated under a default prior.
+Parameter rows for a univariate `Distributions.jl` law.
 
 `parameter_rows(d)` returns one row per parameter for any law whose parameter
 ranges are known, such as `Normal`, `Gamma`,
@@ -38,11 +37,9 @@ ranges are known, such as `Normal`, `Gamma`,
 own fields with Greek letters spelt in Latin (`Gamma` is `:alpha` and `:theta`,
 `Normal` is `:mu` and `:sigma`, `Exponential` is `:theta`). Each row's `support`
 is the parameter's own admissible domain and its `prior` is
-[`default_prior`](@ref), so a distribution is fittable as it stands. A parameter
-that has to be an integer, such as the number of trials of a `Binomial`, is
-fixed. Use
-[`with_priors`](@ref) to override a prior, and [`reconstruct_rows`](@ref) to
-rebuild the family from a flat vector.
+[`default_prior`](@ref), which [`uncertain`](@ref)`(d)` gives it; a fit takes a
+parameter as known until then. One that has to be an integer, such as the number
+of trials of a `Binomial`, is always known.
 
 A law with an unknown range is an `ArgumentError`. Give its type a
 [`param_supports`](@ref) method, or implement `parameter_rows` and
@@ -66,7 +63,7 @@ rows = parameter_rows(Gamma(2.0, 1.0))
 ```
 
 # See also
-- [`with_priors`](@ref): override the default priors.
+- [`uncertain`](@ref): says which parameters are unknown.
 - [`reconstruct_rows`](@ref): rebuild the distribution from a flat vector.
 "
 function parameter_rows(d::Distributions.UnivariateDistribution)

@@ -13,18 +13,18 @@ end
     exported =
         filter(s -> Base.isexported(InferenceAdapters, s), all_names)
     @test sort(exported) == [
-        :InferenceAdapters, :parameter_rows, :with_priors,
+        :InferenceAdapters, :parameter_rows,
     ]
     @test sort(setdiff(all_names, exported)) == [
         Symbol("@uncertain"), :Cell, :FitLogDensity, :Level,
         :ParameterDistribution, :Priors, :Uncertain, :UnconstrainedLogDensity,
-        :WithPriors, :default_loglik, :default_prior, :estimated_rows,
+        :default_loglik, :default_prior, :estimated_rows,
         :extra_logprior, :extra_prior_state, :flat_priors, :from_inference,
-        :logdensity, :model_priors, :named_rows, :observations, :param_names,
+        :is_prior, :logdensity, :model_priors, :named_rows, :observations, :param_names,
         :param_supports, :parameter_names, :path_hint, :prior_limits, :priors,
         :reconstruct_rows, :reported_parameters, :template, :to_chain,
         :to_constrained, :to_logdensity, :to_parameter_distribution,
-        :to_parameters, :to_turing, :to_unconstrained, :to_wren, :uncertain,
+        :to_parameters, :to_turing, :to_unconstrained, :to_wren, :uncertain, :uncertain_specs,
         :value_paths, :with_named_rows,
     ]
 end
@@ -72,7 +72,7 @@ end
             () -> to_parameter_distribution(fixed_leaf, chain),
         )
     end
-    refusal = ["ArgumentError", "estimates nothing", "parameter_rows"]
+    refusal = ["ArgumentError", "has nothing to fit", "uncertain("]
     for call in Iterators.flatten((builds, Iterators.flatten(readbacks)))
         @test_throws refusal call()
     end
@@ -116,7 +116,7 @@ end
         """
         using InferenceAdapters, Distributions, Test
         using InferenceAdapters: from_inference, logdensity, param_supports,
-            to_logdensity, to_parameters
+            to_logdensity, to_parameters, uncertain
 
         struct Delay{T <: Real} <: ContinuousUnivariateDistribution
             mu::T
@@ -130,7 +130,8 @@ end
 
         y = [1.5, 2.0, 3.2]
         for law in (Delay, LogNormal)
-            prob = to_logdensity(law(0.0, 1.0), y; priors = false)
+            prob = to_logdensity(
+                uncertain(law(0.0, 1.0)), y; priors = false)
             @test logdensity(prob, [0.5, 0.8]) ≈
                 sum(logpdf.(LogNormal(0.5, 0.8), y))
             draws = [0.4 0.6; 0.7 0.9]
@@ -153,13 +154,14 @@ end
         """
         using InferenceAdapters, Distributions, ForwardDiff, Random, Test
         using Wren
-        using InferenceAdapters: from_inference, to_wren
-        model = to_wren(Gamma(2.0, 1.5), [1.5, 2.0, 3.2])
+        using InferenceAdapters: from_inference, to_wren, uncertain
+        delay = uncertain(Gamma(2.0, 1.5))
+        model = to_wren(delay, [1.5, 2.0, 3.2])
         chain = Wren.nuts(
             Xoshiro(1), model, 20, 1; adtype = Wren.AutoForwardDiff(),
             progress = false
         )
-        @test from_inference(Gamma(2.0, 1.5), chain, mean) isa Gamma
+        @test from_inference(delay, chain, mean) isa Gamma
         """
     )
 end
@@ -169,8 +171,8 @@ end
     @test run_alone(
         """
         using InferenceAdapters, Distributions, DynamicPPL, Test
-        model = InferenceAdapters.to_turing(
-            Gamma(2.0, 1.5), [1.5, 2.0, 3.2])
+        delay = InferenceAdapters.uncertain(Gamma(2.0, 1.5))
+        model = InferenceAdapters.to_turing(delay, [1.5, 2.0, 3.2])
         @test isfinite(DynamicPPL.logjoint(model, DynamicPPL.VarInfo(model)))
         """
     )

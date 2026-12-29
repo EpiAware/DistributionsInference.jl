@@ -105,16 +105,18 @@ end
 @testitem "a point too far out for the transform has no density" setup = [
     Fits,
 ] begin
+    using InferenceAdapters: uncertain
     using Bijectors
 
-    prob = to_logdensity(Gamma(2.0, 1.0), [1.0, 2.0]; unconstrained = true)
+    delay = uncertain(Gamma(2.0, 1.0))
+    prob = to_logdensity(delay, [1.0, 2.0]; unconstrained = true)
     # `exp` overflows to `Inf` or underflows to zero in one parameter.
     for z in ([800.0, 0.0], [-800.0, 0.0], [0.0, 800.0], [0.0, -800.0])
         @test logdensity(prob, z) == -Inf
     end
     # It is never `NaN` or high, whatever the family.
     for d in (Gamma(2.0, 1.0), LogNormal(0.5, 0.6), NegativeBinomial(2.0, 0.5))
-        prob = to_logdensity(d, [1, 2]; unconstrained = true)
+        prob = to_logdensity(uncertain(d), [1, 2]; unconstrained = true)
         for z in ([1.0, 800.0], [1.0, -800.0], [800.0, 1.0], [-800.0, -800.0])
             @test logdensity(prob, z) < -1.0e4
         end
@@ -159,9 +161,10 @@ end
 
 @testitem "draws on the unconstrained scale are read with their problem" setup =
     [Fits] begin
+    using InferenceAdapters: uncertain
     using Bijectors
 
-    template = Gamma(2.0, 1.0)
+    template = uncertain(Gamma(2.0, 1.0))
     prob = to_logdensity(template, [1.0, 2.0]; unconstrained = true)
     z = [0.7 -0.2 0.1; -0.1 0.3 0.4]
     natural = exp.(z)
@@ -204,10 +207,11 @@ end
 @testitem "values with no density are not read as a fit" setup = [
     Fits, OptimFit,
 ] begin
-    using ComposedDistributions: sequential, uncertain
+    using ComposedDistributions: sequential
+    using InferenceAdapters: uncertain
 
     # An optimiser stays where it starts when a record is impossible.
-    law = Gamma(2.0, 1.0)
+    law = uncertain(Gamma(2.0, 1.0))
     @test_throws ["not a fit", "record 2, -2.0", "Gamma(2.0, 1.0)"] optim_fit(
         law, [1.0, -2.0, 3.0]
     )
@@ -216,17 +220,19 @@ end
     @test_throws ["`theta` cannot be -1.0", "prior"] from_inference(
         prob, [2.0, -1.0]
     )
-    narrow = with_priors(law; alpha = Uniform(1.0, 3.0))
+    narrow = uncertain(law; alpha = Uniform(1.0, 3.0))
     @test_throws "`alpha` cannot be 4.0" from_inference(
         to_logdensity(narrow, data), [4.0, 1.0]
     )
     @test_throws "do not make a law" from_inference(
-        to_logdensity(Uniform(0.0, 9.0), data), [5.0, 1.0]
+        to_logdensity(uncertain(Uniform(0.0, 9.0)), data), [5.0, 1.0]
     )
     @test_throws "`loglik` or the extra prior" from_inference(
         to_logdensity(law, data; loglik = (d, y) -> -Inf), [2.0, 1.0]
     )
-    tree = uncertain(sequential(:a => law, :b => law))
+    tree = uncertain(
+        sequential(:a => Gamma(2.0, 1.0), :b => Gamma(2.0, 1.0))
+    )
     records = [(a = 1.0, b = 2.0), (a = 1.0, b = -2.0)]
     @test_throws ["record 2", "b = -2.0"] from_inference(
         to_logdensity(tree, records), [2.0, 1.0, 2.0, 1.0]

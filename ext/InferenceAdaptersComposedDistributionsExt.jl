@@ -395,6 +395,14 @@ function _settings_under(path, given, changed, used)
     end
 end
 
+const _WrappedTree = Union{
+    ComposedDistributions.TruncatedTree, ComposedDistributions._LoweredTime,
+}
+InferenceAdapters.named_rows(d::_WrappedTree) =
+    InferenceAdapters.named_rows(d.tree)
+InferenceAdapters.value_paths(d::_WrappedTree, row) =
+    InferenceAdapters.value_paths(d.tree, row)
+
 # A wrapper of a whole tree, and an uncertain delay, which is a tree of one
 # leaf.
 InferenceAdapters.with_named_rows(

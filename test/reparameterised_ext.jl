@@ -42,17 +42,20 @@ end
 @testitem "a negative binomial is fitted in its mean and dispersion" setup = [
     Fits, OptimFit,
 ] begin
+    using InferenceAdapters: uncertain
     using DynamicPPL, Random, ReparameterisedDistributions, Wren
 
     negbin(mean, dispersion) =
         reparameterise(NegativeBinomial; mean, dispersion)
     counts = rand(Xoshiro(7), negbin(1.8, 0.6), 2000)
-    fitted = optim_fit(negbin(1.0, 1.0), counts; method = NelderMead())
+    fitted = optim_fit(
+        uncertain(negbin(1.0, 1.0)), counts; method = NelderMead()
+    )
     @test typeof(fitted) == typeof(negbin(1.0, 1.0))
     @test params(fitted)[1] ≈ 0.6 rtol = 0.3
     @test params(fitted)[2] ≈ 1.8 rtol = 0.15
 
-    template, few, x = negbin(1.5, 0.8), [0, 1, 3, 0, 2, 5], [0.9, 1.7]
+    template, few, x = uncertain(negbin(1.5, 0.8)), [0, 1, 3, 0, 2, 5], [0.9, 1.7]
     prob = to_logdensity(template, few)
     expected = logdensity(prob, x)
     priors = [r.prior for r in parameter_rows(template)]

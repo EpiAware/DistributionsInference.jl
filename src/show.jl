@@ -1,26 +1,4 @@
-# A template with priors and a log density print as the call that builds them,
-# on one line.
-
-function Base.show(io::IO, w::WithPriors)
-    chosen = [
-        row.name => row.prior for (row, own) in
-            zip(w.rows, parameter_rows(w.obj)) if row.prior != own.prior &&
-            !any(joint -> row.name in joint.names, w.joint)
-    ]
-    # A name with a dot is not a keyword.
-    is_keyword((name, _)) = Base.isidentifier(name)
-    print(io, "with_priors(", w.obj)
-    foreach(joint -> print(io, ", ", _joint_text(joint)), w.joint)
-    for (name, prior) in Iterators.filter(!is_keyword, chosen)
-        print(io, ", ", repr(name), " => ", prior)
-    end
-    separator = "; "
-    for (name, prior) in Iterators.filter(is_keyword, chosen)
-        print(io, separator, name, " = ", prior)
-        separator = ", "
-    end
-    return print(io, ")")
-end
+# A log density prints as the call that builds it, on one line.
 
 Base.show(io::IO, prob::FitLogDensity) = _show_problem(io, prob, false)
 Base.show(io::IO, prob::UnconstrainedLogDensity) =
@@ -32,14 +10,6 @@ function Base.show(io::IO, law::ParameterDistribution)
 end
 Base.show(io::IO, ::MIME"text/plain", law::ParameterDistribution) =
     show(io, law)
-# The law, with the name that its parameters are under.
-function _joint_text((; law, names))
-    outer = chopsuffix(
-        string(first(names)), string(first(parameter_names(law)))
-    )
-    return isempty(outer) ? "$law" : "$(repr(Symbol(chop(outer)))) => $law"
-end
-
 # The records are counted and not listed.
 _data_text(data::AbstractArray) = _count(length(data), "record")
 _data_text(data::NamedTuple{<:Any, <:Tuple{Vararg{AbstractVector}}}) =
@@ -64,8 +34,7 @@ function _show_problem(io, prob, unconstrained)
     return print(io, ")")
 end
 
-# At the prompt the parameters follow, each with its prior. One that equals the
-# default for its row is marked, whoever chose it.
+# At the prompt the parameters follow, each with its prior.
 Base.show(io::IO, ::MIME"text/plain", prob::FitLogDensity) =
     _show_parameters(io, prob, prob)
 Base.show(io::IO, ::MIME"text/plain", prob::UnconstrainedLogDensity) =
@@ -97,7 +66,7 @@ function _show_parameters(io, shown, prob)
 end
 
 _joints(obj) = ()
-_joints(w::WithPriors) = (w.joint..., _joints(w.obj)...)
+_joints(u::UncertainModel) = u.joint
 _source_text(law) = "$law"
 _source_text(law::ParameterDistribution) =
     "joint prior from $(law.ndraws) draws"
@@ -112,7 +81,7 @@ function _prior_text(row, (; priors))
     end
     return "~ $(row.prior)" * (_is_default(row) ? "  (default)" : "")
 end
-_is_default(row) = row.support !== nothing && row.prior == default_prior(row)
+_is_default(row) = get(row, :default, false)
 
 function _one_line(io, text, width)
     line = replace(text, r"\s*\n\s*" => " ")

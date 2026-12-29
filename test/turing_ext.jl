@@ -54,10 +54,11 @@ end
         DynamicPPL.@addlogprob! -abs2(mean(law) - 3)
         return law
     end
-    fit = to_turing(Gamma(2.0, 1.0), data)
+    law = InferenceAdapters.uncertain(Gamma(2.0, 1.0))
+    fit = to_turing(law, data)
     ldf = DynamicPPL.LogDensityFunction(shifted(fit))
     score(x) = LogDensityProblems.logdensity(ldf, x)
-    fitted = logdensity(to_logdensity(Gamma(2.0, 1.0), data), [2.3, 1.1])
+    fitted = logdensity(to_logdensity(law, data), [2.3, 1.1])
     @test score([2.3, 1.1]) ≈ fitted - abs2(2.3 * 1.1 - 3)
     @test score([-2.3, 1.1]) == -Inf
 end

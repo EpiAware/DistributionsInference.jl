@@ -1,0 +1,234 @@
+# A distribution with unknown parameters, which goes wherever a delay does: into
+# a tree, a convolution or a scaling.
+
+@doc "
+
+A distribution some of whose parameters are unknown, each with a prior.
+
+[`uncertain`](@ref) and [`@uncertain`](@ref) make one from a distribution.
+A draw from it draws the unknown parameters first.
+It has no density, distribution function, quantile or moment, as those need a
+value for every parameter; a fit gives them one.
+It prints as it is written with [`@uncertain`](@ref).
+
+# Fields
+- `template`: the distribution, with every value that is known. The unknown ones
+  have the value that a fit starts from.
+- `specs`: a `NamedTuple` with the prior of each unknown parameter, in the order
+  that `template` has them.
+"
+struct Uncertain{V <: Distributions.ValueSupport, L, S <: NamedTuple} <:
+    Distributions.UnivariateDistribution{V}
+    template::L
+    specs::S
+
+    function Uncertain(template::L, specs::S) where {L, S <: NamedTuple}
+        isempty(specs) && throw(
+            ArgumentError(
+                "nothing in $template is unknown; use it as it is"
+            )
+        )
+        return new{_support_kind(L), L, S}(template, specs)
+    end
+end
+_support_kind(
+    ::Type{<:Distributions.Distribution{<:Any, V}}
+) where {V} = V
+_support_kind(::Type{L}) where {L} =
+    eltype(L) <: Integer ? Distributions.Discrete : Distributions.Continuous
+
+# A prior that nobody chose, so that a list of priors can say so.
+struct DefaultPrior{D}
+    law::D
+end
+_law_of_spec(spec) = spec
+_law_of_spec(spec::DefaultPrior) = spec.law
+Base.show(io::IO, spec::DefaultPrior) = print(io, spec.law)
+
+@doc "
+
+Whether something can be the prior of one unknown number.
+
+It is `true` for a univariate distribution.
+A package adds a method for a spec of its own, such as a pool that several
+parameters share.
+
+# Arguments
+- `x`: what is given as a prior.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions
+
+InferenceAdapters.is_prior(Normal()), InferenceAdapters.is_prior(1.0)
+
+# output
+
+(true, false)
+```
+"
+is_prior(x) = false
+is_prior(::Distributions.UnivariateDistribution) = true
+
+@doc "
+
+The priors of the unknown parameters of a distribution, by name.
+
+`uncertain_specs(d)` is a `NamedTuple` for a distribution that
+[`uncertain`](@ref) made, also inside a wrapper such as a truncation, and
+`nothing` for any other.
+
+# Arguments
+- `d`: the distribution.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions
+using InferenceAdapters: @uncertain, uncertain_specs
+
+uncertain_specs(@uncertain Gamma(alpha ~ LogNormal(0.7, 0.2), theta = 1.0))
+
+# output
+
+(alpha = LogNormal(0.7, 0.2),)
+```
+"
+function uncertain_specs(d)
+    inner = _inner(d)
+    return inner === nothing ? nothing : uncertain_specs(inner)
+end
+uncertain_specs(d::Uncertain) = d.specs
+
+# --- The fit protocol ---------------------------------------------------------
+
+function _with_specs(rows, specs, field = (;))
+    return map(collect(rows)) do row
+        spec = get(specs, row.name, nothing)
+        spec === nothing && return row
+        default = haskey(field, :default) ?
+            (; default = spec isa DefaultPrior) : (;)
+        return (; row..., prior = _law_of_spec(spec), default...)
+    end
+end
+parameter_rows(d::Uncertain) = _with_specs(
+    [merge(row, (; prior = nothing)) for row in parameter_rows(d.template)],
+    d.specs
+)
+estimated_rows(d::Uncertain) =
+    filter(row -> haskey(d.specs, row.name), parameter_rows(d))
+_flat_length(d::Uncertain) = length(d.specs)
+_kind(d::Uncertain) = _kind(d.template)
+_is_unresolved(::Uncertain) = true
+
+# The estimated values are written over those of the template, as Enzyme cannot
+# follow a choice between the two for each one.
+function reconstruct_rows(d::Uncertain, x::AbstractVector)
+    length(x) == length(d.specs) || throw(
+        DimensionMismatch(
+            "$(_kind(d)) has $(length(d.specs)) unknown parameter(s), got " *
+                "a flat vector of length $(length(x))"
+        )
+    )
+    names, values = _names_and_values(d.template)
+    full = Vector{promote_type(eltype(values), eltype(x))}(values)
+    k = 0
+    for (i, name) in enumerate(names)
+        haskey(d.specs, name) || continue
+        k += 1
+        full[i] = x[k]
+    end
+    return reconstruct_rows(d.template, full)
+end
+# What `reconstruct_rows` of a distribution takes, in its order.
+function _names_and_values(d)
+    inner = _inner(d)
+    inner === nothing || return _names_and_values(inner)
+    _is_family(d) || return _names_and_values_of_rows(d)
+    estimable = _estimable(d)
+    return (
+        _only_estimable(param_names(d), estimable),
+        float(collect(_only_estimable(Distributions.params(d), estimable))),
+    )
+end
+function _names_and_values_of_rows(d)
+    rows = estimated_rows(d)
+    return [row.name for row in rows], Float64[row.value for row in rows]
+end
+_only_estimable(::Tuple{}, ::Tuple{}) = ()
+_only_estimable(x::Tuple, keep::Tuple{Val{true}, Vararg}) =
+    (first(x), _only_estimable(Base.tail(x), Base.tail(keep))...)
+_only_estimable(x::Tuple, keep::Tuple{Val{false}, Vararg}) =
+    _only_estimable(Base.tail(x), Base.tail(keep))
+
+# --- As a distribution --------------------------------------------------------
+
+Base.eltype(::Type{<:Uncertain{<:Any, L}}) where {L} = eltype(L)
+Distributions.params(d::Uncertain) = Distributions.params(d.template)
+Base.minimum(d::Uncertain) = minimum(d.template)
+Base.maximum(d::Uncertain) = maximum(d.template)
+Distributions.insupport(d::Uncertain, x::Real) =
+    Distributions.insupport(d.template, x)
+Distributions.sampler(d::Uncertain) = d
+Base.rand(rng::Random.AbstractRNG, d::Uncertain) = rand(
+    rng, reconstruct_rows(
+        d, [rand(rng, _law_of_spec(spec)) for spec in values(d.specs)]
+    )
+)
+EpiAwareADTools.map_params(g::G, d::Uncertain) where {G} =
+    Uncertain(EpiAwareADTools.map_params(g, d.template), d.specs)
+
+@noinline _throw_unknown(d, f) = throw(
+    ArgumentError(
+        "`$f` needs a value for every parameter, and in $d " *
+            "$(join(("`$name`" for name in keys(d.specs)), ", ")) " *
+            "$(length(d.specs) == 1 ? "is" : "are") unknown. Fit it, or set " *
+            "each with `uncertain(d; $(first(keys(d.specs))) = value)`"
+    )
+)
+for f in (:logpdf, :pdf, :cdf, :logcdf, :ccdf, :logccdf, :quantile)
+    @eval Distributions.$f(d::Uncertain, ::Real) = _throw_unknown(d, $(QuoteNode(f)))
+end
+# These would answer from the range of the template alone.
+for f in (:logpdf, :pdf, :cdf, :logcdf, :ccdf, :logccdf)
+    @eval EpiAwareADTools.$(Symbol(f, :_ad_safe))(d::Uncertain, ::Real) =
+        _throw_unknown(d, $(QuoteNode(f)))
+end
+for f in (:mean, :var, :std)
+    @eval Distributions.$f(d::Uncertain) = _throw_unknown(d, $(QuoteNode(f)))
+end
+
+# `truncated` and `censored` need a distribution function, so they go inside.
+for f in (:truncated, :censored)
+    @eval begin
+        Distributions.$f(d::Uncertain, lower::T, upper::T) where {T <: Real} =
+            Uncertain(Distributions.$f(d.template, lower, upper), d.specs)
+        Distributions.$f(d::Uncertain, lower::Real, ::Nothing) =
+            Uncertain(Distributions.$f(d.template, lower, nothing), d.specs)
+        Distributions.$f(d::Uncertain, ::Nothing, upper::Real) =
+            Uncertain(Distributions.$f(d.template, nothing, upper), d.specs)
+        Distributions.$f(d::Uncertain, ::Nothing, ::Nothing) = d
+    end
+end
+
+Base.:(==)(a::Uncertain, b::Uncertain) =
+    a.template == b.template && a.specs == b.specs
+Base.hash(d::Uncertain, h::UInt) =
+    hash(d.specs, hash(d.template, hash(:Uncertain, h)))
+
+# As it is written in `@uncertain`, where the template is a call by name.
+function Base.show(io::IO, d::Uncertain)
+    if _is_family(d.template)
+        print(io, nameof(typeof(d.template)), "(")
+        named = zip(param_names(d.template), Distributions.params(d.template))
+        texts = map(collect(named)) do (name, value)
+            haskey(d.specs, name) ? "$name ~ $(d.specs[name])" :
+                "$name = $value"
+        end
+        return print(io, join(texts, ", "), ")")
+    end
+    d.template isa _Number &&
+        return print(io, "uncertain($(d.template), $(d.specs.value))")
+    texts = ["$name = $spec" for (name, spec) in pairs(d.specs)]
+    return print(io, "uncertain($(d.template); $(join(texts, ", ")))")
+end
+Base.show(io::IO, ::MIME"text/plain", d::Uncertain) = show(io, d)

@@ -46,6 +46,7 @@ end
 end
 
 @testitem "the parameters of a prior can be differentiated" setup = [Fits] begin
+    using InferenceAdapters: uncertain
     using ForwardDiff
 
     # The number type of the prior is wider than that of the flat vector.
@@ -66,7 +67,9 @@ end
 
     # The bound of a prior moves its density, one over the bound.
     function bounded(bound)
-        d = with_priors(Gamma(2.0, 1.0); alpha = Uniform(0.0, bound))
+        d = uncertain(
+            Gamma(2.0, 1.0); alpha = Uniform(0.0, bound), theta = Exponential()
+        )
         return logdensity(to_logdensity(d, [1.0, 2.0]), [1.5, 1.0])
     end
     @test ForwardDiff.derivative(bounded, 3.5) ≈ -1 / 3.5
@@ -217,7 +220,8 @@ end
 
     # Integer records.
     counts = [0, 2, 2, 0, 1, 0, 2]
-    law, x = NegativeBinomial(1.5, 0.4), [1.2, 0.6]
+    law = InferenceAdapters.uncertain(NegativeBinomial(1.5, 0.4))
+    x = [1.2, 0.6]
     @test logdensity(to_logdensity(law, counts), x) ≈
         logdensity(to_logdensity(law, counts; loglik = each), x)
 end
@@ -304,11 +308,12 @@ end
 end
 
 @testitem "a value outside its range scores -Inf" setup = [Fits] begin
+    using InferenceAdapters: uncertain
     using DynamicPPL, ForwardDiff, Wren
 
     # A prior that is wider than the range of a shape.
-    wide = with_priors(
-        Gamma(2.0, 2.0); alpha = Normal(2.0, 2.0)
+    wide = uncertain(
+        Gamma; alpha = Normal(2.0, 2.0), theta = Exponential(2.0)
     )
     prob = to_logdensity(wide, data)
     turing = DynamicPPL.LogDensityFunction(to_turing(wide, data))
@@ -330,22 +335,24 @@ end
 
     # At the end of a range the law may not exist, or it may.
     for (count, expected) in ((0, 0.0), (1, -Inf))
-        counts = to_logdensity(Poisson(1.0), [count])
+        counts = to_logdensity(uncertain(Poisson(1.0)), [count])
         @test logdensity(counts, [0.0]) ==
             logpdf(only(counts.flat_priors), 0.0) + expected
     end
     for d in (Gamma(2.0, 1.0), Weibull(2.0, 1.0), Normal(2.0, 1.0))
-        @test logdensity(to_logdensity(d, [0.2, 0.4]), [1.0, 0.0]) == -Inf
+        prob = to_logdensity(uncertain(d), [0.2, 0.4])
+        @test logdensity(prob, [1.0, 0.0]) == -Inf
     end
     # No spread, with an observation at the mean.
-    @test logdensity(to_logdensity(Normal(0.0, 1.0), [0.3]), [0.3, 0.0]) == -Inf
+    prob = to_logdensity(uncertain(Normal(0.0, 1.0)), [0.3])
+    @test logdensity(prob, [0.3, 0.0]) == -Inf
 end
 
 @testitem "a Uniform with crossed bounds scores -Inf" setup = [Fits] begin
     using ComposedDistributions, DynamicPPL, Wren
 
     data = [1.0, 2.0]
-    uniform = Uniform(0.0, 3.0)
+    uniform = InferenceAdapters.uncertain(Uniform(0.0, 3.0))
     prob = to_logdensity(uniform, data)
     @test isfinite(logdensity(prob, [0.0, 3.0]))
     @test logdensity(prob, [2.0, 1.0]) == -Inf
@@ -357,9 +364,10 @@ end
     end
     @test Wren.logjoint(to_wren(uniform, data), values) == -Inf
 
-    leaf = uncertain(uniform; a = Normal(0.0, 2.0), b = Normal(5.0, 2.0))
-    tree = sequential(:x => leaf, :y => LogNormal(0.0, 1.0))
-    @test logdensity(to_logdensity(leaf, [0.3]), [3.0, 1.0]) == -Inf
+    tree = InferenceAdapters.uncertain(
+        sequential(:x => Uniform(0.0, 3.0), :y => LogNormal(0.0, 1.0)),
+        :x => (; a = Normal(0.0, 2.0), b = Normal(5.0, 2.0))
+    )
     @test logdensity(to_logdensity(tree, [[0.3, 1.0]]), [3.0, 1.0]) == -Inf
 end
 
@@ -391,7 +399,7 @@ end
 @testitem "no data gives the prior" setup = [Fits] begin
     using Bijectors, ForwardDiff
 
-    d, x = Gamma(2.0, 1.0), [1.5, 0.7]
+    d, x = InferenceAdapters.uncertain(Gamma(2.0, 1.0)), [1.5, 0.7]
     prior(x) = sum(logpdf(r.prior, v) for (r, v) in zip(parameter_rows(d), x))
     prob = to_logdensity(d, Float64[])
     @test @inferred(logdensity(prob, x)) ≈ prior(x)
@@ -408,8 +416,9 @@ end
 end
 
 @testitem "a record that cannot be scored is named" setup = [Fits] begin
-    law = Gamma(2.0, 1.0)
-    for obj in (law, with_priors(law; theta = nothing))
+    using InferenceAdapters: uncertain
+    law = uncertain(Gamma(2.0, 1.0))
+    for obj in (law, uncertain(law; theta = 1.0))
         @test_throws ["record 2", "missing", "Gamma"] to_logdensity(
             obj, [1.0, missing]
         )
@@ -433,7 +442,11 @@ end
         [row(:shape, d.shape, shape_prior)]
     InferenceAdapters.reconstruct_rows(::MissingLeaf, x::AbstractVector) =
         MissingLeaf(x[1])
-    for obj in (MissingLeaf(2.0), with_priors(MissingLeaf(2.0)))
+    for obj in (
+            MissingLeaf(2.0), uncertain(
+                MissingLeaf(2.0); shape = Exponential()
+            ),
+        )
         prob = to_logdensity(obj, [1.0, missing])
         @test isfinite(logdensity(prob, [2.0]))
     end
@@ -473,9 +486,7 @@ end
     turing_score(model) = LogDensityProblems.logdensity(
         DynamicPPL.LogDensityFunction(model), x
     )
-    wider = with_priors(
-        d; x = product_distribution(fill(LogNormal(0.0, 2.0), 2))
-    )
+    wider = InferenceAdapters.uncertain(d; x = LogNormal(0.0, 2.0))
     shift = sum(logpdf.(LogNormal(0.0, 2.0), x)) - prior
     for (obj, total) in ((d, expected), (wider, expected + shift))
         @test @inferred(default_loglik(obj)) isa Function

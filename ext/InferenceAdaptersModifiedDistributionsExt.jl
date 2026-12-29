@@ -249,8 +249,8 @@ end
 
 function InferenceAdapters.named_rows(d::AbstractModifiedDistribution)
     own = map(vcat(_effect_rows(_effect_layer(d)), _extra_rows(d))) do row
-        row.prior === nothing || return (; row..., default = true)
-        (; row..., prior = row.value, fixed = true)
+        known = merge(row, (; prior = row.value))
+        row.prior === nothing ? (; known..., fixed = true) : known
     end
     return vcat(
         collect(InferenceAdapters._named_rows_of_part(_native(d))), own

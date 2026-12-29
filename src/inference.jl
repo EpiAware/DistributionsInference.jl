@@ -93,7 +93,8 @@ end
 # Reduce each estimated row's selected draws by `summary`, then
 # `reconstruct_rows` once: the plug-in used by the 3-argument
 # `from_inference`.
-function _reconstruct_summary(obj, chain::_DrawColumns, summary, idx)
+function _reconstruct_summary(given, chain::_DrawColumns, summary, idx)
+    obj = _ready(given)
     rows = estimated_rows(obj)
     vals = [
         _summarise(summary, vec(_chain_column(chain, row.name))[idx])
@@ -307,6 +308,7 @@ function from_inference(
     _check_keywords(
         :from_inference, kwargs, (:draws, :nchains, :rng, :each)
     )
+    _require_estimated(:from_inference, obj)
     return from_inference(
         obj, _draw_columns(obj, raw; nchains = nchains), reduction;
         draws = draws, rng = rng, each = each
@@ -392,10 +394,11 @@ to_parameters(leaf, chain)
   this function.
 "
 function to_parameters(
-        obj, chain::_DrawColumns;
+        given, chain::_DrawColumns;
         draws = nothing, rng = Random.default_rng(), kwargs...
     )
     _check_keywords(:to_parameters, kwargs, (:draws, :rng))
+    obj = _ready(given)
     _require_estimated(:to_parameters, obj)
     idx = _resolve_pooled_draws(_pooled_ndraws(chain), draws, rng)
     rows = estimated_rows(obj)
@@ -466,6 +469,7 @@ function to_parameters(
         draws = nothing, nchains::Int = 1, rng = Random.default_rng(), kwargs...
     )
     _check_keywords(:to_parameters, kwargs, (:draws, :nchains, :rng))
+    _require_estimated(:to_parameters, obj)
     return to_parameters(
         obj, _draw_columns(obj, raw; nchains = nchains);
         draws = draws, rng = rng

@@ -229,7 +229,8 @@ struct _DrawColumns
     columns::Dict{Symbol, Matrix}
 end
 
-function _draw_columns(obj, draws; nchains::Int = 1)
+function _draw_columns(given, draws; nchains::Int = 1)
+    obj = _ready(given)
     nchains >= 1 || throw(
         ArgumentError(
             "to_chain: nchains must be >= 1, got $nchains"
@@ -276,7 +277,8 @@ _pooled_ndraws(draws::_DrawColumns) = draws.niters * draws.nchains
 # `from_inference`.
 # Materialises each estimated row's column once, so this stays O(niter)
 # rather than re-extracting every column per draw.
-function _reconstruct_pooled(obj, chain::_DrawColumns, idx)
+function _reconstruct_pooled(given, chain::_DrawColumns, idx)
+    obj = _ready(given)
     rows = estimated_rows(obj)
     cols = [vec(_chain_column(chain, row.name)) for row in rows]
     return [

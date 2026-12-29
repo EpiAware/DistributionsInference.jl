@@ -42,10 +42,10 @@ delay = uncertain(Gamma; alpha = LogNormal(0.7, 0.2), theta = 1.0)
 "
 function named_rows(obj)
     inner = _inner(obj)
-    inner === nothing || return named_rows(inner)
+    inner === nothing || return _named_rows_of_part(inner)
     free = Set(row.name for row in estimated_rows(obj))
     # The numbers of a plain distribution are known until they get a prior.
-    known = obj isa Distributions.UnivariateDistribution && _is_family(obj)
+    known = _is_plain(obj)
     return map(collect(parameter_rows(obj))) do row
         row.name in free ||
             return (; row..., prior = row.value, fixed = true)
@@ -53,6 +53,11 @@ function named_rows(obj)
         return (; row..., default = true)
     end
 end
+
+# Whether the numbers of an object are known unless they are given a prior,
+# whatever prior its rows have.
+_is_plain(obj) = false
+_is_plain(d::Distributions.UnivariateDistribution) = _is_family(d)
 
 @doc "
 
@@ -91,25 +96,53 @@ with_named_rows(obj, rows) = throw(
     ArgumentError("$(_kind(obj)) has no method of `with_named_rows`")
 )
 
+# A number that can have a prior, such as the seeds of an outbreak.
+struct _Number
+    value::Float64
+end
+
 # --- The wrapper --------------------------------------------------------------
 
-@doc "
-
-An object with the priors and known values that [`uncertain`](@ref) gave it.
-
-# Fields
-- `obj`: the object.
-- `given`: its named rows and the setting of each value, for [`priors`](@ref).
-- `free`: the rows that a fit estimates.
-- `held`: the values that are known, or `nothing` where there are none.
-- `joint`: the joint priors, each with where its parameters are.
-"
-struct Uncertain{O, G, F, H, J <: Tuple}
+# Any other object with the priors and known values that `uncertain` gave it, and
+# what a fit makes of a distribution with unknown parameters.
+#
+# - `obj`: the object.
+# - `given`: its named rows and the setting of each value, for `priors`.
+# - `free`: the rows that a fit estimates.
+# - `held`: the values that are known, or `nothing` where there are none.
+# - `joint`: the joint priors, each with where its parameters are.
+struct UncertainModel{O, G, F, H, J <: Tuple}
     obj::O
     given::G
     free::F
     held::H
     joint::J
+end
+
+# The parameters of an object that are held at a value. `values` is a whole flat
+# vector of the object, and `free` is where the values left to estimate go.
+struct _HeldValues{T}
+    values::Vector{T}
+    free::Vector{Int}
+end
+
+# The flat vector of the wrapped object.
+_with_held(::Nothing, x) = x
+function _with_held(held::_HeldValues, x)
+    (; values, free) = held
+    length(x) == length(free) || throw(
+        DimensionMismatch(
+            "flat vector has length $(length(x)) but $(length(free)) " *
+                "parameter value(s) are estimated"
+        )
+    )
+    # Choosing between `values` and `x` for each entry is more than Enzyme can
+    # follow, so the estimated ones are written over a copy.
+    full = Vector{promote_type(eltype(values), eltype(x))}(values)
+    for (i, value) in zip(free, x)
+        full[i] = value
+    end
+    return full
 end
 
 # Rows that a problem keeps for reading results and printing, and not for its
@@ -121,24 +154,30 @@ end
 _rows_of(rows) = rows
 _rows_of(aside::_Aside) = aside.rows
 _scored(obj) = obj
-_scored(u::Uncertain) =
-    Uncertain(u.obj, nothing, _Aside(_rows_of(u.free)), u.held, u.joint)
+_scored(u::UncertainModel) =
+    UncertainModel(
+    u.obj, _Aside(_rows_of(u.given)), _Aside(_rows_of(u.free)), u.held, u.joint
+)
 
-parameter_rows(u::Uncertain) = _rows_of(u.free)
-estimated_rows(u::Uncertain) = _rows_of(u.free)
-reconstruct_rows(u::Uncertain, x::AbstractVector) =
+parameter_rows(u::UncertainModel) = _rows_of(u.free)
+estimated_rows(u::UncertainModel) = _rows_of(u.free)
+reconstruct_rows(u::UncertainModel, x::AbstractVector) =
     reconstruct_rows(u.obj, _with_held(u.held, x))
-extra_prior_state(u::Uncertain) = extra_prior_state(u.obj)
-default_loglik(u::Uncertain) = default_loglik(u.obj)
-model_priors(u::Uncertain) = model_priors(u.obj)
-extra_logprior(u::Uncertain, law, x, state) =
+extra_prior_state(u::UncertainModel) = extra_prior_state(u.obj)
+default_loglik(u::UncertainModel) = default_loglik(u.obj)
+model_priors(u::UncertainModel) = model_priors(u.obj)
+extra_logprior(u::UncertainModel, law, x, state) =
     _joint_logprior(u.joint, x) + _own_extra(u.joint, u, law, x, state)
-_kind(u::Uncertain) = _kind(u.obj)
-_check_records(u::Uncertain, data::AbstractVector) = _check_records(u.obj, data)
-_prepare_default_loglik_data(u::Uncertain, data) =
+_kind(u::UncertainModel) = _kind(u.obj)
+_check_records(u::UncertainModel, data::AbstractVector) = _check_records(u.obj, data)
+_prepare_default_loglik_data(u::UncertainModel, data) =
     _prepare_default_loglik_data(u.obj, data)
+# A joint prior over all that is unknown is the whole prior.
+_own_extra(::Tuple{_JointPrior{true}}, u, law, x, state) = false
+_own_extra(joint, u, law, x, state) =
+    extra_logprior(u.obj, law, _with_held(u.held, x), state)
 # The object may need every parameter, so the known ones go in too.
-function reported_parameters(u::Uncertain, draws)
+function reported_parameters(u::UncertainModel, draws)
     _has_own_method(reported_parameters, u.obj, draws) || return draws
     u.held === nothing && return reported_parameters(u.obj, draws)
     free = [draws[row.name] for row in estimated_rows(u)]
@@ -155,9 +194,8 @@ function reported_parameters(u::Uncertain, draws)
     known = Tuple(setdiff(names, [row.name for row in estimated_rows(u)]))
     return Base.structdiff(reported, NamedTuple{known}(known))
 end
-_concrete_field_candidates(::Type{<:Uncertain{O}}, rows) where {O} =
+_concrete_field_candidates(::Type{<:UncertainModel{O}}, rows) where {O} =
     _concrete_field_candidates(O, rows)
-Base.show(io::IO, u::Uncertain) = print(io, u.obj)
 
 # --- What is given ------------------------------------------------------------
 
@@ -181,26 +219,29 @@ function _given(obj)
         [each(get(row, :default, false), row) for row in rows], []
     )
 end
-_given(u::Uncertain) = _Given(
-    u.given.rows, map(copy, u.given.settings), map(copy, u.given.defaults),
-    copy(u.given.shared)
-)
-named_rows(u::Uncertain) = _with_settings(u.given)
-# The rows of a part, which its container cannot build again.
+function _given(u::UncertainModel)
+    (; rows, settings, defaults, shared) = _rows_of(u.given)
+    return _Given(rows, map(copy, settings), map(copy, defaults), copy(shared))
+end
+named_rows(u::UncertainModel) = _with_settings(_rows_of(u.given))
+# The rows of a part. Its container takes what the part estimates and no more.
 function _named_rows_of_part(part)
-    rows = named_rows(part)
-    _has_own_method(with_named_rows, part, rows) || return rows
-    return map(rows) do row
-        _is_known(row.prior) ? (; row..., fixed = true) : row
+    taken = Set(row.name for row in estimated_rows(part))
+    return map(collect(named_rows(part))) do row
+        _is_known(row.prior) && !(row.name in taken) ?
+            (; row..., fixed = true) : row
     end
 end
 _is_fixed_row(row) = get(row, :fixed, false)
 _is_together_row(row) = get(row, :together, false)
+named_rows(d::Uncertain) =
+    _with_specs(named_rows(d.template), d.specs, (; default = true))
 _unwrapped(obj) = obj
-_unwrapped(u::Uncertain) = u.obj
+_unwrapped(d::Uncertain) = d.template
+_unwrapped(u::UncertainModel) = u.obj
 
 _flat_simplex(value) = Distributions.Dirichlet(ones(length(value)))
-_is_known(setting) = setting isa Union{Real, AbstractVector{<:Real}}
+_is_known(setting) = setting isa Union{Real, AbstractArray{<:Real}}
 
 function _set_value!(given, (r, i), setting; default = false)
     given.settings[r][i] = setting
@@ -222,8 +263,10 @@ end
 
 # To the object, which may build itself again, or to the wrapper around it.
 function _finish(obj, given)
-    _has_own_method(with_named_rows, obj, given.rows) ||
-        return _wrap(obj, given)
+    if !_has_own_method(with_named_rows, obj, given.rows)
+        law = _uncertain_law(obj, given)
+        return law === nothing ? _wrap(obj, given) : law
+    end
     isempty(given.shared) &&
         return with_named_rows(obj, _with_settings(given))
     # The wrapper has the joint priors, and inside it the object has to
@@ -250,9 +293,69 @@ function _finish(obj, given)
         settings[r][i] = _Shared()
     end
     u = _wrap(inside, _Given(rows, settings, [], shared))
-    return Uncertain(inside, given, u.free, u.held, u.joint)
+    return UncertainModel(inside, given, u.free, u.held, u.joint)
 end
 
+# A distribution prints as it is written, and its problem does too.
+function Base.show(io::IO, u::UncertainModel)
+    law = _uncertain_law(u.obj, _rows_of(u.given))
+    return print(io, law === nothing ? u.obj : law)
+end
+
+# A distribution with its new values, and with the priors of the unknown ones.
+# It is `nothing` where a distribution cannot say all that is given: a joint
+# prior, a prior for an array, or known values in a type that has priors of its
+# own for them.
+_uncertain_law(obj, given) = nothing
+function _uncertain_law(
+        d::Union{Distributions.UnivariateDistribution, _Number}, given
+    )
+    isempty(given.shared) || return nothing
+    rows = filter(!_is_fixed_row, given.rows)
+    all(row -> row.value isa Real, rows) || return nothing
+    settings = [
+        only(s) for (row, s) in zip(given.rows, given.settings)
+            if !_is_fixed_row(row)
+    ]
+    any(isnothing, settings) && return nothing
+    values = [
+        s isa Real ? float(s) : float(row.value)
+            for (row, s) in zip(rows, settings)
+    ]
+    length(values) == _flat_length(d) || return nothing
+    template = reconstruct_rows(d, values)
+    all(row -> _is_known(row.prior), named_rows(template)) || return nothing
+    defaults = [
+        only(s) for (row, s) in zip(given.rows, given.defaults)
+            if !_is_fixed_row(row)
+    ]
+    specs = [
+        row.name => default ? DefaultPrior(s) : s
+            for (row, s, default) in zip(rows, settings, defaults)
+            if !(s isa Real)
+    ]
+    isempty(specs) && return template
+    return Uncertain(_as_template(template), NamedTuple(specs))
+end
+
+_as_template(d) = d
+_as_template(x::Real) = _Number(x)
+
+# What a verb fits. Everything known is held at its value, wherever it is.
+_ready(obj) = _is_plain(obj) ? _with_known_held(obj) : obj
+_ready(u::UncertainModel) = u
+_ready(d::Uncertain) = _wrap(d.template, _given(d))
+_ready(d::Distributions.UnivariateDistribution) =
+    _has_own_method(with_named_rows, d, []) ? d : _with_known_held(d)
+function _with_known_held(obj)
+    given = _given(obj)
+    settings = Iterators.flatten(
+        s for (row, s) in zip(given.rows, given.settings)
+            if !_is_fixed_row(row)
+    )
+    any(_is_known, settings) || return obj
+    return _wrap(obj, given)
+end
 # --- The function -------------------------------------------------------------
 
 @doc "
@@ -365,7 +468,7 @@ function _add_change!(changes, outer, law)
             "`$law` has no name. Write what it is for, as in `:mu => $law`"
         )
     )
-    return push!(changes, ((outer..., _Together(parameter_names(law))), law))
+    return push!(changes, ((outer..., _Together(collect(parameter_names(law)))), law))
 end
 _is_together(path) = !isempty(path) && last(path) isa _Together
 
@@ -414,7 +517,9 @@ function _check_reached(obj, rows, paths, lines, reached)
     for ((written, setting), found) in zip(lines, reached)
         isempty(found) && _throw_no_path(obj, written, rows, paths)
         any(((r, _),) -> rows[r].name in inner, found) && _throw_inner(written)
-        any(((r, _),) -> _is_fixed_row(rows[r]), found) && _throw_fixed(written)
+        any(found) do (r, _)
+            _is_fixed_row(rows[r]) && setting != rows[r].value
+        end && _throw_fixed(written)
         foreach(((r, _),) -> _check_setting(rows[r], written, setting), found)
     end
     return nothing
@@ -433,8 +538,16 @@ function _check_setting(row, path, setting)
             )
         )
     end
-    setting isa Union{Real, Distributions.UnivariateDistribution} &&
-        return nothing
+    if setting isa Real && row.support !== nothing
+        lower, upper = row.support
+        lower <= setting <= upper || throw(
+            ArgumentError(
+                "`$(_path_text(path))` cannot be $setting, as its range is " *
+                    "$lower to $upper"
+            )
+        )
+    end
+    (setting isa Real || is_prior(setting)) && return nothing
     throw(
         ArgumentError(
             "`$(_path_text(path))` takes a distribution of a number, as its " *
@@ -580,7 +693,9 @@ function _wrap(obj, given)
         unknown = findall(s -> !(s isa Real), settings)
         append!(values, own)
         append!(places, [(r, i) for i in eachindex(settings)])
-        isempty(unknown) || push!(free, _free_row(row, settings, own, unknown))
+        isempty(unknown) && continue
+        row = merge(row, (; default = _all_default(given, r)))
+        push!(free, _free_row(row, settings, own, unknown))
     end
     length(values) == _flat_length(obj) || throw(
         ArgumentError(
@@ -590,7 +705,7 @@ function _wrap(obj, given)
     )
     is_free = [!(settings_of[r][i] isa Real) for (r, i) in places]
     held = all(is_free) ? nothing :
-        _HeldValues(Symbol[], values, findall(is_free))
+        _HeldValues(values, findall(is_free))
     order = Dict(at => k for (k, at) in enumerate(places[is_free]))
     joint = map(Tuple(given.shared)) do group
         whole = length(group.at) == length(order)
@@ -599,8 +714,10 @@ function _wrap(obj, given)
             group.law, Symbol.(group.names), [order[at] for at in group.at]
         )
     end
-    return Uncertain(obj, given, map(identity, free), held, joint)
+    return UncertainModel(obj, given, map(identity, free), held, joint)
 end
+_all_default(given, r) =
+    isassigned(given.defaults, r) && all(given.defaults[r])
 function _setting_of_each(row, settings)
     _is_together_row(row) || return settings
     law = only(settings)
@@ -611,7 +728,6 @@ _each(value) = vec(value)
 
 # A value with no prior of its own is scored with others by the model, so a law
 # over some of them would count twice.
-_check_scored(::Distributions.Distribution, rows, group) = nothing
 function _check_scored(obj, rows, group)
     for (r, _) in group.at
         rows[r].prior === nothing && throw(
@@ -642,6 +758,24 @@ function _free_row(row, settings, values, unknown)
     return merge(row, (; labels = vec(collect(labels))[unknown]))
 end
 
+# --- Rows with no object ------------------------------------------------------
+
+named_rows(rows::AbstractVector{<:NamedTuple}) = map(rows) do row
+    row.prior === nothing ? merge(row, (; prior = row.value)) : row
+end
+with_named_rows(::AbstractVector{<:NamedTuple}, rows) = map(rows) do row
+    row = Base.structdiff(row, (; default = nothing))
+    row.prior isa AbstractArray && !_is_known(row.prior) &&
+        any(_is_known, row.prior) && throw(
+        ArgumentError(
+            "`$(row.name)` is one row, so its values are all known or all " *
+                "unknown. Give the object itself to `uncertain`"
+        )
+    )
+    _is_known(row.prior) || return row
+    return merge(row, (; value = row.prior, prior = nothing))
+end
+
 # --- Families -----------------------------------------------------------------
 
 const _Family = Type{<:Distributions.Distribution}
@@ -649,7 +783,7 @@ const _Family = Type{<:Distributions.Distribution}
 # The numbers without a name, given to the parameters that have none.
 _in_order(obj, given, named) = given
 function _in_order(D::_Family, given, named)
-    names = collect(param_names(D()))
+    names = collect(param_names(_of_family(D)))
     taken = Any[named...]
     for x in given
         x isa Pair || continue
@@ -670,11 +804,24 @@ function _in_order(D::_Family, given, named)
 end
 
 function _set(D::_Family, changes)
-    d = D()
+    d = _of_family(D)
     values = map(param_names(d), Distributions.params(d)) do name, value
         _starting_value(D, name, value, changes)
     end
-    return _set(D(values...), changes)
+    # The values to start from may not make a law together.
+    return _set(_rebuild_law(d, values), changes)
+end
+function _of_family(D)
+    try
+        return D()
+    catch
+        throw(
+            ArgumentError(
+                "`$(nameof(D))` has no values to start from; give a " *
+                    "distribution, as in `uncertain($(nameof(D))(...); ...)`"
+            )
+        )
+    end
 end
 function _starting_value(D, name, value, changes)
     for (path, setting) in changes
@@ -686,6 +833,7 @@ function _starting_value(D, name, value, changes)
     throw(ArgumentError("`$(nameof(D))` needs a prior or a number for `$name`"))
 end
 _center(x, value) = x
+_center(d::Uncertain, value) = _center(d.template, value)
 function _center(law::Distributions.Distribution, value)
     middle = _middle(law)
     middle === nothing || return middle
@@ -696,12 +844,34 @@ function _center(law::Distributions.Distribution, value)
     return Distributions.median(law)
 end
 
+# --- Functions that build a distribution --------------------------------------
+
+@doc "
+
+Call a function that builds a distribution, with unknown parameters.
+
+`uncertain(f, args...)` calls `f`, such as a modifier of a delay, with a value of
+the prior for each argument `name => prior`, and then gives that parameter of the
+result its prior.
+A named argument goes where it is written, or by keyword where `f` has no method
+that takes it there.
+"
+function uncertain(f::Function, arg, args...; keywords...)
+    all_args = (arg, args...)
+    is_named(a) = a isa Pair
+    value((_, setting)) = _center(setting, nothing)
+    in_place = map(a -> is_named(a) ? value(a) : a, all_args)
+    law = if applicable(f, in_place...)
+        f(in_place...; keywords...)
+    else
+        named = (only(_path(first(a))) => value(a) for a in all_args if is_named(a))
+        f(filter(!is_named, all_args)...; named..., keywords...)
+    end
+    return uncertain(law, filter(is_named, all_args)...)
+end
+
 # --- Plain numbers ------------------------------------------------------------
 
-# A number that can have a prior, such as the seeds of an outbreak.
-struct _Number
-    value::Float64
-end
 parameter_rows(n::_Number) =
     [(; name = :value, n.value, prior = nothing, support = nothing)]
 estimated_rows(n::_Number) = parameter_rows(n)
@@ -709,6 +879,8 @@ named_rows(n::_Number) = [merge(only(parameter_rows(n)), (; prior = n.value))]
 value_paths(::_Number, row) = [()]
 model_priors(::_Number) = Symbol[]
 reconstruct_rows(::_Number, x::AbstractVector) = only(x)
+named_rows(x::Real) = named_rows(_Number(x))
+Base.eltype(::Type{_Number}) = Float64
 _is_law(::Real) = true
 Base.show(io::IO, n::_Number) = print(io, n.value)
 uncertain(x::Real, setting::Distributions.UnivariateDistribution) =

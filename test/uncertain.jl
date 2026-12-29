@@ -65,9 +65,7 @@ end
             logpdf(law, 2.5) + sum(logpdf.(Gamma(2.5, 1.0), [2.0, 3.0]))
     end
     @test only(estimated_rows(delay)).value ≈ mean(law)
-    @test sprint(show, delay) == sprint(show, Gamma(mean(law), 1.0))
-    @test sprint(show, MIME("text/plain"), delay) ==
-        "$delay with\nalpha ~ $law\ntheta = 1.0"
+    @test string(delay) == "Gamma(alpha ~ $law, theta = 1.0)"
 
     # Nothing is changed in place.
     uncertain(delay; alpha = 3.0)
@@ -239,7 +237,9 @@ end
 
     # The posterior of one fit is the prior of the next, by its own names.
     draws = [1.5, 0.5] .+ 0.1 .* randn(Xoshiro(1), 2, 50)
-    posterior = to_parameter_distribution(LogNormal(1.5, 0.5), draws)
+    posterior = to_parameter_distribution(
+        uncertain(LogNormal(1.5, 0.5)), draws
+    )
     again = uncertain(LogNormal(1.5, 0.5), posterior)
     @test logdensity(to_logdensity(again, y), x) ≈
         logpdf(posterior, x) + sum(logpdf.(LogNormal(x...), y))
@@ -529,7 +529,8 @@ end
     using ComposedDistributions: compose
 
     law = to_parameter_distribution(
-        LogNormal(1.5, 0.5), [1.5, 0.5] .+ 0.1 .* randn(Xoshiro(1), 2, 50)
+        uncertain(LogNormal(1.5, 0.5)),
+        [1.5, 0.5] .+ 0.1 .* randn(Xoshiro(1), 2, 50)
     )
     plain = compose((onset = LogNormal(1.0, 0.4), death = Gamma(2.0, 1.0)))
     tree = uncertain(plain, :onset => law, (:death, :alpha) => LogNormal())
@@ -592,4 +593,18 @@ end
     one_known = uncertain(Turned(), (:sum, 2) => 1.0, :spread => 0.5)
     @test to_parameters(one_known, draws) ==
         (; pair = [[s + 1.0, s - 1.0] for s in vec(draws)])
+end
+
+@testitem "uncertain: known values have to be possible" setup = [
+    Fits, Named,
+] begin
+    @test occursin(
+        "`alpha` cannot be -1.0, as its range is 0", message() do
+            uncertain(Gamma; alpha = -1.0, theta = Exponential())
+        end
+    )
+    # Whole numbers are given where the law is built.
+    trials = @uncertain Binomial(n = 10, p ~ Beta(1.0, 1.0))
+    @test listed(trials) == ["n = 10", "p ~ $(Beta(1.0, 1.0))"]
+    @test reconstruct_rows(trials, [0.4]) == Binomial(10, 0.4)
 end

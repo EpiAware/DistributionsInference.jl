@@ -86,9 +86,9 @@ end
         )
     end
     # A default prior is given to each element.
-    filled = only(with_priors(weights(nothing)))
+    filled = only(InferenceAdapters.uncertain(weights(nothing)))
     positive = truncated(Normal(1.0, 1.0); lower = 0)
-    @test logpdf(filled.prior, [0.5, 2.0]) ≈ sum(logpdf.(positive, [0.5, 2.0]))
+    @test filled.prior == positive
 end
 
 @testitem "array rows: a prior scored by extra_logprior" setup = [

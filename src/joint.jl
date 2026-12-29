@@ -7,7 +7,7 @@ The names of the parameters that a joint law is over.
 
 `parameter_names(law)` returns a vector of `Symbol`s, in the order of the values
 of `law`, or `nothing` for a law that has not said.
-[`with_priors`](@ref) takes any law with names as the prior of those parameters
+[`uncertain`](@ref) takes any law with names as the prior of those parameters
 together.
 
 # Arguments
@@ -19,7 +19,7 @@ A fixed law for the two parameters of a `LogNormal`, in place of their priors.
 
 ```jldoctest
 using InferenceAdapters, Distributions
-using InferenceAdapters: parameter_names
+using InferenceAdapters: parameter_names, priors, uncertain
 
 struct Published <: ContinuousMultivariateDistribution end
 Base.length(::Published) = 2
@@ -27,14 +27,13 @@ Distributions._logpdf(::Published, x::AbstractVector{<:Real}) =
     logpdf(MvNormal([1.6, 0.5], [0.01 0.0; 0.0 0.01]), x)
 InferenceAdapters.parameter_names(::Published) = [:mu, :sigma]
 
-template = with_priors(LogNormal(1.6, 0.5), Published())
-[row.name for row in InferenceAdapters.estimated_rows(template)]
+Base.show(io::IO, ::Published) = print(io, \"Published()\")
+
+priors(uncertain(LogNormal(1.6, 0.5), Published()))
 
 # output
 
-2-element Vector{Symbol}:
- :mu
- :sigma
+(mu, sigma) ~ Published()
 ```
 
 # See also
@@ -128,7 +127,6 @@ struct _JointPrior{Whole, L}
 end
 _JointPrior{Whole}(law::L, names, at) where {Whole, L} =
     _JointPrior{Whole, L}(law, names, at)
-_covers_all(joint, free) = issubset(free, _names_in(joint))
 
 _joint_logprior(::Tuple{}, x) = false
 function _joint_logprior(joint::Tuple, x)
@@ -137,73 +135,15 @@ function _joint_logprior(joint::Tuple, x)
         _joint_logprior(Base.tail(joint), x)
 end
 
-# The names an object's parameters already have a joint prior under.
-_jointly_covered(obj) = Symbol[]
-
-# Whether an argument of `with_priors` is a joint prior: a law with names, on
-# its own or with the name that its parameters are under.
-_is_joint(prior) = prior isa Distributions.Distribution &&
-    parameter_names(prior) !== nothing
-_is_joint((_, prior)::Pair{Symbol}) = _is_joint(prior)
-
-_names_in(law) = collect(Symbol, parameter_names(law))
-_names_in((outer, law)::Pair{Symbol}) =
-    [Symbol(outer, ".", name) for name in parameter_names(law)]
-_law_of(law) = law
-_law_of((_, law)::Pair{Symbol}) = law
-
-function _check_joint(obj, rows, joints, chosen)
-    names = [row.name for row in rows]
-    free = [row.name for row in estimated_rows(obj)]
-    left = filter(name -> get(chosen, name, missing) !== nothing, free)
-    taken = copy(_jointly_covered(obj))
-    for name in keys(chosen)
-        name in taken && _throw_taken(name)
-    end
-    for joint in joints, name in _names_in(joint)
-        name in names || throw(
-            ArgumentError(
-                "with_priors: the joint prior is over $(_names_in(joint)), " *
-                    "and $(repr(name)) is not a parameter of $(_kind(obj)); " *
-                    "its parameters are $names. Give the name they are " *
-                    "under, as in `:onset => law`"
-            )
-        )
-        name in free || throw(
-            ArgumentError(
-                "with_priors: the joint prior is over $(_names_in(joint)), " *
-                    "and $(repr(name)) is held fixed in $(_kind(obj)); its " *
-                    "estimated parameters are $free"
-            )
-        )
-        (name in taken || haskey(chosen, name)) && _throw_taken(name)
-        _covers_all(joint, left) ||
-            rows[findfirst(==(name), names)].prior !== nothing || throw(
-            ArgumentError(
-                "with_priors: $(repr(name)) has no prior of its own in " *
-                    "$(_kind(obj)), which scores it with other parameters, " *
-                    "so a joint prior would count twice. Give one over " *
-                    "all the estimated parameters, $left, or leave this one " *
-                    "out"
-            )
-        )
-        push!(taken, name)
-    end
-    foreach(joint -> _check_labels(rows, joint), joints)
-    return nothing
-end
+# Whether something is a joint prior that knows its names.
+_is_joint(x) = x isa Distributions.Distribution &&
+    parameter_names(x) !== nothing
 
 # What the values of each parameter of a law are, with `missing` for a law that
 # is not from a fit, whose author chose the names.
 _labels(law) = Iterators.repeated(missing)
 _labels(law::ParameterDistribution) = map(_labels_of, law.scale.obj)
 _labels_of(row) = get(row, :labels, nothing)
-_check_labels(rows, joint) = _same_labels(
-    [
-        rows[findfirst(row -> row.name === name, rows)]
-            for name in _names_in(joint)
-    ], _law_of(joint)
-)
 # The rows are in the order of the names of the law.
 function _same_labels(rows, law)
     for (row, given) in zip(rows, _labels(law))
@@ -220,51 +160,3 @@ function _same_labels(rows, law)
 end
 _listed(::Nothing) = "values with no labels"
 _listed(labels) = join(labels, ", ")
-@noinline _throw_taken(name) = throw(
-    ArgumentError(
-        "with_priors: $(repr(name)) has a joint prior, so it takes no other"
-    )
-)
-
-# The rows that a joint prior covers have none of their own, and start from its
-# middle.
-function _cover(rows, joints)
-    for joint in joints
-        middle, n = _middle(_law_of(joint)), 0
-        for name in _names_in(joint)
-            i = only(findall(row -> row.name === name, rows))
-            row = merge(rows[i], (; prior = nothing))
-            slot = (n + 1):(n + _row_length(row))
-            n = last(slot)
-            if middle !== nothing && n <= length(middle)
-                value = row.value isa AbstractArray ?
-                    _read_slot(middle, slot, _row_size(row)) :
-                    middle[only(slot)]
-                row = merge(row, (; value))
-            end
-            rows = [j == i ? row : other for (j, other) in enumerate(rows)]
-        end
-    end
-    return rows
-end
-
-# Where the parameters of each joint prior are among the rows left to estimate.
-function _locate(rows, joints)
-    slots = Dict(
-        row.name => slot for (row, slot) in zip(rows, _row_slots(rows))
-    )
-    return Tuple(
-        map(collect(joints)) do joint
-            law, names = _law_of(joint), _names_in(joint)
-            at = Int[i for name in names for i in slots[name]]
-            length(at) == length(law) || throw(
-                DimensionMismatch(
-                    "the joint prior has $(length(law)) value(s) and its " *
-                        "parameters $names have $(length(at))"
-                )
-            )
-            whole = _covers_all(joint, [row.name for row in rows])
-            _JointPrior{whole}(law, names, at)
-        end
-    )
-end

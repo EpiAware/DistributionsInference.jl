@@ -107,11 +107,8 @@ function Base.show(io::IO, ::MIME"text/plain", p::Priors)
     end
     return print(io, isempty(lines) ? "no priors" : join(lines, "\n"))
 end
-# The one form that a fit keeps has no list.
-function Base.show(io::IO, mime::MIME"text/plain", u::Uncertain)
-    print(io, u.obj)
-    u.given === nothing && return nothing
-    print(io, " with\n")
+function Base.show(io::IO, mime::MIME"text/plain", u::UncertainModel)
+    print(io, u, " with\n")
     return show(io, mime, priors(u))
 end
 function _entry_text((; path, setting, default, n))

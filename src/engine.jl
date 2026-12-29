@@ -308,10 +308,12 @@ _group_read(group, k, x) =
 
 # With and without the priors are two functions, because Enzyme cannot follow a
 # problem built from rows that may have one of two types.
-FitLogDensity(obj, data, loglik) = _assemble(
+FitLogDensity(given, data, loglik) = _assemble_with_priors(_ready(given), data, loglik)
+_assemble_with_priors(obj, data, loglik) = _assemble(
     obj, data, loglik, estimated_rows(obj), extra_prior_state(obj), true
 )
-function _without_priors(obj, data, loglik)
+function _without_priors(given, data, loglik)
+    obj = _ready(given)
     rows = estimated_rows(obj)
     _check_free_of_priors(obj, rows)
     bare = [merge(row, (; prior = nothing)) for row in rows]
@@ -513,8 +515,8 @@ the transform of each parameter from them.
 using InferenceAdapters, Distributions
 using InferenceAdapters: flat_priors, to_logdensity
 
-delay = with_priors(
-    Gamma(2.0, 1.0); alpha = LogNormal(0.0, 1.0), theta = nothing
+delay = InferenceAdapters.@uncertain Gamma(
+    alpha ~ LogNormal(0.0, 1.0), theta = 1.0
 )
 prob = to_logdensity(delay, [1.5, 2.0, 3.2])
 flat_priors(prob) == [LogNormal(0.0, 1.0)]
@@ -669,7 +671,7 @@ end
     ArgumentError(
         "`priors` says whether to use the priors, as `true` or `false`; got " *
             "a $(typeof(priors)). Choose the priors themselves with " *
-            "`with_priors`"
+            "`uncertain`"
     )
 )
 

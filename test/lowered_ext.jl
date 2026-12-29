@@ -104,7 +104,8 @@ end
     rng = Xoshiro(3)
     data = [sum(rand.(rng, Exponential.([1 / 3.0, 1 / 1.5]))) for _ in 1:600]
     fitted = optim_fit(
-        LD.PhaseTypeDist(two_phase, 1.0), data; method = NelderMead(),
+        InferenceAdapters.uncertain(LD.PhaseTypeDist(two_phase, 1.0)), data;
+        method = NelderMead(),
         options = Optim.Options(; iterations = 400)
     )
     @test fitted isa LD.PhaseTypeDist

@@ -31,7 +31,7 @@ order.
 
 A row can also have `labels`, an array that says what each element of `value`
 is, such as the names of coefficients.
-A fitted law keeps them, and [`with_priors`](@ref) refuses to give it to a row
+A fitted law keeps them, and [`uncertain`](@ref) refuses to give it to a row
 with other labels, or with the same ones in another order.
 Give them where the same name can stand for other things in another object.
 

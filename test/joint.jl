@@ -3,7 +3,7 @@
 
 @testsnippet Fitted begin
     using Bijectors, Random
-    using InferenceAdapters: parameter_names
+    using InferenceAdapters: parameter_names, uncertain
 
     # Correlated draws of a shape and a scale.
     function correlated(n = 200)
@@ -13,7 +13,9 @@
                 0.05 .* z[2, :]]'
         )
     end
-    law = to_parameter_distribution(Gamma(2.0, 1.0), correlated())
+    law = to_parameter_distribution(
+        uncertain(Gamma(2.0, 1.0)), correlated()
+    )
 end
 
 @testitem "a fitted law is on the scale of the parameters" setup = [
@@ -96,7 +98,7 @@ end
 ] begin
     using DynamicPPL, Turing, Wren
 
-    template = with_priors(Gamma(5.0, 5.0), law)
+    template = uncertain(Gamma(5.0, 5.0), law)
     prob = to_logdensity(template, data)
     x = [2.0, 1.1]
     expected = logpdf(law, x) + loglik(x...)
@@ -120,14 +122,15 @@ end
 
     # One parameter keeps a prior of its own.
     one = to_parameter_distribution(
-        with_priors(Gamma(2.0, 1.0); theta = nothing), correlated()[1:1, :]
+        uncertain(Gamma(2.0, 1.0); alpha = Exponential()),
+        correlated()[1:1, :]
     )
     @test parameter_names(one) == [:alpha]
-    mixed = with_priors(Gamma(2.0, 1.0), one; theta = LogNormal(0.0, 0.3))
+    mixed = uncertain(Gamma(2.0, 1.0), one; theta = LogNormal(0.0, 0.3))
     @test logdensity(to_logdensity(mixed, data), x) ≈
         logpdf(one, x[1:1]) + logpdf(LogNormal(0.0, 0.3), 1.1) + loglik(x...)
     # The other can be held.
-    held = with_priors(Gamma(2.0, 1.0), one; theta = nothing)
+    held = uncertain(Gamma(2.0, 1.0), one)
     @test logdensity(to_logdensity(held, data), [2.0]) ≈
         logpdf(one, [2.0]) + loglik(2.0, 1.0)
 end
@@ -142,7 +145,7 @@ end
         logpdf(Exponential(1.0), x[1]) + logpdf(Exponential(9.0), x[2])
     InferenceAdapters.parameter_names(::Backwards) = (:theta, :alpha)
 
-    template = with_priors(Gamma(2.0, 1.0), Backwards())
+    template = uncertain(Gamma(2.0, 1.0), Backwards())
     @test logdensity(to_logdensity(template, data), [3.0, 0.5]) ≈
         logpdf(Exponential(1.0), 0.5) + logpdf(Exponential(9.0), 3.0) +
         loglik(3.0, 0.5)
@@ -152,11 +155,10 @@ end
 @testitem "a joint law goes to one part of a tree" setup = [
     Fits, Fitted, Trees,
 ] begin
-    free = uncertain(
-        Gamma(2.0, 1.0); alpha = LogNormal(), theta = LogNormal(0.0, 0.5)
-    )
-    tree = sequential(:onset => free, :death => free)
-    template = with_priors(tree, :death => law)
+    free = (; alpha = LogNormal(), theta = LogNormal(0.0, 0.5))
+    plain = sequential(:onset => Gamma(2.0, 1.0), :death => Gamma(2.0, 1.0))
+    tree = uncertain(plain, :onset => free, :death => free)
+    template = uncertain(tree, :death => law)
     @test names_of(estimated_rows(template)) ==
         names_of(estimated_rows(tree))
     record = [[1.0, 2.0]]
@@ -167,8 +169,8 @@ end
         logdensity(to_logdensity(tree, record), x) ≈
         logpdf(law, x[3:4]) - own(x[3:4])
     # A second law for the other part.
-    both = with_priors(tree, :death => law, :onset => law)
-    added = with_priors(template, :onset => law)
+    both = uncertain(tree, :death => law, :onset => law)
+    added = uncertain(template, :onset => law)
     @test logdensity(to_logdensity(both, record), x) ≈
         logdensity(to_logdensity(added, record), x)
     @test logdensity(to_logdensity(both, record), x) -
@@ -207,7 +209,7 @@ end
     # One law over all of them.
     all_of_them = to_parameter_distribution(Terms(3), draws)
     @test parameter_names(all_of_them) == names
-    template = with_priors(Terms(3), all_of_them)
+    template = uncertain(Terms(3), all_of_them)
     next = to_logdensity(template, y; loglik = score)
     x = draws[:, 5]
     fitted = reconstruct_rows(Terms(3), x)
@@ -223,14 +225,14 @@ end
         logpdf(MvNormal([1.0 0.0; 0.0 4.0]), x[2:3]) - x[1] - 2 * x[4]
     InferenceAdapters.parameter_names(::Some) =
         [:noise, :fixed, Symbol("place.σ")]
-    some = with_priors(Terms(3), Some())
+    some = uncertain(Terms(3), Some())
     @test logdensity(to_logdensity(some, y; loglik = score), x) ≈
         logpdf(Some(), x[[7, 1, 2, 3]]) + sum(logpdf.(Normal(), x[4:6])) +
         score(fitted, y)
 
     # One for a group of another size does not fit.
     @test_throws ["DimensionMismatch", "7", "8"] begin
-        with_priors(Terms(4), all_of_them)
+        uncertain(Terms(4), all_of_them)
     end
 end
 
@@ -253,28 +255,30 @@ end
     z = randn(Xoshiro(1), 3, 40)
     draws = [z[1:2, :]; exp.(z[3:3, :])]
     law = to_parameter_distribution(a, draws)
-    template = with_priors(Columns(["one", "a"]), law)
+    template = uncertain(Columns(["one", "a"]), law)
     prob = to_logdensity(template, data; loglik = no_data)
     @test logdensity(prob, draws[:, 2]) ≈ logpdf(law, draws[:, 2])
     # The labels go with the rows through another set of priors.
-    again = with_priors(a; sigma = LogNormal())
+    again = uncertain(a; sigma = LogNormal())
     @test to_parameter_distribution(again, draws).normal == law.normal
-    @test with_priors(again, to_parameter_distribution(again, draws)) isa
-        InferenceAdapters.WithPriors
+    next = uncertain(again, to_parameter_distribution(again, draws))
+    @test values_of(estimated_rows(next)) != values_of(estimated_rows(again))
 
     @test_throws ["ArgumentError", "`fixed`", "one, a", "one, b"] begin
-        with_priors(b, law)
+        uncertain(b, law)
     end
-    @test_throws ["one, a", "a, one"] with_priors(Columns(["a", "one"]), law)
-    @test_throws ["one, a", "no labels"] with_priors(Columns(nothing), law)
+    @test_throws ["one, a", "a, one"] uncertain(Columns(["a", "one"]), law)
+    @test_throws ["one, a", "no labels"] uncertain(Columns(nothing), law)
     plain = to_parameter_distribution(Columns(nothing), draws)
-    @test_throws ["no labels", "one, a"] with_priors(a, plain)
+    @test_throws ["no labels", "one, a"] uncertain(a, plain)
     # A law written by hand is taken by the names it was given.
     struct ByHand <: ContinuousMultivariateDistribution end
     Base.length(::ByHand) = 2
     Distributions._logpdf(::ByHand, x::AbstractVector{<:Real}) = -sum(abs2, x)
     InferenceAdapters.parameter_names(::ByHand) = [:fixed]
-    @test with_priors(a, ByHand()) isa InferenceAdapters.WithPriors
+    by_hand = to_logdensity(uncertain(a, ByHand()), data; loglik = no_data)
+    @test logdensity(by_hand, [1.0, 2.0, 0.5]) ≈
+        -5 + logpdf(Exponential(), 0.5)
 end
 
 @testitem "a tied parameter and a pooled group are one parameter each" setup = [
@@ -284,7 +288,7 @@ end
     draws = exp.(0.7 .+ 0.1 .* randn(Xoshiro(1), 1, 50))
     rate = to_parameter_distribution(shared_tree, draws)
     @test length(rate) == 1
-    template = with_priors(shared_tree, rate)
+    template = uncertain(shared_tree, rate)
     @test _flat_length(template) == 1
     @test logdensity(to_logdensity(template, record), [2.5]) -
         logdensity(to_logdensity(shared_tree, record), [2.5]) ≈
@@ -301,7 +305,7 @@ end
     )
     pooled = to_parameter_distribution(noncentred_tree, draws)
     @test parameter_names(pooled) == names_of(rows)
-    template = with_priors(noncentred_tree, pooled)
+    template = uncertain(noncentred_tree, pooled)
     x = draws[:, 7]
     @test logdensity(to_logdensity(template, [[1.0, 2.0, 1.5]]), x) -
         logdensity(prob, x) ≈
@@ -313,54 +317,40 @@ end
     centred = to_parameter_distribution(centred_tree, draws)
     x = [0.3, 0.6]
     record = [[0.4, 0.7], [0.6, 0.5]]
-    template = with_priors(centred_tree, centred)
+    template = uncertain(centred_tree, centred)
     likelihood = logdensity(to_logdensity(centred_tree, record), x) -
         sum(logpdf.(centred_pop, x))
     @test logdensity(to_logdensity(template, record), x) ≈
         logpdf(centred, x) + likelihood
-    # One member is held, and the law is over the other.
-    held = with_priors(centred_tree, Symbol("south.alpha") => nothing)
-    alone = to_parameter_distribution(held, draws[1:1, :])
-    for template in (
-            with_priors(held, alone),
-            with_priors(centred_tree, alone, Symbol("south.alpha") => nothing),
-        )
-        prob = to_logdensity(template, record)
-        @test logdensity(prob, [0.3]) - logdensity(prob, [0.5]) ≈
-            logpdf(alone, [0.3]) - logpdf(alone, [0.5]) +
-            sum(y -> logpdf(Gamma(0.3, 1.0), y[1]), record) -
-            sum(y -> logpdf(Gamma(0.5, 1.0), y[1]), record)
-    end
-    @test_throws ["ArgumentError", "no prior of its own", "all the"] begin
-        with_priors(centred_tree, alone)
-    end
+    # The two members are scored together, so a law over one counts twice.
+    struct North <: ContinuousMultivariateDistribution end
+    Base.length(::North) = 1
+    InferenceAdapters.parameter_names(::North) = [Symbol("north.alpha")]
+    @test_throws ["no prior of its own", "over all of them"] uncertain(
+        centred_tree, North()
+    )
 end
 
 @testitem "a joint law that does not fit the object is refused" setup = [
     Fits, Fitted, Trees,
 ] begin
     gamma = Gamma(2.0, 1.0)
-    covered = with_priors(gamma, law)
+    covered = uncertain(gamma, law)
     other = LogNormal()
     for (call, parts) in (
-            (() -> with_priors(LogNormal(), law)) =>
-                ["[:alpha, :theta]", "[:mu, :sigma]"],
-            (() -> with_priors(gamma, :onset => law)) =>
-                ["onset.alpha", "[:alpha, :theta]"],
-            (() -> with_priors(with_priors(gamma; alpha = nothing), law)) =>
-                [":alpha is held fixed", "[:theta]"],
-            (() -> with_priors(gamma, law; alpha = other)) =>
-                [":alpha has a joint prior"],
-            (() -> with_priors(gamma, law; theta = nothing)) =>
-                [":theta has a joint prior"],
-            (() -> with_priors(gamma, law, law)) => [":alpha has a joint"],
-            (() -> with_priors(covered, law)) => [":alpha has a joint prior"],
-            (() -> with_priors(covered; alpha = other)) =>
-                [":alpha has a joint prior"],
-            (() -> with_priors(collect(parameter_rows(gamma)), law)) =>
-                ["object"],
-            (() -> with_priors(gamma, MvNormal([1.0 0.0; 0.0 1.0]))) =>
-                ["by the name"],
+            (() -> uncertain(LogNormal(), law)) =>
+                ["no `alpha`", "There is: mu, sigma"],
+            (() -> uncertain(gamma, :onset => law)) => ["no `onset.alpha`"],
+            (() -> uncertain(gamma, law; alpha = other)) =>
+                ["`alpha` has a joint prior"],
+            (() -> uncertain(gamma, law; theta = 1.0)) =>
+                ["`theta` has a joint prior"],
+            (() -> uncertain(gamma, law, law)) =>
+                ["`alpha` has a joint prior"],
+            (() -> uncertain(covered; alpha = other)) =>
+                ["`alpha` shares a prior", "(alpha, theta)"],
+            (() -> uncertain(gamma, MvNormal([1.0 0.0; 0.0 1.0]))) =>
+                ["has no name"],
         )
         @test_throws ["ArgumentError"; parts] call()
     end
@@ -369,8 +359,9 @@ end
 @testitem "a joint prior is printed on one line" setup = [Fits, Fitted] begin
     text = "joint law of (alpha, theta) from 200 draws"
     @test sprint(show, law) == text
-    template = with_priors(Gamma(2.0, 1.0), law)
-    @test sprint(show, template) == "with_priors(Gamma(2.0, 1.0), $text)"
+    template = uncertain(Gamma(2.0, 1.0), law)
+    @test sprint(show, MIME("text/plain"), InferenceAdapters.priors(template)) ==
+        "(alpha, theta) ~ $text"
     prob = to_logdensity(template, data)
     shown = sprint(show, MIME"text/plain"(), prob)
     @test endswith(shown, "\n  (alpha, theta) ~ joint prior from 200 draws")
@@ -400,13 +391,13 @@ end
         return centre, sqrt(spread)
     end
 
-    template = LogNormal(1.0, 0.5)
+    template = uncertain(LogNormal(1.0, 0.5))
     fitted = posterior(template, first_data)
     picked = rand(Xoshiro(3), Categorical(fitted), 4000)
     passed = to_parameter_distribution(template, reduce(hcat, points[picked]))
     @test parameter_names(passed) == [:mu, :sigma]
 
-    next = posterior(with_priors(template, passed), second_data)
+    next = posterior(uncertain(template, passed), second_data)
     both = posterior(template, [first_data; second_data])
     alone = posterior(template, second_data)
     for at in 1:2
@@ -452,7 +443,7 @@ end
         logdensity(d.prob, x)
     InferenceAdapters.parameter_names(::Posterior) = [:mean, :spread, :level]
     exact = Posterior(problem(Places(3), first_data))
-    in_turn = problem(with_priors(Places(3), exact), second_data)
+    in_turn = problem(uncertain(Places(3), exact), second_data)
     for x in ([0.2, 0.8, 0.4, 1.1, -0.5], [-1.0, 2.0, 0.0, 0.3, 0.1])
         @test logdensity(in_turn, x) ≈ logdensity(once, x)
     end
@@ -462,7 +453,7 @@ end
     Base.length(::Shared) = 2
     Distributions._logpdf(::Shared, x::AbstractVector{<:Real}) = -sum(abs2, x)
     InferenceAdapters.parameter_names(::Shared) = [:mean, :spread]
-    part = problem(with_priors(Places(3), Shared()), second_data)
+    part = problem(uncertain(Places(3), Shared()), second_data)
     x = [0.2, 0.8, 0.4, 1.1, -0.5]
     @test logdensity(part, x) ≈ -0.04 - 0.64 +
         sum(logpdf.(Normal(0.2, 0.8), x[3:5])) + all_of(x[3:5], second_data)
@@ -497,11 +488,11 @@ end
     draws[1, :] .= exp.(draws[1, :])
     law = to_parameter_distribution(fitted, draws)
     prob = to_logdensity(
-        with_priors(Partly([:north, :east], [:south]), law), data;
+        uncertain(Partly([:north, :east], [:south]), law), data;
         loglik = no_data
     )
     @test logdensity(prob, draws[:, 3]) ≈ logpdf(law, draws[:, 3])
-    @test_throws ["`level`", "north, east", "north, south"] with_priors(
+    @test_throws ["`level`", "north, east", "north, south"] uncertain(
         Partly([:north, :south], [:east]), law
     )
 end
