@@ -4,11 +4,12 @@
 @testmodule Trees begin
     using Distributions, ComposedDistributions
     using ComposedDistributions: compose, composed_to_table, event,
-        has_uncertain, no_prior, pool, resolve, sequential, shared, uncertain,
-        update
+        has_uncertain, pool, resolve, sequential, shared, uncertain, update
 
     shape_prior = LogNormal(log(2.0), 0.2)
-    free_gamma(alpha = shape_prior) = uncertain(Gamma(2.0, 1.0); alpha)
+    free_gamma(alpha = shape_prior) = uncertain(
+        Gamma(2.0, 1.0), :alpha => alpha
+    )
 
     # One uncertain parameter, side by side with a fixed law and before one.
     steps = (onset_admit = free_gamma(), admit_death = LogNormal(0.5, 0.4))
@@ -40,8 +41,7 @@
     shared_leaf = shared(:rate, free_gamma())
     shared_tree = compose((a = shared_leaf, b = shared_leaf))
 
-    export compose, composed_to_table, event, has_uncertain, no_prior, pool,
-        sequential, shared, uncertain
+    export compose, composed_to_table, event, has_uncertain, pool, sequential, shared, uncertain
     export free_gamma, plain_tree, chain_tree, noncentred_tree, centred_pair,
         centred_pop, centred_tree, resolve_tree, shared_tree
 end
@@ -251,7 +251,8 @@ end
 
     # A leaf with no tree around it.
     bare = uncertain(
-        Gamma(2.0, 1.5); alpha = shape_prior, theta = LogNormal(log(1.5), 0.2)
+        Gamma(2.0, 1.5), :alpha => shape_prior,
+        :theta => LogNormal(log(1.5), 0.2)
     )
     for rows in (parameter_rows(bare), estimated_rows(bare))
         @test names_of(rows) == [:alpha, :theta]
@@ -260,7 +261,7 @@ end
     @test scored_by_hand(bare, data, [2.5, 1.0]) == Gamma(2.5, 1.0)
 
     # Records named by event, with a branch that starts at an earlier event.
-    onset = uncertain(LogNormal(1.5, 0.5); mu = Normal(1.5, 0.5))
+    onset = uncertain(LogNormal(1.5, 0.5), :mu => Normal(1.5, 0.5))
     isolation = compete(
         :self => from_event(:onset, Exponential(2.0)),
         :traced => Gamma(4.0, 2.0)
@@ -280,7 +281,7 @@ end
 
     # The delay is positive but its location parameter is not.
     mu = pool(:site, Normal(-0.5, 0.3); noncentred = false)
-    leaf = uncertain(LogNormal(-0.4, 0.4); mu)
+    leaf = uncertain(LogNormal(-0.4, 0.4), :mu => mu)
     truth, rng = [-0.9, -0.2], Xoshiro(1)
     data = [rand.(rng, LogNormal.(truth, 0.4)) for _ in 1:2000]
     fitted = optim_fit(compose((north = leaf, south = leaf)), data)
@@ -309,7 +310,7 @@ end
     centred = pool(:g, Normal(0.0, 10.0); noncentred = false)
     for leaf in leaves
         for (name, range) in zip(param_names(leaf), param_supports(leaf))
-            tree = compose((x = uncertain(leaf; name => centred),))
+            tree = compose((x = uncertain(leaf, name => centred),))
             prob = to_logdensity(tree, [[1.0]]; unconstrained = true)
             for value in (-2.5, -0.5, 0.25, 0.75, 3.0)
                 range[1] < value < range[2] || continue
@@ -337,7 +338,8 @@ end
     Distributions.minimum(::RangelessDelay) = 0.0
     Distributions.maximum(::RangelessDelay) = Inf
 
-    tree(shape) = compose((x = uncertain(RangelessDelay(2.0); shape),))
+    unknown_delay(shape) = uncertain(RangelessDelay(2.0), :shape => shape)
+    tree(shape) = compose((x = unknown_delay(shape),))
     member(population) = tree(pool(:g, population; noncentred = false))
     # The bounds of a fixed population are enough.
     @test only(estimated_rows(member(Gamma(2.0, 1.0)))).support == (0.0, Inf)
@@ -345,7 +347,9 @@ end
     unknown = "`x.shape` is not known"
     @test_throws unknown to_logdensity(member(free_gamma()), [[1.0]])
     # No default prior can be chosen either.
-    @test_throws unknown parameter_rows(tree(no_prior()))
+    @test_throws unknown parameter_rows(
+        uncertain(compose((x = RangelessDelay(2.0),)))
+    )
 end
 
 @testitem "a range given for a leaf of a tree counts on its own" setup = [

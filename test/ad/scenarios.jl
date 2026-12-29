@@ -152,7 +152,7 @@ end
     )
     tree = sequential(
         :onset_admit => uncertain(
-            LogNormal(1.0, 0.5); mu = Normal(1.0, 0.3)
+            LogNormal(1.0, 0.5), :mu => Normal(1.0, 0.3)
         ),
         :outcome => update(outcomes, (branch_probs = Dirichlet([1.0, 1.0]),))
     )

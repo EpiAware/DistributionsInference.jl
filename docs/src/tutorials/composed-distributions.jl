@@ -74,11 +74,11 @@ draw(
 # `pool` draws the shape in each district from one distribution, which is estimated too.
 
 population = uncertain(
-    LogNormal(1.0, 0.3);
-    mu = Normal(1.0, 0.5), sigma = truncated(Normal(0.0, 0.3); lower = 0.0)
+    LogNormal(1.0, 0.3), :mu => Normal(1.0, 0.5),
+    :sigma => truncated(Normal(0.0, 0.3); lower = 0.0)
 )
-together() = uncertain(Gamma(2.0, 1.0); alpha = pool(:district, population))
-alone() = uncertain(Gamma(2.0, 1.0); alpha = LogNormal(1.0, 1.0))
+together() = uncertain(Gamma(2.0, 1.0), :alpha => pool(:district, population))
+alone() = uncertain(Gamma(2.0, 1.0), :alpha => LogNormal(1.0, 1.0))
 
 districts = (:north, :east, :south)
 tree_of(leaf) = compose(NamedTuple{districts}(ntuple(_ -> leaf(), 3)))

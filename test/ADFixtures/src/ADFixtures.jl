@@ -428,11 +428,11 @@ function _composed_tree()
     return compose(
         (
             onset_admit = uncertain(
-                Gamma(2.0, 1.0); alpha = LogNormal(log(2.0), 0.2)
+                Gamma(2.0, 1.0), :alpha => LogNormal(log(2.0), 0.2)
             ),
             admit_death = uncertain(
-                Gamma(3.0, 1.5);
-                alpha = truncated(Normal(3.0, 0.5); lower = 0.0)
+                Gamma(3.0, 1.5),
+                :alpha => truncated(Normal(3.0, 0.5); lower = 0.0)
             ),
         )
     )
@@ -443,8 +443,8 @@ function _centred_pool_tree()
     region() = pool(:region, LogNormal(log(2.0), 0.3); noncentred = false)
     return compose(
         (
-            north = uncertain(Gamma(2.0, 1.0); alpha = region()),
-            south = uncertain(Gamma(2.0, 1.0); alpha = region()),
+            north = uncertain(Gamma(2.0, 1.0), :alpha => region()),
+            south = uncertain(Gamma(2.0, 1.0), :alpha => region()),
         )
     )
 end
@@ -599,11 +599,11 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
                 compose(
                     (
                         first = uncertain(
-                            Gamma(2.0, 1.0); alpha = LogNormal(0.7, 0.2)
+                            Gamma(2.0, 1.0), :alpha => LogNormal(0.7, 0.2)
                         ),
                         second = uncertain(
-                            shape_scale;
-                            alpha = LogNormal(), theta = LogNormal()
+                            shape_scale, :alpha => LogNormal(),
+                            :theta => LogNormal()
                         ),
                     )
                 ),
@@ -725,8 +725,10 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "unconstrained wrapper logdensity (LogNormal)"
     )
     # A pool whose population is estimated, with its members on their own scale.
-    population = uncertain(LogNormal(0.5, 0.3); mu = Normal(0.5, 0.5))
-    pooled(shape) = uncertain(Gamma(shape, 1.0); alpha = pool(:g, population))
+    population = uncertain(LogNormal(0.5, 0.3), :mu => Normal(0.5, 0.5))
+    pooled(shape) = uncertain(
+        Gamma(shape, 1.0), :alpha => pool(:g, population)
+    )
     wrapped_pool = InferenceAdapters.to_logdensity(
         compose((north = pooled(1.8), south = pooled(2.2))), _COMPOSED_DATA;
         unconstrained = true
@@ -879,7 +881,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         double_interval_censored(
             sequential(
                 :first => uncertain(
-                    Gamma(2.0, 1.0); alpha = LogNormal(0.0, 1.0)
+                    Gamma(2.0, 1.0), :alpha => LogNormal(0.0, 1.0)
                 ),
                 :second => LogNormal(0.5, 0.4)
             ),
@@ -1065,8 +1067,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     censored_tree = compose(
         (
             a = uncertain(
-                interval_censored(Gamma(2.0, 1.5), 1.0);
-                alpha = LogNormal(log(2.0), 0.2), theta = LogNormal(
+                interval_censored(Gamma(2.0, 1.5), 1.0),
+                :alpha => LogNormal(log(2.0), 0.2), :theta => LogNormal(
                     log(1.5), 0.2
                 )
             ),
@@ -1096,7 +1098,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         sequential(
             (
                 infection_onset = uncertain(
-                    Gamma(2.0, 1.5); alpha = LogNormal(log(2.0), 0.2)
+                    Gamma(2.0, 1.5), :alpha => LogNormal(log(2.0), 0.2)
                 ),
                 onset_admit = LogNormal(0.5, 0.4),
             )
@@ -1116,7 +1118,7 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         sequential(
             (
                 infection_onset = uncertain(
-                    Gamma(2.0, 1.5); alpha = LogNormal(log(2.0), 0.2)
+                    Gamma(2.0, 1.5), :alpha => LogNormal(log(2.0), 0.2)
                 ),
                 onset_admit = LogNormal(0.5, 0.4),
             )
@@ -1134,8 +1136,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     # --- A bare uncertain leaf, with no tree around it ----------------------
     bare_leaf = InferenceAdapters.to_logdensity(
         uncertain(
-            Gamma(2.0, 1.5);
-            alpha = LogNormal(log(2.0), 0.2), theta = LogNormal(log(1.5), 0.2)
+            Gamma(2.0, 1.5), :alpha => LogNormal(log(2.0), 0.2),
+            :theta => LogNormal(log(1.5), 0.2)
         ),
         _GAMMA_DATA
     )
@@ -1150,7 +1152,7 @@ end
 # Event trees with one estimated mean, each with a record. Fitted through both
 # Turing and Wren.
 function event_trees()
-    onset_admit = uncertain(LogNormal(1.0, 0.5); mu = Normal(1.0, 0.3))
+    onset_admit = uncertain(LogNormal(1.0, 0.5), :mu => Normal(1.0, 0.3))
     outcome = resolve(
         :death => (LogNormal(0.5, 0.4), 0.3),
         :discharge => (Gamma(2.0, 1.0), 0.7)
