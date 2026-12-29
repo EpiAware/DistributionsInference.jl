@@ -305,7 +305,7 @@ function named_model()
             Distributions.MvNormal([0.1, 0.2], [1.0 0.3; 0.3 0.8])
     )
     delay = InferenceAdapters.uncertain(
-        Distributions.Gamma; alpha = LogNormal(0.7, 0.2), theta = 1.5
+        Distributions.Gamma, :alpha => LogNormal(0.7, 0.2); theta = 1.5
     )
     return InferenceAdapters.uncertain(
         (; delay, slopes, shift = 1.0, fixed = Normal()),
@@ -805,8 +805,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     )
     # A scale with a prior beside a known shift, alone and inside a convolution.
     scaled = InferenceAdapters.uncertain(
-        affine(Gamma(2.0, 1.5); scale = 1.5, shift = 0.5);
-        alpha = LogNormal(0.7, 0.3), scale = LogNormal(0.4, 0.3)
+        affine(Gamma(2.0, 1.5); scale = 1.5, shift = 0.5),
+        :alpha => LogNormal(0.7, 0.3), :scale => LogNormal(0.4, 0.3)
     )
     scaled_prob = InferenceAdapters.to_logdensity(scaled, _AFFINE_DATA)
     scen(
@@ -821,7 +821,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "convolved engine logdensity (affine part, unknown scale)"
     )
     reparameterised = InferenceAdapters.uncertain(
-        reparameterise(Gamma; mean = 3.0, sd = 1.5); mean = LogNormal(1.0, 0.3)
+        reparameterise(Gamma; mean = 3.0, sd = 1.5),
+        :mean => LogNormal(1.0, 0.3)
     )
     mean_prob = InferenceAdapters.to_logdensity(
         convolved(reparameterised, Exponential(1.2)), _AFFINE_DATA
@@ -957,7 +958,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "convolved engine logdensity (shared component)"
     )
     chosen = InferenceAdapters.uncertain(
-        Gamma; alpha = LogNormal(log(2.5), 0.3), theta = LogNormal(0.4, 0.5)
+        Gamma, :alpha => LogNormal(log(2.5), 0.3),
+        :theta => LogNormal(0.4, 0.5)
     )
     chosen_prob = InferenceAdapters.to_logdensity(chosen, _GAMMA_DATA)
     scen(

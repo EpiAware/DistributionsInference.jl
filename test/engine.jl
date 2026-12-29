@@ -68,7 +68,8 @@ end
     # The bound of a prior moves its density, one over the bound.
     function bounded(bound)
         d = uncertain(
-            Gamma(2.0, 1.0); alpha = Uniform(0.0, bound), theta = Exponential()
+            Gamma(2.0, 1.0), :alpha => Uniform(0.0, bound),
+            :theta => Exponential()
         )
         return logdensity(to_logdensity(d, [1.0, 2.0]), [1.5, 1.0])
     end
@@ -313,7 +314,7 @@ end
 
     # A prior that is wider than the range of a shape.
     wide = uncertain(
-        Gamma; alpha = Normal(2.0, 2.0), theta = Exponential(2.0)
+        Gamma, :alpha => Normal(2.0, 2.0), :theta => Exponential(2.0)
     )
     prob = to_logdensity(wide, data)
     turing = DynamicPPL.LogDensityFunction(to_turing(wide, data))
@@ -444,7 +445,7 @@ end
         MissingLeaf(x[1])
     for obj in (
             MissingLeaf(2.0), uncertain(
-                MissingLeaf(2.0); shape = Exponential()
+                MissingLeaf(2.0), :shape => Exponential()
             ),
         )
         prob = to_logdensity(obj, [1.0, missing])
@@ -486,7 +487,7 @@ end
     turing_score(model) = LogDensityProblems.logdensity(
         DynamicPPL.LogDensityFunction(model), x
     )
-    wider = InferenceAdapters.uncertain(d; x = LogNormal(0.0, 2.0))
+    wider = InferenceAdapters.uncertain(d, :x => LogNormal(0.0, 2.0))
     shift = sum(logpdf.(LogNormal(0.0, 2.0), x)) - prior
     for (obj, total) in ((d, expected), (wider, expected + shift))
         @test @inferred(default_loglik(obj)) isa Function

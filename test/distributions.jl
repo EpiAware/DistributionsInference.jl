@@ -78,7 +78,7 @@ end
     @test_throws ["`mu` is not known", "param_supports"] uncertain(
         VonMises(0.0, 1.0)
     )
-    law = uncertain(VonMises(0.0, 1.0); mu = Normal())
+    law = uncertain(VonMises(0.0, 1.0), :mu => Normal())
     prob = to_logdensity(law, [0.1, 0.4])
     @test logdensity(prob, [0.3]) ≈
         logpdf(Normal(), 0.3) + sum(logpdf.(VonMises(0.3, 1.0), [0.1, 0.4]))
@@ -90,9 +90,11 @@ end
     end
     Distributions.params(d::Pair2) = (d.a, d.b)
     Distributions.logpdf(d::Pair2, x::Real) = logpdf(Gamma(d.a, d.b), x)
-    @test_throws "no `parameter_rows`" uncertain(Pair2(2.0, 1.0); a = Gamma())
+    @test_throws "no `parameter_rows`" uncertain(
+        Pair2(2.0, 1.0), :a => Gamma()
+    )
     InferenceAdapters.param_supports(::Pair2) = ((0.0, Inf), (0.0, Inf))
-    law = uncertain(Pair2(2.0, 1.0); a = Gamma())
+    law = uncertain(Pair2(2.0, 1.0), :a => Gamma())
     @test law isa InferenceAdapters.Uncertain
     @test reconstruct_rows(law, [3.0]) == Pair2(3.0, 1.0)
 end
@@ -106,27 +108,29 @@ end
             d -> 2 * d + 1.0, d -> censored(d; upper = 3.0),
             d -> censored(d, 0.5, 3.0), d -> from_event(:onset, d),
         )
-        law = uncertain(wrap(Gamma(2.0, 1.0)); alpha = Exponential())
+        law = uncertain(wrap(Gamma(2.0, 1.0)), :alpha => Exponential())
         @test string(reconstruct_rows(law, [3.0])) ==
             string(wrap(Gamma(3.0, 1.0)))
     end
     for wrap in (d -> 2 * d + 1.0, d -> censored(d; upper = 3.0))
         prob = to_logdensity(
-            uncertain(wrap(Gamma(2.0, 1.0)); alpha = Exponential()), [1.5, 3.0]
+            uncertain(
+                wrap(Gamma(2.0, 1.0)), :alpha => Exponential()
+            ), [1.5, 3.0]
         )
         @test logdensity(prob, [3.0]) ≈ logpdf(Exponential(), 3.0) +
             sum(logpdf.(wrap(Gamma(3.0, 1.0)), [1.5, 3.0]))
     end
 
     # The chance of a thinned delay is a parameter like the others.
-    once = uncertain(thin(Gamma(2.0, 1.0), 0.3); thin = Beta(2.0, 2.0))
+    once = uncertain(thin(Gamma(2.0, 1.0), 0.3), :thin => Beta(2.0, 2.0))
     @test names_of(estimated_rows(once)) == [:thin]
     @test thin_factors(reconstruct_rows(once, [0.6])) == (0.6,)
     twice = affine(thin(thin(Gamma(2.0, 1.0), 0.3), 0.5); scale = 2.0)
     every = uncertain(twice)
     x = [2.0, 1.0, 2.5, 0.1, 0.6, 0.7]
     @test thin_factors(reconstruct_rows(every, x)) == (0.6, 0.7)
-    inner = uncertain(twice; thin_2 = Beta(2.0, 2.0))
+    inner = uncertain(twice, :thin_2 => Beta(2.0, 2.0))
     @test thin_factors(reconstruct_rows(inner, [0.9])) == (0.5, 0.9)
 end
 
@@ -136,8 +140,8 @@ end
     using InferenceAdapters: Uncertain, uncertain
 
     shape_law, scale_law = LogNormal(log(5.0), 0.05), Exponential(2.0)
-    both = uncertain(Gamma; alpha = shape_law, theta = scale_law)
-    one = uncertain(Gamma(2.0, 1.0); theta = scale_law)
+    both = uncertain(Gamma, :alpha => shape_law, :theta => scale_law)
+    one = uncertain(Gamma(2.0, 1.0), :theta => scale_law)
     @test both isa Uncertain && one isa Uncertain
     @test names_of(estimated_rows(one)) == [:theta]
     @test first(parameter_rows(one)).prior === nothing
@@ -233,7 +237,7 @@ end
         @test typeof(cut(d).template) == typeof(cut(Gamma(2.0, 1.5)))
         @test uncertain_specs(cut(d)) == (; alpha = prior)
     end
-    @test occursin("; alpha = $prior)", string(truncated(d; upper = 9.0)))
+    @test occursin(", :alpha => $prior)", string(truncated(d; upper = 9.0)))
 
     # A function that builds a law takes `~` too.
     capped(theta; upper) = truncated(Exponential(theta); upper)

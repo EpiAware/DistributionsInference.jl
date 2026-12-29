@@ -27,7 +27,7 @@ where some numbers are known.
 using InferenceAdapters, Distributions
 using InferenceAdapters: named_rows, uncertain
 
-delay = uncertain(Gamma; alpha = LogNormal(0.7, 0.2), theta = 1.0)
+delay = uncertain(Gamma, :alpha => LogNormal(0.7, 0.2); theta = 1.0)
 [row.name => row.prior for row in named_rows(delay)]
 
 # output
@@ -346,8 +346,16 @@ end
 
 # A distribution prints as it is written, and its problem does too.
 function Base.show(io::IO, u::UncertainModel)
-    law = _uncertain_law(u.obj, _rows_of(u.given))
-    return print(io, law === nothing ? u.obj : law)
+    given = _rows_of(u.given)
+    law = _uncertain_law(u.obj, given)
+    law === nothing || return print(io, law)
+    isempty(given.shared) && return print(io, u.obj)
+    # Without its joint prior it would look like one that is known.
+    print(io, "uncertain(", u.obj)
+    for (; names, law) in given.shared
+        print(io, ", [", join((":$name" for name in names), ", "), "] => ", law)
+    end
+    return print(io, ")")
 end
 
 # A distribution with its new values, and with the priors of the unknown ones.
@@ -432,7 +440,7 @@ Everything else stays as it is.
 - `obj` can be a distribution, a tree, a formula, a named tuple of parts, or a
   type of your own with [`parameter_rows`](@ref).
   The numbers of a plain distribution are known until they are given a prior.
-- It can be a family too, as in `uncertain(Gamma; alpha = law, theta = 1.0)`,
+- It can be a family too, as in `uncertain(Gamma, :alpha => law; theta = 1.0)`,
   which needs a setting for each parameter, by name or in order.
 - With nothing named, every number gets the default prior for its range.
 - A joint prior is given to several names, `[:mu, :sigma] => law`.
@@ -454,15 +462,15 @@ Two names that set one value, neither more specific, are an error.
   numbers and priors in order.
 
 # Keyword Arguments
-- `name = setting`: the same for a plain name.
-  A named tuple is a group, as in `place = (; σ = law)`.
+- `name = value`: a known number, for a plain name.
+  A named tuple is a group, as in `place = (; σ = 0.3)`.
 
 # Examples
 ```jldoctest
 using InferenceAdapters, Distributions
 using InferenceAdapters: priors, uncertain
 
-delay = uncertain(LogNormal; mu = Normal(1.5, 0.5), sigma = Exponential(0.5))
+delay = uncertain(LogNormal, :mu => Normal(1.5, 0.5); sigma = 0.6)
 priors(uncertain(delay; sigma = 0.4))
 
 # output
@@ -522,8 +530,25 @@ const _Change = Tuple{Tuple, Any}
 function _changes(given, named)
     changes = _Change[]
     foreach(x -> _add_change!(changes, (), x), given)
-    foreach(x -> _add_change!(changes, (), x), pairs(named))
+    for (name, value) in pairs(named)
+        _check_known((name,), value)
+        _add_change!(changes, (), name => value)
+    end
     return changes
+end
+# A keyword is a known value, as `=` is in the macro.
+_check_known(path, ::Union{Real, AbstractArray{<:Real}}) = nothing
+_check_known(path, group::NamedTuple) =
+    foreach(((name, x),) -> _check_known((path..., name), x), pairs(group))
+function _check_known(path, setting)
+    name = length(path) == 1 ? ":$(only(path))" :
+        "($(join((":$step" for step in path), ", ")))"
+    throw(
+        ArgumentError(
+            "`$(_path_text(path)) = $setting` gives a known value, which has " *
+                "to be a number. For a prior write `$name => $setting`"
+        )
+    )
 end
 function _add_change!(changes, outer, (name, setting)::Pair)
     path = (outer..., _path(name)...)
@@ -533,7 +558,14 @@ function _add_change!(changes, outer, (name, setting)::Pair)
     return changes
 end
 _add_change!(changes, outer, (names, law)::Pair{<:AbstractVector}) =
-    push!(changes, ((outer..., _Together(names)), law))
+    push!(changes, ((outer..., _Together(_in_order_of(law, names))), law))
+# A law that knows its names is over those, in whatever order they are written.
+function _in_order_of(law, names)
+    known = parameter_names(law)
+    same = known !== nothing && length(known) == length(names) &&
+        issetequal(known, names)
+    return same ? collect(Any, known) : names
+end
 function _add_change!(changes, outer, law)
     _is_joint(law) || throw(
         ArgumentError(
@@ -552,17 +584,30 @@ function _set(obj, changes)
     reached = [_reached(first(line), given.rows, paths) for line in single]
     _check_reached(base, given.rows, paths, single, reached)
     set = Set(Iterators.flatten(reached))
-    for group in given.shared, at in group.at
-        at in set && _throw_shared(_path_at(paths, at), group)
+    joint = map(filter(_is_together ∘ first, changes)) do (path, law)
+        (; law, _places_of(given, base, paths, path, law)...)
     end
+    _replace_shared!(given, paths, union(set, (new.at for new in joint)...))
     for at in set
         line = _most_specific(at, single, reached, given.rows, paths)
         _set_value!(given, at, last(line))
     end
-    for (path, law) in filter(_is_together ∘ first, changes)
-        _share!(given, base, paths, path, law, set)
-    end
+    foreach(new -> _share!(given, paths, new, set), joint)
     return _finish(base, given)
+end
+# A joint prior goes when all of its values are given anew.
+function _replace_shared!(given, paths, set)
+    for group in given.shared
+        new = filter(in(set), group.at)
+        isempty(new) || length(new) == length(group.at) ||
+            _throw_shared(_path_at(paths, first(new)), group)
+    end
+    filter!(given.shared) do group
+        any(in(set), group.at) || return true
+        foreach(((r, i),) -> given.settings[r][i] = nothing, group.at)
+        return false
+    end
+    return nothing
 end
 _path_at(paths, (r, i)) = _shown_path(paths[r][i])
 
@@ -658,8 +703,8 @@ function _most_specific(at, lines, reached, rows, paths)
     return _throw_tie(lines[a], lines[b], _path_at(paths, at))
 end
 
-# Give a joint law to the values it is over, in its order.
-function _share!(given, obj, paths, path, law, set)
+# The values that a joint law is over, in its order, and their names.
+function _places_of(given, obj, paths, path, law)
     rows, own = given.rows, last(path).names
     fitted = parameter_names(law) == own
     # The law of a fit is over what the fit did not know.
@@ -688,6 +733,11 @@ function _share!(given, obj, paths, path, law, set)
         [_some_labels(rows[r], values_of(r)) for r in unique(map(first, at))],
         law
     )
+    return (; at, names = map(_path_text, names))
+end
+# Give a joint law to its values.
+function _share!(given, paths, (; law, at, names), set)
+    rows = given.rows
     for (r, i) in at
         ((r, i) in set || given.settings[r][i] isa _Shared) && throw(
             ArgumentError(
@@ -703,10 +753,7 @@ function _share!(given, obj, paths, path, law, set)
         )
         _set_value!(given, (r, i), _Shared())
     end
-    return push!(
-        given.shared,
-        (; law, at, names = map(_path_text, names), start = _middle(law))
-    )
+    return push!(given.shared, (; law, at, names, start = _middle(law)))
 end
 function _some_labels(row, at)
     labels = _labels_of(row)
@@ -972,24 +1019,89 @@ Call a function that builds a distribution, with unknown parameters.
 `uncertain(f, args...)` calls `f`, such as a modifier of a delay, with a value
 of the prior for each argument `name => prior`, and then gives that parameter of
 the result its prior.
+The result has to have the value that `f` is called with, which is checked.
 A named argument goes where it is written, or by keyword where `f` has no method
 that takes it there.
 "
 function uncertain(f::Function, arg, args...; keywords...)
-    all_args = (arg, args...)
-    is_named(a) = a isa Pair
-    value((_, setting)) = _center(setting, nothing)
-    in_place = map(a -> is_named(a) ? value(a) : a, all_args)
-    law = if applicable(f, in_place...)
-        f(in_place...; keywords...)
-    else
-        named = (
-            only(_path(first(a))) => value(a)
-                for a in all_args if is_named(a)
-        )
-        f(filter(!is_named, all_args)...; named..., keywords...)
+    all_args = map((arg, args...)) do a
+        a isa Pair{<:AbstractVector} || return a
+        return _in_order_of(last(a), first(a)) => last(a)
     end
-    return uncertain(law, filter(is_named, all_args)...)
+    given = filter(a -> a isa Pair, all_args)
+    built(values) = _built(f, all_args, values, keywords)
+    law = uncertain(built([_center(last(a), nothing) for a in given]), given...)
+    _check_built(f, law, built, given)
+    return law
+end
+# What `f` gives where each named argument has one of `values`, which is several
+# numbers for a joint prior.
+function _built(f, all_args, values, keywords)
+    n = 0
+    in_place = map(a -> a isa Pair ? values[n += 1] : a, all_args)
+    given = filter(a -> a isa Pair, all_args)
+    any(_is_joint_pair, given) || !applicable(f, in_place...) ||
+        return f(in_place...; keywords...)
+    named = mapreduce(_numbers_of, vcat, given, values)
+    return f(filter(a -> !(a isa Pair), all_args)...; named..., keywords...)
+end
+_is_joint_pair((name, _)) = name isa AbstractVector
+_names_of(a) = _is_joint_pair(a) ? map(only ∘ _path, first(a)) :
+    [only(_path(first(a)))]
+_numbers_of(a, x) = Pair{Symbol, Any}[
+    name => v for (name, v) in zip(_names_of(a), _is_joint_pair(a) ? x : (x,))
+]
+
+# A function can change a value before the distribution has it, and then a prior
+# for the parameter of that name is another prior. The start alone does not show
+# it, as 1 squared is 1, and a limit shows only in the tails.
+function _check_built(f, law, built, given)
+    names = [name for a in given for name in _names_of(a)]
+    shown = join(("`$name`" for name in names), ", ")
+    failed, compared = nothing, 0
+    for k in 1:4
+        values = [_other_value(last(a), k) for a in given]
+        # A prior can reach values that the function refuses.
+        other = try
+            _lifted(built(values))
+        catch err
+            err isa InterruptException && rethrow()
+            failed = err
+            continue
+        end
+        compared += 1
+        numbers = mapreduce(_numbers_of, vcat, given, values)
+        _is_alike(other, uncertain(law, numbers...)) || throw(
+            ArgumentError(
+                "`$(nameof(f))` does not give a distribution whose " *
+                    "$shown is the value that it is called with, so a prior " *
+                    "for the argument is not one for the parameter. Give the " *
+                    "prior to a distribution inside the call"
+            )
+        )
+    end
+    compared == 0 && throw(failed)
+    return nothing
+end
+_other_value(spec::DefaultPrior, k) = _other_value(spec.law, k)
+_other_value(d::Uncertain, k) = _other_value(d.template, k)
+_other_value(law, k) = try
+    Distributions.quantile(law, (0.01, 0.3, 0.8, 0.99)[k])
+catch
+    rand(Random.Xoshiro(k), law)
+end
+# A type may have no `==` that compares its arrays.
+_is_alike(a, b) = a == b ||
+    typeof(a) === typeof(b) && _same_rows(a, b) && _same_density(a, b)
+_is_alike(a::Uncertain, b::Uncertain) =
+    a.specs == b.specs && _is_alike(a.template, b.template)
+function _same_rows(a, b)
+    rows = zip(parameter_rows(a), parameter_rows(b))
+    return all(((r, s),) -> r.name === s.name && r.value ≈ s.value, rows)
+end
+_same_density(a, b) = all((-1.0, 0.0, 0.4, 1.0, 2.0, 5.0, 20.0)) do x
+    p, q = Distributions.logpdf(a, x), Distributions.logpdf(b, x)
+    return isequal(p, q) || p ≈ q
 end
 
 # --- Plain numbers ------------------------------------------------------------

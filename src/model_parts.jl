@@ -20,6 +20,8 @@ _scored(part::_Known) = part
 model_priors(::_Known) = Symbol[]
 Base.show(io::IO, part::_Known) = print(io, part.law)
 _has_rows(::_Parts) = true
+# A vector of named tuples is a table of data here, whatever its columns are.
+_has_rows(::AbstractVector{<:NamedTuple}) = false
 _has_rows(part) = _has_own_method(parameter_rows, part)
 _in_part(name, row) = merge(
     row, (; name = row.name === :value ? name : Symbol(name, ".", row.name))

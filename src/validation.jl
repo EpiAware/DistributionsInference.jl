@@ -76,7 +76,7 @@ function _throw_nothing_estimated(fn::Symbol, given)
         ArgumentError(
             "`$fn` has nothing to fit, as every parameter of " *
                 "`$(_kind(obj))` is known. Give a prior to each unknown " *
-                "one, as in `uncertain($name; name = prior)`, or a default " *
+                "one, as in `uncertain($name, :name => prior)`, or a default " *
                 "prior to all of them with `uncertain($name)`"
         )
     )

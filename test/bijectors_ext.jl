@@ -220,7 +220,7 @@ end
     @test_throws ["`theta` cannot be -1.0", "prior"] from_inference(
         prob, [2.0, -1.0]
     )
-    narrow = uncertain(law; alpha = Uniform(1.0, 3.0))
+    narrow = uncertain(law, :alpha => Uniform(1.0, 3.0))
     @test_throws "`alpha` cannot be 4.0" from_inference(
         to_logdensity(narrow, data), [4.0, 1.0]
     )

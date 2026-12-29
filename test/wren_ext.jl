@@ -77,7 +77,7 @@ end
 
     # Half the draws of these priors do not allow the data.
     law = InferenceAdapters.uncertain(
-        Uniform; a = Normal(0.0, 3.0), b = Uniform(0.0, 6.0)
+        Uniform, :a => Normal(0.0, 3.0), :b => Uniform(0.0, 6.0)
     )
     model = to_wren(law, [0.6, 2.9])
     sample_from(init) = Wren.nuts(

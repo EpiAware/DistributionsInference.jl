@@ -198,7 +198,7 @@ end
     prob = to_logdensity(Turned(), data; loglik = no_data)
     for (obj, given) in (
             (Turned(), draws), (Turned(), chain), (prob, draws), (prob, chain),
-            (uncertain(Turned(); spread = Exponential(2.0)), draws),
+            (uncertain(Turned(), :spread => Exponential(2.0)), draws),
         )
         reported = to_parameters(obj, given)
         @test keys(reported) == (:pair, :spread)

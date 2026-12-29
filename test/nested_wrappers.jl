@@ -47,7 +47,7 @@ end
 
     other = Exponential(2.0)
     d = convolved(
-        InferenceAdapters.uncertain(other; theta = LogNormal()), leaf
+        InferenceAdapters.uncertain(other, :theta => LogNormal()), leaf
     )
     @test row_names(d) == [
         Symbol("c1.theta"), Symbol("c2.g.mu"),
@@ -76,7 +76,7 @@ end
         )
         # The scale of `affine` stays known.
         unknown = InferenceAdapters.uncertain(
-            d; a = Normal(0.0, 1.0), b = Normal(5.0, 5.0)
+            d, :a => Normal(0.0, 1.0), :b => Normal(5.0, 5.0)
         )
         prob = to_logdensity(unknown, [2.0])
         @test logdensity(prob, [3.0, 1.0]) == -Inf
