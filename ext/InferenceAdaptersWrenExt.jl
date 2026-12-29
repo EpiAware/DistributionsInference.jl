@@ -89,9 +89,9 @@ WrenCore.is_submodel(::Type{<:_WrenPart}) = true
 # Under Enzyme Wren copies an argument that a model could write to.
 WrenCore._needs_copy(::Type{<:_WrenPart}) = false
 # Wren also copies each argument when it builds a model, so that a later change
-# to the data does not reach it. `to_wren` copies what a user gave, once. A copy of
-# a part can take Julia minutes to compile, as it holds tuples with a type for
-# each parameter.
+# to the data does not reach it. `to_wren` copies what a user gave, once. A copy
+# of a part can take Julia minutes to compile, as it holds tuples with a type
+# for each parameter.
 WrenCore._dealias(part::_WrenPart) = part
 
 function WrenCore.evaluate_submodel(
