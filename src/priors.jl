@@ -197,7 +197,9 @@ function with_priors(
 end
 
 # Priors in any other form, such as `"onset.alpha" => prior`.
-function with_priors(rows::AbstractVector{<:NamedTuple}, given...; keywords...)
+function with_priors(
+        rows::AbstractVector{<:NamedTuple}, given...; keywords...
+    )
     _refuse_joint(given)
     return _throw_not_named()
 end

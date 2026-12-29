@@ -4,11 +4,11 @@
 module InferenceAdaptersBijectorsExt
 
 using InferenceAdapters: InferenceAdapters, FitLogDensity,
-    UnconstrainedLogDensity, estimated_rows, template, flat_priors, _dimension,
-    ParameterDistribution, _flatten, _group_read, _kind, _read_slot, _scale_of,
-    _write_slot!
+    ParameterDistribution, UnconstrainedLogDensity, estimated_rows, template,
+    flat_priors, _dimension, _flatten, _group_read, _kind, _past_the_ends,
+    _read_slot, _scale_of, _write_slot!
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
-using Distributions: Gamma, MvNormal
+using Distributions: Distributions, Gamma, MvNormal
 using PrecompileTools: @compile_workload, @setup_workload
 using LinearAlgebra: isposdef
 using LogDensityProblems: LogDensityProblems
@@ -97,10 +97,12 @@ function InferenceAdapters.to_unconstrained(
     return z
 end
 
-# The same with the log-Jacobian, for the density of a law on that scale.
-function InferenceAdapters._to_unconstrained_with_logjac(
-        prob::FitLogDensity, x::AbstractVector
-    )
+function Distributions._logpdf(law::ParameterDistribution, x::AbstractVector)
+    _past_the_ends(law, x) && return convert(float(eltype(x)), -Inf)
+    z, logjac = _unconstrained_with_logjac(law.scale, x)
+    return Distributions.logpdf(law.normal, z) + logjac
+end
+function _unconstrained_with_logjac(prob::FitLogDensity, x::AbstractVector)
     z = Vector{float(eltype(x))}(undef, length(x))
     logjac = foldl(
         (acc, group) -> acc + _group_image!(z, group, x),

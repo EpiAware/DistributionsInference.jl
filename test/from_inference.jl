@@ -161,7 +161,8 @@ end
     @test cov(gaussian) ≈ cov([log_shape log_scale])
     @test abs(cov(gaussian)[1, 2]) > 1.0
     first_chain = to_parameter_distribution(two_leaf, chain; draws = 1:3)
-    @test mean(first_chain.normal) ≈ [mean(log_shape[1:3]), mean(log_scale[1:3])]
+    @test mean(first_chain.normal) ≈
+        [mean(log_shape[1:3]), mean(log_scale[1:3])]
 
     # No Gaussian fits one parameter that is a multiple of the other, or as
     # many draws as parameters.

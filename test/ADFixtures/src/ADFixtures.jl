@@ -524,7 +524,8 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
             "engine logdensity with a joint prior ($label)"
         )
         scen(
-            _unconstrained_target, InferenceAdapters.to_unconstrained(prob, point),
+            _unconstrained_target,
+            InferenceAdapters.to_unconstrained(prob, point),
             (Constant(prob),),
             "unconstrained logdensity with a joint prior ($label)"
         )

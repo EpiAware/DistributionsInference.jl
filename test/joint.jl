@@ -235,7 +235,8 @@ end
             (() -> with_priors(covered, law)) => [":alpha has a joint prior"],
             (() -> with_priors(covered; alpha = other)) =>
                 [":alpha has a joint prior"],
-            (() -> with_priors(collect(parameter_rows(gamma)), law)) => ["object"],
+            (() -> with_priors(collect(parameter_rows(gamma)), law)) =>
+                ["object"],
             (() -> with_priors(gamma, MvNormal([1.0 0.0; 0.0 1.0]))) =>
                 ["by the name"],
         )

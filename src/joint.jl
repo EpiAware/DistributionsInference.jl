@@ -13,6 +13,30 @@ together.
 # Arguments
 - `law`: a multivariate distribution.
 
+# Examples
+
+A fixed law for the two parameters of a `LogNormal`, in place of their priors.
+
+```jldoctest
+using InferenceAdapters, Distributions
+using InferenceAdapters: parameter_names
+
+struct Published <: ContinuousMultivariateDistribution end
+Base.length(::Published) = 2
+Distributions._logpdf(::Published, x::AbstractVector{<:Real}) =
+    logpdf(MvNormal([1.6, 0.5], [0.01 0.0; 0.0 0.01]), x)
+InferenceAdapters.parameter_names(::Published) = [:mu, :sigma]
+
+template = with_priors(LogNormal(1.6, 0.5), Published())
+[row.name for row in InferenceAdapters.estimated_rows(template)]
+
+# output
+
+2-element Vector{Symbol}:
+ :mu
+ :sigma
+```
+
 # See also
 - [`to_parameter_distribution`](@ref): makes such a law from a fitted result.
 "
@@ -66,17 +90,10 @@ Base.length(law::ParameterDistribution) = length(law.normal)
 Base.eltype(::Type{<:ParameterDistribution}) = Float64
 Distributions.insupport(law::ParameterDistribution, x::AbstractVector) =
     length(x) == length(law) && !_past_the_ends(law, x)
-# The end of a range has no image on the unconstrained scale.
+# The end of a range has no image on the unconstrained scale. The density is in
+# the Bijectors extension, which a law cannot be made without.
 _past_the_ends((; scale)::ParameterDistribution, x) =
     _out_of_range(scale.bounds, x) || _on_an_end(scale.bounds, x)
-
-function Distributions._logpdf(law::ParameterDistribution, x::AbstractVector)
-    _past_the_ends(law, x) && return convert(float(eltype(x)), -Inf)
-    z, logjac = _to_unconstrained_with_logjac(law.scale, x)
-    return Distributions.logpdf(law.normal, z) + logjac
-end
-# From the Bijectors extension, which a law cannot be made without.
-function _to_unconstrained_with_logjac end
 
 function Distributions._rand!(
         rng::Random.AbstractRNG, law::ParameterDistribution, x::AbstractVector
