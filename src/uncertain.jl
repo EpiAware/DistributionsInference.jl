@@ -893,6 +893,64 @@ function _free_row(row, settings, values, unknown)
     return merge(row, (; labels = vec(collect(labels))[unknown]))
 end
 
+@doc "
+
+An object with one draw of its priors in place of its unknowns.
+
+`draw_priors(rng, obj)` draws every unknown once and returns what a fit gives
+for those numbers, as [`reconstruct_rows`](@ref) does.
+A joint prior is drawn once for all of its values.
+For `n` draws from one set of numbers write `rand(rng, draw_priors(rng, d), n)`,
+as `rand(rng, d, n)` of an uncertain distribution draws new ones each time.
+
+Add a method for a type whose own model gives some values their prior, such as
+the members of a group.
+
+# Arguments
+- `rng`: the random number generator, which can be left out.
+- `obj`: the object, with unknowns.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions, Random
+using InferenceAdapters: draw_priors, uncertain
+
+delay = uncertain(LogNormal; mu = Normal(1.5, 0.5), sigma = 0.4)
+draw_priors(Xoshiro(1), delay).σ
+
+# output
+
+0.4
+```
+"
+draw_priors(obj) = draw_priors(Random.default_rng(), obj)
+function draw_priors(rng::Random.AbstractRNG, obj)
+    ready = _ready(obj)
+    rows = estimated_rows(ready)
+    drawn = _joint_draws(rng, ready)
+    values = map(zip(rows, _row_slots(rows))) do (row, slot)
+        row.prior === nothing || return rand(rng, row.prior)
+        all(k -> haskey(drawn, k), slot) || throw(
+            ArgumentError(
+                "`$(row.name)` has no prior of its own, as the model scores " *
+                    "it with other parameters, so $(_kind(ready)) needs a " *
+                    "method of `draw_priors`"
+            )
+        )
+        own = [drawn[k] for k in slot]
+        return row.value isa Real ? only(own) : reshape(own, _row_size(row))
+    end
+    return reconstruct_rows(ready, _flatten(values))
+end
+_joint_draws(rng, obj) = Dict{Int, Float64}()
+function _joint_draws(rng, u::UncertainModel)
+    draws = Dict{Int, Float64}()
+    for joint in u.joint
+        merge!(draws, Dict(zip(joint.at, rand(rng, joint.law))))
+    end
+    return draws
+end
+
 # --- Rows with no object ------------------------------------------------------
 
 named_rows(rows::AbstractVector{<:NamedTuple}) = map(rows) do row

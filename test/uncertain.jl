@@ -919,3 +919,36 @@ end
     @test rand(Xoshiro(1), seeds) == rand(Xoshiro(1), law)
     @test occursin("finite value; got NaN", message(() -> uncertain(NaN, law)))
 end
+
+@testitem "one draw of every prior" setup = [Fits, Named] begin
+    using InferenceAdapters: draw_priors
+    using Random: Xoshiro
+    using Statistics: cor
+
+    law = Normal(1.0, 0.5)
+    delay = uncertain(LogNormal; mu = law, sigma = 0.4)
+    drawn = draw_priors(Xoshiro(1), delay)
+    @test drawn == LogNormal(rand(Xoshiro(1), law), 0.4)
+    @test draw_priors(delay) isa LogNormal
+
+    # A joint prior keeps its values together, beside one with its own.
+    joint = MvNormal([0.0, 1.0], [1.0 0.9; 0.9 1.0])
+    both = uncertain(Normal(), [:mu, :sigma] => joint)
+    model = uncertain((; a = 1.0, d = both, known = 2.0), :a => law)
+    draws = [draw_priors(Xoshiro(i), model) for i in 1:500]
+    @test cor([d.d.μ for d in draws], [d.d.σ for d in draws]) ≈ 0.9 atol = 0.05
+    @test all(d -> d.known == 2.0, draws)
+    @test mean(d.a for d in draws) ≈ 1.0 atol = 0.1
+
+    # The scaled effects of a group have standard normal draws of their own.
+    @test draw_priors(Xoshiro(1), risk).z == draw_priors(Xoshiro(1), risk).z
+    # A value that the model scores with others has nothing to draw from.
+    struct Centred end
+    InferenceAdapters.parameter_rows(::Centred) =
+        [row(:member, 0.3, nothing, (-Inf, Inf))]
+    InferenceAdapters.estimated_rows(c::Centred) = parameter_rows(c)
+    InferenceAdapters.reconstruct_rows(::Centred, x::AbstractVector) = only(x)
+    @test occursin(
+        "`member` has no prior of its own", message(() -> draw_priors(Centred()))
+    )
+end
