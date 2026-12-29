@@ -41,6 +41,7 @@ ConvolvedDistributions.occurrence_probability(d::InferenceAdapters.Uncertain) =
 
 const _Convolution = Union{Convolved, Difference, Compound}
 
+InferenceAdapters._has_own_rows(::_Convolution) = false
 _one_pass(::Union{Convolved, Compound}) = true
 
 # The `(key, component)` pairs of a convolution, in order (row naming only).
