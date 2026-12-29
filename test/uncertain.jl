@@ -832,6 +832,14 @@ end
             end
         end
     )
+    several = :(
+        @uncertain delay begin
+            (alpha, theta) = MvNormal(ones(2), 1.0)
+        end
+    )
+    @test_throws "(alpha, theta) = ...` sets several values" macroexpand(
+        @__MODULE__, several
+    )
     group = @uncertain (; delay, seed = 1.0) begin
         delay = (; alpha = 3.0)
         seed = 2
@@ -971,6 +979,12 @@ end
 
     # The scaled effects of a group have standard normal draws of their own.
     @test draw_priors(Xoshiro(1), risk).z == draw_priors(Xoshiro(1), risk).z
+    @test draw_priors(Xoshiro(1), risk).z != draw_priors(Xoshiro(2), risk).z
+    # Two of the values of an array can share a prior, beside one of its own.
+    pair = MvNormal([10.0, 20.0], 0.01)
+    some = uncertain(risk, old => Normal(-5.0, 0.01), [male, :week] => pair)
+    fixed = draw_priors(Xoshiro(1), some).fixed
+    @test fixed[[2, 3, 5]] ≈ [-5.0, 10.0, 20.0] atol = 0.1
     # A value that the model scores with others has nothing to draw from.
     struct Centred end
     InferenceAdapters.parameter_rows(::Centred) =
