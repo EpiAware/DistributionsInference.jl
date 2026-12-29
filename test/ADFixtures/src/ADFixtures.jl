@@ -430,6 +430,29 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         "engine logdensity (Gamma shape and scale estimated)"
     )
 
+    # Rows that hold whole numbers beside decimals, read by a likelihood.
+    surveys = [
+        (first = 1, last = 2, error = 0.12), (first = 2, last = 4, error = 0.3),
+    ]
+    function survey_loglik(d, rows)
+        lp = zero(d.shape)
+        for row in rows
+            middle = (row.first + row.last) / 2
+            lp += logpdf(Normal(d.shape * d.scale, row.error), middle)
+        end
+        return lp
+    end
+    for (label, priors) in (("with", true), ("without", false))
+        survey_prob = InferenceAdapters.to_logdensity(
+            GammaShapeScaleFit(2.0, 1.5), surveys; loglik = survey_loglik,
+            priors
+        )
+        scen(
+            _engine_target, [1.2, 1.3], (Constant(survey_prob),),
+            "engine logdensity (rows of mixed numbers, $label priors)"
+        )
+    end
+
     # The likelihood alone, for one number of each kind of range and an array.
     without(obj, data; kwargs...) = InferenceAdapters.to_logdensity(
         obj, data; priors = false, kwargs...

@@ -1,16 +1,7 @@
-# Dotted-name FlexiChains readback: build a FlexiChain from the raw draws any
-# LogDensityProblems-compatible sampler hands back, keyed by the estimated
-# parameter rows' dotted names. `FlexiChains` is a hard dependency, so
-# `to_chain` and its helpers are implemented directly here; the
-# `VarName`-keyed dispatch (a chain sampled from `to_turing`)
-# lives in the `InferenceAdaptersDynamicPPLExt` extension,
-# which needs `DynamicPPL` loaded alongside this package. The chain-to-object
-# readback itself (`from_inference`)
-# is in `src/inference.jl`, and shares `_chain_column`/`_pooled_ndraws`/
-# `_reconstruct_pooled`/`_wrong_chain_type` from here.
-#
-# `to_chain` (below) is `public`: an engine whose sampler hands back raw
-# draws rather than a chain of its own uses it to return a `FlexiChain`.
+# Raw draws read back by the dotted names of the estimated rows. A chain is read
+# in the same way once FlexiChains is loaded, and the chain of a Turing or Wren
+# model by that extension. The step from draws to objects (`from_inference`) is
+# in `src/inference.jl`.
 
 # Normalise raw sampler draws to a `dim x niter` matrix, checked against the
 # object's estimated dimension. Samplers hand draws back either as a
@@ -92,27 +83,8 @@ function _malformed_draws(draws)
     )
 end
 
-# A chain of a model holds the parameters of each part under a name, as
-# `effect.shape`. This keeps those of `obj`, by row name.
-function _part_chain(obj, chain::FlexiChains.FlexiChain, prefix)
-    rows = estimated_rows(obj)
-    _require_estimated(:from_inference, obj)
-    columns = Dict(string(vn) => vn for vn in FlexiChains.parameters(chain))
-    outer = _part_name(obj, rows, keys(columns), prefix)
-    dict = Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}(
-        FlexiChains.Parameter(row.name) =>
-            Matrix(chain[columns[_join_name(outer, row.name)]]) for row in rows
-    )
-    for extra in FlexiChains.extras(chain)
-        dict[extra] = Matrix(chain[extra])
-    end
-    return FlexiChains.FlexiChain{Symbol}(
-        FlexiChains.niters(chain), FlexiChains.nchains(chain), dict;
-        iter_indices = FlexiChains.iter_indices(chain),
-        chain_indices = FlexiChains.chain_indices(chain),
-        sampling_time = FlexiChains.sampling_time(chain),
-    )
-end
+# The chain of one part of a larger model, from the FlexiChains extension.
+function _part_chain end
 
 _join_name(outer, name) = isempty(outer) ? string(name) : "$outer.$name"
 
@@ -156,15 +128,14 @@ end
     )
 end
 
-# The fallback for a chain argument no typed method matched: with
-# `FlexiChains` always in the session, that can only be the wrong chain type.
+# The fallback for a chain argument no typed method matched.
 function _wrong_chain_type(f::Symbol, chain)
     throw(
         ArgumentError(
             "`$f` has no method for a chain of type $(typeof(chain)): it " *
                 "reads a `FlexiChains.FlexiChain` keyed by the estimated " *
-                "rows' dotted names, or a `VarName`-keyed chain once " *
-                "`DynamicPPL` is loaded alongside it. Values from an " *
+                "rows' dotted names, or a chain of a Turing or Wren model, " *
+                "once that package is loaded. Values from an " *
                 "optimiser are read with their problem and no reducer, as in " *
                 "`from_inference(prob, x)`."
         )
@@ -195,6 +166,7 @@ of `nchains`, checked here — this is the one place that can catch a chain
 count and a draw count silently disagreeing. Default `nchains = 1`
 treats every column as one chain.
 
+This needs `FlexiChains` loaded.
 `public`, not exported: an ordinary caller reaches
 [`from_inference`](@ref)
 directly on raw draws instead, which build this internally. This function is
@@ -243,6 +215,21 @@ true
 - [`to_parameters`](@ref): the parameters read off the chain.
 "
 function to_chain(obj, draws; nchains::Int = 1)
+    return _as_chain(_draw_columns(obj, draws; nchains))
+end
+_as_chain(draws) = _extension_required(
+    :to_chain, "FlexiChains", "InferenceAdaptersFlexiChainsExt"
+)
+
+# The draws of each parameter by name, with a column for each chain. Raw draws
+# and chains are both read through this, so the package needs no chain type.
+struct _DrawColumns
+    niters::Int
+    nchains::Int
+    columns::Dict{Symbol, Matrix}
+end
+
+function _draw_columns(obj, draws; nchains::Int = 1)
     nchains >= 1 || throw(
         ArgumentError(
             "to_chain: nchains must be >= 1, got $nchains"
@@ -262,37 +249,34 @@ function to_chain(obj, draws; nchains::Int = 1)
                 "nchains, or omit nchains to treat every column as one chain"
         )
     )
-    data = Dict{FlexiChains.ParameterOrExtra{<:Symbol}, Matrix}()
+    columns = Dict{Symbol, Matrix}()
     for (row, slot) in zip(rows, _row_slots(rows))
         draws = [_read_slot(col, slot, _row_size(row)) for col in eachcol(mat)]
-        data[FlexiChains.Parameter(row.name)] = reshape(draws, niters, nchains)
+        columns[row.name] = reshape(draws, niters, nchains)
     end
-    return FlexiChains.FlexiChain{Symbol}(niters, nchains, data)
+    return _DrawColumns(niters, nchains, columns)
+end
+function _draw_columns(prob::_Problem, draws; kwargs...)
+    return _draw_columns(
+        template(prob), _parameter_draws(prob, draws); kwargs...
+    )
 end
 
-function to_chain(prob::_Problem, draws::_RawDraws; kwargs...)
-    return to_chain(template(prob), _parameter_draws(prob, draws); kwargs...)
-end
-
-function _chain_column(chain::FlexiChains.FlexiChain, name::Symbol)
-    FlexiChains.has_parameter(chain, name) ||
+function _chain_column(draws::_DrawColumns, name::Symbol)
+    haskey(draws.columns, name) ||
         throw(ArgumentError("parameter $(repr(name)) not found in chain"))
-    return chain[name]
+    return draws.columns[name]
 end
 
-# The number of draws pooled across every chain: `_chain_column` returns the
-# full niters x nchains array and `vec` flattens it column-major, so the
-# pooled range a draw selector or an index into it must span is
-# niters * nchains, not niters alone (one chain's worth).
-function _pooled_ndraws(chain::FlexiChains.FlexiChain)
-    return FlexiChains.niters(chain) * FlexiChains.nchains(chain)
-end
+# The number of draws pooled across every chain. `vec` flattens the columns
+# chain by chain.
+_pooled_ndraws(draws::_DrawColumns) = draws.niters * draws.nchains
 
 # Rebuild one object per pooled draw index in `idx`, shared by
 # `from_inference`.
 # Materialises each estimated row's column once, so this stays O(niter)
 # rather than re-extracting every column per draw.
-function _reconstruct_pooled(obj, chain::FlexiChains.FlexiChain, idx)
+function _reconstruct_pooled(obj, chain::_DrawColumns, idx)
     rows = estimated_rows(obj)
     cols = [vec(_chain_column(chain, row.name)) for row in rows]
     return [

@@ -1,12 +1,19 @@
-# The fit protocol over a composed distribution's public codec
-# (`composed_to_table`, `flat_dimension`, `unflatten`, `reconstruct`). A
-# translation layer only. The codec that ComposedDistributions generates already
-# carries the flat-vector layout (stick-breaking coordinates, pooled latents and
-# hyperparameters, one entry for a shared tag); this maps its `edge`/`param`
-# columns onto the dotted `name` of a row.
-#
-# A leaf whose protocol methods come from another package's extension can fail
-# inside the `@generated` `unflatten` if that extension loads late.
+# InferenceAdapters x ComposedDistributions: the fit protocol over the public
+# codec of a tree (`composed_to_table`, `flat_dimension`, `unflatten`,
+# `reconstruct`). A translation layer only. The codec that ComposedDistributions
+# generates already carries the flat-vector layout (stick-breaking coordinates,
+# pooled latents and hyperparameters, one entry for a shared tag); this maps its
+# `edge`/`param` columns onto the dotted `name` of a row.
+module InferenceAdaptersComposedDistributionsExt
+
+using ComposedDistributions: ComposedDistributions
+using Distributions: Distributions
+using InferenceAdapters: InferenceAdapters
+import InferenceAdapters: _default_loglik, _flat_length, _inner, _is_law,
+    _is_unresolved, _prepare_default_loglik_data, _share_tag, _supports_of_leaf,
+    estimated_rows, extra_logprior, extra_prior_state, model_priors,
+    parameter_rows, reconstruct_rows
+
 const _ComposedTree = ComposedDistributions.AbstractComposedDistribution
 const _SteppedTree = Union{
     ComposedDistributions.Sequential, ComposedDistributions.Parallel,
@@ -197,3 +204,23 @@ function _prepare_default_loglik_data(
         )
     end
 end
+
+# The parts a tree is made of are rebuilt by its own codec.
+const _Rebuilt = Union{
+    _ComposedTree, ComposedDistributions.TruncatedTree,
+    ComposedDistributions.Uncertain,
+}
+function reconstruct_rows(d::_Rebuilt, x::AbstractVector)
+    return ComposedDistributions.reconstruct(d, x)
+end
+
+# A range that a leaf type has for use in a tree. A wrapper has none, as
+# rebuilding the law inside it would lose the wrapper.
+function _supports_of_leaf(d, ::Nothing)
+    ComposedDistributions.free_leaf(d) === d || return nothing
+    return ComposedDistributions.param_supports(d)
+end
+
+_is_unresolved(::ComposedDistributions.Uncertain) = true
+
+end # module InferenceAdaptersComposedDistributionsExt

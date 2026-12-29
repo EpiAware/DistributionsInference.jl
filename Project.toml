@@ -5,12 +5,10 @@ license = "MIT"
 version = "0.1.0"
 
 [deps]
-ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 DocStringExtensions = "ffbed154-4ef7-542d-bbb7-c09d3a79fcae"
 EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 FillArrays = "1a297f60-69ca-5386-bcde-b61e274b549b"
-FlexiChains = "4a37a8b9-6e57-4b92-8664-298d46e639f7"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 LogDensityProblems = "6fdf6af0-433a-55f7-b3ed-c6c6e0b8df7c"
 PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
@@ -20,8 +18,10 @@ Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 [weakdeps]
 Bijectors = "76274a88-744f-5084-9051-94815aaf08c4"
 CensoredDistributions = "b2eeebe4-5992-4301-9193-7ebc9f62c855"
+ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
 ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 DynamicPPL = "366bfd00-2699-11ea-058f-f148b4cae6d8"
+FlexiChains = "4a37a8b9-6e57-4b92-8664-298d46e639f7"
 LoweredDistributions = "8539b7eb-0b85-40d0-a8a6-65093c3d0137"
 ModifiedDistributions = "664e6f8c-d74f-44d3-9f37-f82699103046"
 ReparameterisedDistributions = "7cd6e41d-e337-45a7-b8fc-acb99a44bf42"
@@ -29,18 +29,22 @@ ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
 Wren = "bcabdda7-19af-429b-97ac-a6b557ca0f6c"
 
 [extras]
+ComposedDistributions = "2f642b71-32a9-4f47-97c4-6deb7517f7a7"
 ConvolvedDistributions = "f5b942c9-bc5b-4664-8486-7f531bb06742"
 
 [extensions]
 InferenceAdaptersBijectorsExt = "Bijectors"
 InferenceAdaptersCensoredDistributionsExt = "CensoredDistributions"
+InferenceAdaptersComposedDistributionsExt = "ComposedDistributions"
 InferenceAdaptersConvolvedDistributionsExt = "ConvolvedDistributions"
 InferenceAdaptersDynamicPPLExt = "DynamicPPL"
+InferenceAdaptersDynamicPPLFlexiChainsExt = ["DynamicPPL", "FlexiChains"]
+InferenceAdaptersFlexiChainsExt = "FlexiChains"
 InferenceAdaptersLoweredDistributionsExt = "LoweredDistributions"
 InferenceAdaptersModifiedDistributionsExt = "ModifiedDistributions"
 InferenceAdaptersReparameterisedDistributionsExt = "ReparameterisedDistributions"
 InferenceAdaptersReverseDiffExt = "ReverseDiff"
-InferenceAdaptersWrenExt = "Wren"
+InferenceAdaptersWrenExt = ["FlexiChains", "Wren"]
 
 [sources]
 ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "b7e1e9c8cfa4c7c169b2227028089cbf1849c1b1"}

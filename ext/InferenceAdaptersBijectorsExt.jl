@@ -6,14 +6,12 @@ module InferenceAdaptersBijectorsExt
 using InferenceAdapters: InferenceAdapters, FitLogDensity,
     UnconstrainedLogDensity, estimated_rows, template, flat_priors, _dimension,
     _flatten, _group_read, _read_slot, _write_slot!,
-    _check_keywords, _kind, _RawDraws
+    _kind
 using Bijectors: Bijectors, bijector, inverse, with_logabsdet_jacobian
 using Distributions: Gamma, MvNormal
-using FlexiChains: FlexiChains
 using PrecompileTools: @compile_workload, @setup_workload
 using LinearAlgebra: isposdef
 using LogDensityProblems: LogDensityProblems
-using Random: Random
 using Statistics: mean, cov
 
 # One row's unconstrained -> constrained step, returning `(x_i, logjac_i)`.
@@ -141,16 +139,7 @@ end
 _transform_of(obj) = InferenceAdapters.to_logdensity(obj, nothing)
 _transform_of(prob::FitLogDensity) = prob
 _transform_of(prob::UnconstrainedLogDensity) = prob.prob
-function InferenceAdapters.to_parameter_distribution(
-        obj, chain::FlexiChains.FlexiChain;
-        draws = nothing, rng = Random.default_rng(), kwargs...
-    )
-    _check_keywords(
-        :to_parameter_distribution, kwargs, (:draws, :prefix, :rng)
-    )
-    nt = InferenceAdapters.to_parameters(
-        obj, chain; draws = draws, rng = rng, kwargs...
-    )
+function InferenceAdapters._gaussian(obj, nt::NamedTuple)
     cols = values(nt)
     n = length(first(cols))
     n == 0 && throw(
@@ -195,20 +184,6 @@ function InferenceAdapters.to_parameter_distribution(
         )
     )
     return MvNormal(mu, Sigma)
-end
-
-function InferenceAdapters.to_parameter_distribution(
-        obj, raw::_RawDraws;
-        draws = nothing, nchains::Int = 1, rng = Random.default_rng(), kwargs...
-    )
-    _check_keywords(
-        :to_parameter_distribution, kwargs, (:draws, :nchains, :rng)
-    )
-    return InferenceAdapters.to_parameter_distribution(
-        obj,
-        InferenceAdapters.to_chain(obj, raw; nchains = nchains);
-        draws = draws, rng = rng
-    )
 end
 
 # The unconstrained score of a `Gamma` fit, up to where an optimiser takes over.

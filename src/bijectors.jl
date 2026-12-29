@@ -394,6 +394,13 @@ true
   prior.
 "
 function to_parameter_distribution(obj, chain; kwargs...)
+    _check_keywords(
+        :to_parameter_distribution, kwargs, (:draws, :nchains, :prefix, :rng)
+    )
+    return _gaussian(obj, to_parameters(obj, chain; kwargs...))
+end
+# The parameters fitted by an `MvNormal`, from the Bijectors extension.
+function _gaussian(obj, parameters)
     return _extension_required(
         :to_parameter_distribution,
         "Bijectors", "InferenceAdaptersBijectorsExt"

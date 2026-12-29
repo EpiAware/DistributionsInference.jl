@@ -43,13 +43,16 @@ pages = [
         "Extensions" => [
             "Bijectors" => "extensions/bijectors.md",
             "CensoredDistributions" => "extensions/censored-distributions.md",
+            "ComposedDistributions" => "extensions/composed-distributions.md",
             "ConvolvedDistributions" => "extensions/convolved-distributions.md",
             "DynamicPPL" => "extensions/dynamic-ppl.md",
+            "DynamicPPL + FlexiChains" => "extensions/dynamic-pplflexi-chains.md",
+            "FlexiChains" => "extensions/flexi-chains.md",
+            "FlexiChains + Wren" => "extensions/wren.md",
             "LoweredDistributions" => "extensions/lowered-distributions.md",
             "ModifiedDistributions" => "extensions/modified-distributions.md",
             "ReparameterisedDistributions" => "extensions/reparameterised-distributions.md",
             "ReverseDiff" => "extensions/reverse-diff.md",
-            "Wren" => "extensions/wren.md",
         ],
     ],
     "Benchmarks" => [

@@ -17,9 +17,9 @@ end
     ]
     @test sort(setdiff(all_names, exported)) == [
         :FitLogDensity, :UnconstrainedLogDensity, :WithPriors,
-        :default_loglik, :default_prior, :estimated_rows,
-        :extra_logprior, :extra_prior_state, :flat_priors,
-        :from_inference, :logdensity, :model_priors, :observations,
+        :default_loglik, :default_prior, :estimated_rows, :extra_logprior,
+        :extra_prior_state, :flat_priors, :from_inference, :logdensity,
+        :model_priors, :observations, :param_names, :param_supports,
         :reconstruct_rows, :template, :to_chain, :to_constrained,
         :to_logdensity, :to_parameter_distribution, :to_parameters,
         :to_turing, :to_unconstrained, :to_wren,
@@ -85,7 +85,7 @@ end
     @test run_alone(
         """
         using InferenceAdapters, Distributions, Test
-        using InferenceAdapters: from_inference, to_constrained,
+        using InferenceAdapters: from_inference, to_chain, to_constrained,
             to_logdensity, to_parameter_distribution, to_turing,
             to_unconstrained, to_wren
         rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
@@ -99,10 +99,64 @@ end
                 (() -> to_parameter_distribution(rows, [1.5 2.0]), "Bijectors"),
                 (() -> to_turing(rows, [1.5]), "DynamicPPL"),
                 (() -> to_wren(rows, [1.5]), "Wren"),
+                (() -> to_chain(rows, [1.5 2.0]), "FlexiChains"),
             )
             extension = "InferenceAdapters\$(package)Ext"
             @test_throws ["ArgumentError", package, extension] call()
         end
+        """
+    )
+end
+
+@testitem "a law and raw draws need no other package" setup = [Fits] begin
+    @test run_alone(
+        """
+        using InferenceAdapters, Distributions, Test
+        using InferenceAdapters: from_inference, logdensity, param_supports,
+            to_logdensity, to_parameters
+
+        struct Delay{T <: Real} <: ContinuousUnivariateDistribution
+            mu::T
+            sigma::T
+        end
+        Distributions.params(d::Delay) = (d.mu, d.sigma)
+        Distributions.logpdf(d::Delay, x::Real) =
+            logpdf(LogNormal(d.mu, d.sigma), x)
+        InferenceAdapters.param_supports(::Delay) =
+            ((-Inf, Inf), (0.0, Inf))
+
+        y = [1.5, 2.0, 3.2]
+        for law in (Delay, LogNormal)
+            prob = to_logdensity(law(0.0, 1.0), y; priors = false)
+            @test logdensity(prob, [0.5, 0.8]) ≈
+                sum(logpdf.(LogNormal(0.5, 0.8), y))
+            draws = [0.4 0.6; 0.7 0.9]
+            @test to_parameters(prob, draws) ==
+                (mu = [0.4, 0.6], sigma = [0.7, 0.9])
+            @test from_inference(prob, draws, mean) == law(0.5, 0.8)
+        end
+        loaded = [package.name for package in keys(Base.loaded_modules)]
+        for name in ("ComposedDistributions", "FlexiChains")
+            @test !(name in loaded)
+        end
+        """
+    )
+end
+
+@testitem "a chain from Wren is read with nothing else loaded" setup = [
+    Fits,
+] begin
+    @test run_alone(
+        """
+        using InferenceAdapters, Distributions, ForwardDiff, Random, Test
+        using Wren
+        using InferenceAdapters: from_inference, to_wren
+        model = to_wren(Gamma(2.0, 1.5), [1.5, 2.0, 3.2])
+        chain = Wren.nuts(
+            Xoshiro(1), model, 20, 1; adtype = Wren.AutoForwardDiff(),
+            progress = false
+        )
+        @test from_inference(Gamma(2.0, 1.5), chain, mean) isa Gamma
         """
     )
 end

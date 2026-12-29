@@ -4,17 +4,16 @@ module InferenceAdaptersDynamicPPLExt
 # DynamicPPL model over the estimated rows, wrapping `to_logdensity` (docstring
 # in `src/turing.jl`). Each row's dotted `name` becomes the `VarName`
 # `<prefix>.<name>`, sampled from its own prior. The model is all this builds: a
-# caller samples it with `Turing`'s own `sample`, and `from_inference` and
-# `to_parameters` read the `VarName`-keyed chain that returns.
+# caller samples it with `Turing`'s own `sample`, and another extension reads
+# the chain that returns.
 
 using InferenceAdapters: InferenceAdapters, FitLogDensity,
     to_logdensity, estimated_rows, _require_estimated, _checked_score_law,
-    flat_priors, _check_keywords, _dimension, _write_slot!, _part_chain,
+    flat_priors, _check_keywords, _dimension, _write_slot!,
     _part_problem, default_loglik, _template_values, _NearValue, _start_values
-import InferenceAdapters: from_inference, to_parameters, to_turing
-using Distributions: Distribution, Gamma, mean
+import InferenceAdapters: to_turing
+using Distributions: Distribution, Gamma
 using DynamicPPL: DynamicPPL, @model, VarName
-using FlexiChains: FlexiChains
 using PrecompileTools: @compile_workload, @setup_workload
 using Random: AbstractRNG
 
@@ -174,39 +173,14 @@ function _turing_model(prob, varname)
     )
 end
 
-# --- Reading a chain back ----------------------------------------------------
-
-function from_inference(
-        obj, chain::FlexiChains.FlexiChain{<:VarName}, reduction = nothing;
-        prefix = nothing, kwargs...
-    )
-    symbol_chain = _part_chain(obj, chain, prefix)
-    return from_inference(obj, symbol_chain, reduction; kwargs...)
-end
-
-function to_parameters(
-        obj, chain::FlexiChains.FlexiChain{<:VarName};
-        prefix = nothing, kwargs...
-    )
-    symbol_chain = _part_chain(obj, chain, prefix)
-    return to_parameters(obj, symbol_chain; kwargs...)
-end
-
-# The model of a `Gamma` fit, its first score, and reading its chain back. Left
-# out of coverage: it runs at precompile time only.
+# The model of a `Gamma` fit and its first score. Left out of coverage: it runs
+# at precompile time only.
 # COV_EXCL_START
 @setup_workload begin
     template = Gamma(2.0, 1.0)
-    chain = FlexiChains.FlexiChain{VarName}(
-        2, 1, Dict(
-            FlexiChains.Parameter(_row_varname(name)) => [2.0; 2.1;;]
-                for name in (Symbol("d.alpha"), Symbol("d.theta"))
-        )
-    )
     @compile_workload begin
         model = to_turing(template, [1.5, 2.0, 3.2])
         DynamicPPL.logjoint(model, DynamicPPL.VarInfo(model))
-        from_inference(template, chain, mean)
     end
 end
 # COV_EXCL_STOP
