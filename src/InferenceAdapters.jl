@@ -1,7 +1,8 @@
 @doc raw"""
-    DistributionsInference
+    InferenceAdapters
 
-The inference layer for the EpiAware composable-modelling stack.
+Fit a delay, a time series or any other EpiAware model with Turing, Wren or an
+optimiser, and read the result back as the same kind of model.
 
 A distribution names its own parameters (`parameter_rows`) and rebuilds itself
 from a flat vector of them (`reconstruct_rows`). This package turns that
@@ -24,7 +25,7 @@ Sampling and optimising are left to each package's own tools.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using InferenceAdapters, Distributions
 
 [row.name for row in parameter_rows(Gamma(2.0, 1.0))]
 
@@ -35,7 +36,7 @@ using DistributionsInference, Distributions
  :theta
 ```
 """
-module DistributionsInference
+module InferenceAdapters
 
 using ComposedDistributions: ComposedDistributions
 using EpiAwareADTools: primal, truncated_ad_safe
@@ -67,4 +68,4 @@ include("public.jl")
 
 include("precompile.jl")
 
-end # module DistributionsInference
+end # module InferenceAdapters

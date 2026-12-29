@@ -4,7 +4,7 @@
 # the engine's flat vector spans exactly those rows, in `parameter_rows` order.
 #
 # A downstream package opts in by extending `parameter_rows`/`reconstruct_rows`
-# on its own type; DistributionsInference need not be loaded at that end.
+# on its own type; InferenceAdapters need not be loaded at that end.
 
 @doc "
 
@@ -47,7 +47,7 @@ row list can stand in for a fittable object without a wrapping type.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using InferenceAdapters, Distributions
 
 rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
         support = (0.0, Inf)),
@@ -62,8 +62,8 @@ true
 One prior for every element of an array, and a prior for each:
 
 ```jldoctest
-using DistributionsInference, Distributions
-using DistributionsInference: logdensity, to_logdensity
+using InferenceAdapters, Distributions
+using InferenceAdapters: logdensity, to_logdensity
 
 score(prior) = logdensity(
     to_logdensity(
@@ -126,12 +126,12 @@ engine estimates; a fixed row (`prior === nothing`) is excluded.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using InferenceAdapters, Distributions
 
 rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
         support = (0.0, Inf)),
     (name = :scale, value = 1.0, prior = nothing, support = (0.0, Inf))]
-length(DistributionsInference.estimated_rows(rows))
+length(InferenceAdapters.estimated_rows(rows))
 
 # output
 
@@ -276,25 +276,25 @@ cannot hold a tracer either.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using InferenceAdapters, Distributions
 
 struct DemoLeaf
     shape::Float64
     scale::Float64
 end
 
-function DistributionsInference.parameter_rows(d::DemoLeaf)
+function InferenceAdapters.parameter_rows(d::DemoLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct_rows(d::DemoLeaf, x::AbstractVector)
+function InferenceAdapters.reconstruct_rows(d::DemoLeaf, x::AbstractVector)
     return DemoLeaf(x[1], d.scale)
 end
 
-rebuilt = DistributionsInference.reconstruct_rows(DemoLeaf(2.0, 1.0), [3.5])
+rebuilt = InferenceAdapters.reconstruct_rows(DemoLeaf(2.0, 1.0), [3.5])
 (rebuilt.shape, rebuilt.scale)
 
 # output
@@ -445,14 +445,14 @@ vector, so paying it here turns a per-evaluation cost into a one-off.
 
 # Examples
 ```jldoctest
-using DistributionsInference
+using InferenceAdapters
 
 struct ToyLeaf
     shape::Float64
     scale::Float64
 end
 
-DistributionsInference.extra_prior_state(ToyLeaf(2.0, 1.0)) === nothing
+InferenceAdapters.extra_prior_state(ToyLeaf(2.0, 1.0)) === nothing
 
 # output
 
@@ -492,7 +492,7 @@ with its own method and gives the corresponding row(s) `prior = nothing` (see
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using InferenceAdapters, Distributions
 
 struct PooledPair
     a::Float64
@@ -500,14 +500,14 @@ struct PooledPair
     mu::Float64
 end
 
-function DistributionsInference.parameter_rows(p::PooledPair)
+function InferenceAdapters.parameter_rows(p::PooledPair)
     return [(name = :mu, value = p.mu, prior = Normal(0.0, 1.0),
             support = (-Inf, Inf)),
         (name = :a, value = p.a, prior = nothing, support = (-Inf, Inf)),
         (name = :b, value = p.b, prior = nothing, support = (-Inf, Inf))]
 end
 
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         p::PooledPair, x::AbstractVector
     )
     return PooledPair(p.a, p.b, x[1])
@@ -515,11 +515,11 @@ end
 
 # a and b share the population Normal(mu, 1): an object-dependent prior,
 # scored here rather than per row.
-function DistributionsInference.extra_logprior(p::PooledPair, r, x, ::Any)
+function InferenceAdapters.extra_logprior(p::PooledPair, r, x, ::Any)
     return logpdf(Normal(r.mu, 1.0), r.a) + logpdf(Normal(r.mu, 1.0), r.b)
 end
 
-round(DistributionsInference.extra_logprior(
+round(InferenceAdapters.extra_logprior(
     PooledPair(0.2, -0.1, 0.0), PooledPair(0.2, -0.1, 0.5), [0.5], nothing);
     digits = 6)
 
@@ -559,20 +559,20 @@ each has one, because that term may be part of the model.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
-using DistributionsInference: model_priors
+using InferenceAdapters, Distributions
+using InferenceAdapters: model_priors
 
 # Daily changes with a spread that is fitted.
 struct Walk
     spread::Float64
     steps::Vector{Float64}
 end
-DistributionsInference.parameter_rows(w::Walk) = [
+InferenceAdapters.parameter_rows(w::Walk) = [
     (name = :spread, value = w.spread, prior = LogNormal(-1.0, 1.0),
         support = (0.0, Inf)),
     (name = :steps, value = w.steps, prior = Normal(), support = (-Inf, Inf)),
 ]
-DistributionsInference.model_priors(::Walk) = [:steps]
+InferenceAdapters.model_priors(::Walk) = [:steps]
 
 model_priors(Walk(0.1, zeros(7))), model_priors(Gamma(2.0, 1.0))
 

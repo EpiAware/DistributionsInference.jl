@@ -5,8 +5,8 @@
 ] begin
     using ADTypes: AutoEnzyme, AutoMooncake, AutoMooncakeForward
     using DifferentiationInterface: gradient
-    using DistributionsInference: logdensity, to_logdensity
-    using DistributionsInference.Distributions: LogNormal, product_distribution
+    using InferenceAdapters: logdensity, to_logdensity
+    using InferenceAdapters.Distributions: LogNormal, product_distribution
     using Enzyme: Enzyme
     using ForwardDiff: ForwardDiff
     using Mooncake: Mooncake

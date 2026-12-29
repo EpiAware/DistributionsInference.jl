@@ -70,7 +70,7 @@ end
     Fits, Trees,
 ] begin
     using ConvolvedDistributions: convolved
-    using DistributionsInference: model_priors
+    using InferenceAdapters: model_priors
     using ModifiedDistributions: affine
 
     centred = compose(
@@ -153,21 +153,21 @@ end
         b::B
         sigma::S
     end
-    function DistributionsInference.parameter_rows(d::Line)
+    function InferenceAdapters.parameter_rows(d::Line)
         prior = d.turned ? nothing : Normal(0.0, 0.1)
         return [
             row(:b, d.b, prior, (-Inf, Inf)),
             row(:sigma, d.sigma, Exponential(0.1)),
         ]
     end
-    DistributionsInference.estimated_rows(d::Line) = parameter_rows(d)
-    DistributionsInference.reconstruct_rows(d::Line, x::AbstractVector) =
+    InferenceAdapters.estimated_rows(d::Line) = parameter_rows(d)
+    InferenceAdapters.reconstruct_rows(d::Line, x::AbstractVector) =
         Line(d.x, d.turn, d.turned, x[1:2], x[3])
     coefs(d) = d.turned ? d.turn \ d.b : d.b
-    DistributionsInference.extra_logprior(d::Line, law, x, ::Any) =
+    InferenceAdapters.extra_logprior(d::Line, law, x, ::Any) =
         d.turned ? sum(logpdf.(Normal(0.0, 0.1), coefs(law))) : 0.0
-    DistributionsInference.model_priors(::Line) = Symbol[]
-    DistributionsInference.default_loglik(::Line) =
+    InferenceAdapters.model_priors(::Line) = Symbol[]
+    InferenceAdapters.default_loglik(::Line) =
         (d, y) -> sum(logpdf.(Normal.(d.x * coefs(d), d.sigma), y))
 
     rng = Xoshiro(1)

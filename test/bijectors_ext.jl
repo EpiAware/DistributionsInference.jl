@@ -43,7 +43,7 @@ end
     [Fits] begin
     using Bijectors
 
-    prob = DistributionsInference.FitLogDensity(fixed_leaf, data, no_data)
+    prob = InferenceAdapters.FitLogDensity(fixed_leaf, data, no_data)
     x, logjac = to_constrained(prob, Float64[])
     @test isempty(x)
     @test logjac == 0.0
@@ -65,7 +65,7 @@ end
 end
 
 @testitem "the flat density of each kind of support" setup = [Fits] begin
-    using DistributionsInference: SupportFlat
+    using InferenceAdapters: SupportFlat
     using Bijectors, Random
 
     for (lower, upper) in ((0, Inf), (-Inf, 2.0), (1.0, 3.0), (-Inf, Inf))
@@ -85,8 +85,8 @@ end
 
     plain = to_logdensity(two_leaf, data)
     prob = to_logdensity(two_leaf, data; unconstrained = true)
-    @test plain isa DistributionsInference.FitLogDensity
-    @test prob isa DistributionsInference.UnconstrainedLogDensity
+    @test plain isa InferenceAdapters.FitLogDensity
+    @test prob isa InferenceAdapters.UnconstrainedLogDensity
     @test LogDensityProblems.dimension(prob) == 2
     @test LogDensityProblems.capabilities(prob) ==
         LogDensityProblems.LogDensityOrder{0}()

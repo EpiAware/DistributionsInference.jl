@@ -4,8 +4,8 @@
 # That is enough to screen many data sets, or to check a model before you sample it.
 # Both ways below give draws, which are read back as a sampler's are.
 
-using DistributionsInference, Distributions, Random
-using DistributionsInference: from_inference, logdensity, to_logdensity,
+using InferenceAdapters, Distributions, Random
+using InferenceAdapters: from_inference, logdensity, to_logdensity,
     to_unconstrained, to_wren
 using Bijectors
 using AlgebraOfGraphics, CairoMakie
@@ -123,7 +123,7 @@ quantile(shape.(fits), [0.05, 0.95])
 
 # Each parameter covers the whole of its range, whatever its prior.
 # A model of groups or of steps in time needs the priors of its effects, so it stops with an error.
-# A type of your own names such parameters with a [`model_priors`](@ref DistributionsInference.model_priors) method.
+# A type of your own names such parameters with a [`model_priors`](@ref InferenceAdapters.model_priors) method.
 
 # ## Next
 #

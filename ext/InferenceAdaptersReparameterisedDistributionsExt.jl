@@ -1,4 +1,4 @@
-# DistributionsInference x ReparameterisedDistributions: the fit protocol
+# InferenceAdapters x ReparameterisedDistributions: the fit protocol
 # (`parameter_rows`/`reconstruct_rows`) for a distribution built by
 # `reparameterise`.
 #
@@ -8,12 +8,12 @@
 # imply. Each row's support comes from `parameter_support`, so no family is
 # listed here, and `reconstruct_rows` rebuilds the wrapper through
 # `reparameterise` with the same parameter names.
-module DistributionsInferenceReparameterisedDistributionsExt
+module InferenceAdaptersReparameterisedDistributionsExt
 
 using ReparameterisedDistributions: ReparameterisedDistributions,
     Reparameterised, parameter_support, reparameterise
-using DistributionsInference: DistributionsInference, _kind
-import DistributionsInference: parameter_rows, reconstruct_rows
+using InferenceAdapters: InferenceAdapters, _kind
+import InferenceAdapters: parameter_rows, reconstruct_rows
 
 function parameter_rows(d::Reparameterised{D, names, N}) where {D, names, N}
     supports = parameter_support(D, Val(names))
@@ -22,7 +22,7 @@ function parameter_rows(d::Reparameterised{D, names, N}) where {D, names, N}
             name = names[i], value = d.vals[i], prior = nothing,
             support = supports[i],
         )
-        merge(row, (; prior = DistributionsInference.default_prior(row)))
+        merge(row, (; prior = InferenceAdapters.default_prior(row)))
     end
 end
 
@@ -42,4 +42,4 @@ function reconstruct_rows(
     return reparameterise(D; check_args = false, vals...)
 end
 
-end # module DistributionsInferenceReparameterisedDistributionsExt
+end # module InferenceAdaptersReparameterisedDistributionsExt

@@ -1,7 +1,7 @@
 @testitem "every extension loads" begin
     using EpiAwarePackageTools: test_extensions_load
 
-    test_extensions_load(DistributionsInference; env = @__DIR__)
+    test_extensions_load(InferenceAdapters; env = @__DIR__)
 end
 
 @testitem "the exported and public names are the declared ones" begin
@@ -9,11 +9,11 @@ end
     # caller implements or that another package owns: ComposedDistributions
     # exports `default_prior` and LogDensityProblems exports `logdensity`, so
     # exporting either here would make it ambiguous.
-    all_names = names(DistributionsInference)
+    all_names = names(InferenceAdapters)
     exported =
-        filter(s -> Base.isexported(DistributionsInference, s), all_names)
+        filter(s -> Base.isexported(InferenceAdapters, s), all_names)
     @test sort(exported) == [
-        :DistributionsInference, :parameter_rows, :with_priors,
+        :InferenceAdapters, :parameter_rows, :with_priors,
     ]
     @test sort(setdiff(all_names, exported)) == [
         :FitLogDensity, :UnconstrainedLogDensity, :WithPriors,
@@ -84,8 +84,8 @@ end
     # The other items load the packages, so this needs a new session.
     @test run_alone(
         """
-        using DistributionsInference, Distributions, Test
-        using DistributionsInference: from_inference, to_constrained,
+        using InferenceAdapters, Distributions, Test
+        using InferenceAdapters: from_inference, to_constrained,
             to_logdensity, to_parameter_distribution, to_turing,
             to_unconstrained, to_wren
         rows = [(name = :shape, value = 2.0, prior = LogNormal(0.0, 0.2),
@@ -100,7 +100,7 @@ end
                 (() -> to_turing(rows, [1.5]), "DynamicPPL"),
                 (() -> to_wren(rows, [1.5]), "Wren"),
             )
-            extension = "DistributionsInference\$(package)Ext"
+            extension = "InferenceAdapters\$(package)Ext"
             @test_throws ["ArgumentError", package, extension] call()
         end
         """
@@ -111,8 +111,8 @@ end
     # The readback uses FlexiChains, which the user need not load.
     @test run_alone(
         """
-        using DistributionsInference, Distributions, DynamicPPL, Test
-        model = DistributionsInference.to_turing(
+        using InferenceAdapters, Distributions, DynamicPPL, Test
+        model = InferenceAdapters.to_turing(
             Gamma(2.0, 1.5), [1.5, 2.0, 3.2])
         @test isfinite(DynamicPPL.logjoint(model, DynamicPPL.VarInfo(model)))
         """

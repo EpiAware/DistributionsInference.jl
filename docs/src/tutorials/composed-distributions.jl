@@ -3,8 +3,8 @@
 # A tree of delays built with [ComposedDistributions](https://composeddistributions.epiaware.org/dev/) is fitted in the same way as a single one.
 # This tutorial fits a hospital pathway, then shares information between districts.
 
-using DistributionsInference, Distributions, Random
-using DistributionsInference: from_inference, to_wren
+using InferenceAdapters, Distributions, Random
+using InferenceAdapters: from_inference, to_wren
 using ComposedDistributions
 using ComposedDistributions: event, pool
 using Wren, ForwardDiff

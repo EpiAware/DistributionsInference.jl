@@ -55,7 +55,7 @@ function _di_row(t, i::Int)
         support = _di_support(t.prior[i], t.support[i]),
     )
     t.prior[i] isa ComposedDistributions.NoPrior || return row
-    return merge(row, (; prior = DistributionsInference.default_prior(row)))
+    return merge(row, (; prior = InferenceAdapters.default_prior(row)))
 end
 
 # `composed_to_table` does not itself check pool groups and names, so check them

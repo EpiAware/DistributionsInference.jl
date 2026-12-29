@@ -8,11 +8,11 @@
         sigma::S
         z::V
     end
-    DistributionsInference.parameter_rows(d::WalkFit) = [
+    InferenceAdapters.parameter_rows(d::WalkFit) = [
         row(:sigma, d.sigma, LogNormal(-1.0, 0.5)),
         row(:z, d.z, MvNormal(zeros(length(d.z)), I), (-Inf, Inf)),
     ]
-    DistributionsInference.reconstruct_rows(::WalkFit, x::AbstractVector) =
+    InferenceAdapters.reconstruct_rows(::WalkFit, x::AbstractVector) =
         WalkFit(x[1], x[2:end])
     walk_loglik(d, y) = sum(logpdf.(Poisson.(exp.(cumsum(d.sigma .* d.z))), y))
     walk, counts = WalkFit(0.3, zeros(3)), [1, 2, 4]
@@ -101,12 +101,12 @@ end
         sigma::S
         x::V
     end
-    DistributionsInference.parameter_rows(d::CentredWalk) =
+    InferenceAdapters.parameter_rows(d::CentredWalk) =
         [row(:sigma, d.sigma, LogNormal()), row(:x, d.x)]
-    DistributionsInference.estimated_rows(d::CentredWalk) = parameter_rows(d)
-    DistributionsInference.reconstruct_rows(::CentredWalk, x::AbstractVector) =
+    InferenceAdapters.estimated_rows(d::CentredWalk) = parameter_rows(d)
+    InferenceAdapters.reconstruct_rows(::CentredWalk, x::AbstractVector) =
         CentredWalk(x[1], x[2:end])
-    DistributionsInference.extra_logprior(::CentredWalk, d, x, state) =
+    InferenceAdapters.extra_logprior(::CentredWalk, d, x, state) =
         sum(logpdf.(LogNormal(0.0, d.sigma), d.x))
 
     prob = to_logdensity(
@@ -146,9 +146,9 @@ end
     struct ConcreteArrayFit
         z::Vector{Float64}
     end
-    DistributionsInference.parameter_rows(d::ConcreteArrayFit) =
+    InferenceAdapters.parameter_rows(d::ConcreteArrayFit) =
         [row(:z, d.z, MvNormal(zeros(2), [1.0, 1.0]), (-Inf, Inf))]
-    DistributionsInference.reconstruct_rows(
+    InferenceAdapters.reconstruct_rows(
         ::ConcreteArrayFit, x::AbstractVector
     ) = ConcreteArrayFit(x)
     prob = to_logdensity(
@@ -198,7 +198,7 @@ end
 end
 
 @testitem "rows of any mix join to one vector" begin
-    using DistributionsInference: _flatten
+    using InferenceAdapters: _flatten
 
     rows = (1, view([2.0, 3.0], :), 4.0f0, [5.0 7.0; 6.0 8.0])
     @test @inferred(_flatten(rows)) == 1.0:8.0
@@ -249,9 +249,9 @@ end
     struct Held{R}
         rows::R
     end
-    DistributionsInference.parameter_rows(d::Held) = d.rows
-    DistributionsInference.estimated_rows(d::Held) = d.rows
-    DistributionsInference.reconstruct_rows(d::Held, x::AbstractVector) =
+    InferenceAdapters.parameter_rows(d::Held) = d.rows
+    InferenceAdapters.estimated_rows(d::Held) = d.rows
+    InferenceAdapters.reconstruct_rows(d::Held, x::AbstractVector) =
         copy(x)
 
     series = 230 .* exp.(0.3 .* sin.((1:200) ./ 12))

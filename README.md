@@ -1,72 +1,90 @@
-# DistributionsInference <picture><source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/logo-dark.svg"><img src="docs/src/assets/logo.svg" width="150" alt="DistributionsInference logo" align="right"></picture>
+# InferenceAdapters <picture><source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/logo-dark.svg"><img src="docs/src/assets/logo.svg" width="150" alt="InferenceAdapters logo" align="right"></picture>
 
 <!-- badges:start -->
 | **Documentation** | **Build Status** | **Code Quality** | **License & DOI** | **Downloads** |
 |:-----------------:|:----------------:|:----------------:|:-----------------:|:-------------:|
-| [![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://distributionsinference.epiaware.org/stable/) [![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://distributionsinference.epiaware.org/dev/) | [![Test](https://github.com/EpiAware/DistributionsInference.jl/actions/workflows/test.yaml/badge.svg?branch=main)](https://github.com/EpiAware/DistributionsInference.jl/actions/workflows/test.yaml) [![codecov](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg)](https://codecov.io/gh/EpiAware/DistributionsInference.jl) [![AD](https://github.com/EpiAware/DistributionsInference.jl/actions/workflows/ad.yaml/badge.svg?branch=main)](https://github.com/EpiAware/DistributionsInference.jl/actions/workflows/ad.yaml) | [![code style: runic](https://img.shields.io/badge/code_style-%E1%9A%B1%E1%9A%A2%E1%9A%BE%E1%9B%81%E1%9A%B2-black)](https://github.com/fredrikekre/Runic.jl) [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl) [![JET](https://img.shields.io/badge/%E2%9C%88%EF%B8%8F%20tested%20with%20-%20JET.jl%20-%20red)](https://github.com/aviatesk/JET.jl) | [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) | [![Downloads](https://img.shields.io/badge/dynamic/json?url=http%3A%2F%2Fjuliapkgstats.com%2Fapi%2Fv1%2Ftotal_downloads%2FDistributionsInference&query=total_requests&label=Downloads)](https://juliapkgstats.com/pkg/DistributionsInference) [![Downloads](https://img.shields.io/badge/dynamic/json?url=http%3A%2F%2Fjuliapkgstats.com%2Fapi%2Fv1%2Fmonthly_downloads%2FDistributionsInference&query=total_requests&suffix=%2Fmonth&label=Downloads)](https://juliapkgstats.com/pkg/DistributionsInference) |
+| [![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://distributionsinference.epiaware.org/stable/) [![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://distributionsinference.epiaware.org/dev/) | [![Test](https://github.com/EpiAware/DistributionsInference.jl/actions/workflows/test.yaml/badge.svg?branch=main)](https://github.com/EpiAware/DistributionsInference.jl/actions/workflows/test.yaml) [![codecov](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg)](https://codecov.io/gh/EpiAware/DistributionsInference.jl) [![AD](https://github.com/EpiAware/DistributionsInference.jl/actions/workflows/ad.yaml/badge.svg?branch=main)](https://github.com/EpiAware/DistributionsInference.jl/actions/workflows/ad.yaml) | [![code style: runic](https://img.shields.io/badge/code_style-%E1%9A%B1%E1%9A%A2%E1%9A%BE%E1%9B%81%E1%9A%B2-black)](https://github.com/fredrikekre/Runic.jl) [![Aqua QA](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl) [![JET](https://img.shields.io/badge/%E2%9C%88%EF%B8%8F%20tested%20with%20-%20JET.jl%20-%20red)](https://github.com/aviatesk/JET.jl) | [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) | [![Downloads](https://img.shields.io/badge/dynamic/json?url=http%3A%2F%2Fjuliapkgstats.com%2Fapi%2Fv1%2Ftotal_downloads%2FInferenceAdapters&query=total_requests&label=Downloads)](https://juliapkgstats.com/pkg/InferenceAdapters) [![Downloads](https://img.shields.io/badge/dynamic/json?url=http%3A%2F%2Fjuliapkgstats.com%2Fapi%2Fv1%2Fmonthly_downloads%2FInferenceAdapters&query=total_requests&suffix=%2Fmonth&label=Downloads)](https://juliapkgstats.com/pkg/InferenceAdapters) |
 
 | ForwardDiff | ReverseDiff (tape) | ReverseDiff (compiled) | Enzyme forward | Enzyme reverse | Mooncake reverse | Mooncake forward |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | [![cov ForwardDiff](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-forwarddiff)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-forwarddiff) | [![cov ReverseDiff](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-reversediff)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-reversediff) | [![cov ReverseDiff compiled](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-reversediff-compiled)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-reversediff-compiled) | [![cov Enzyme forward](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-enzyme-forward)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-enzyme-forward) | [![cov Enzyme reverse](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-enzyme-reverse)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-enzyme-reverse) | [![cov Mooncake reverse](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-mooncake-reverse)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-mooncake-reverse) | [![cov Mooncake forward](https://codecov.io/gh/EpiAware/DistributionsInference.jl/graph/badge.svg?flag=ad-mooncake-forward)](https://app.codecov.io/gh/EpiAware/DistributionsInference.jl?flags%5B0%5D=ad-mooncake-forward) |
 <!-- badges:end -->
 
-Fit distributions to data, with priors on the parameters that you want to estimate.
+Fit a delay, a time series or any other EpiAware model with Turing, Wren or an optimiser, and read the result back as the same kind of model.
 
-## Why DistributionsInference?
+## Why InferenceAdapters?
 
-- Fit a standard distribution, or a model built from several delays, in the same way.
+- Fit a delay, a pathway of several delays or a time series in the same way.
 - Choose which parameters to estimate by giving them priors, and keep the rest fixed.
-- Get back the same kind of distribution that you started with, so a fitted `Gamma` is a `Gamma` that the next model can use.
-- Use the optimiser or sampler that you prefer.
+- Get back the same kind of model that you started with, so a fitted `Gamma` is a `Gamma` that the next model can use.
+- Move between an optimiser and a sampler without rewriting the model.
 
 ## Getting started
 
 See the [documentation](https://distributionsinference.epiaware.org/dev/) for worked examples.
 
-Start with a plain `Distributions.jl` `Gamma`.
-A univariate distribution whose parameter ranges are known, such as a `Gamma`, `InverseGaussian` or `NegativeBinomial`, is fittable as it stands.
-Each parameter is named after the family's own field, so a `Gamma` has `:alpha` and `:theta`.
+Three steps fit any model with an optimiser.
+`to_logdensity` joins a template and the data, `to_unconstrained` gives a place to start, and `from_inference` turns the answer back into a model.
 
 ```julia
-using DistributionsInference, Distributions, Random
+using InferenceAdapters, Distributions, Random
+using InferenceAdapters: from_inference, logdensity, to_logdensity,
+    to_unconstrained
+using Bijectors, Optim
 
+function most_likely(template, data)
+    problem = to_logdensity(template, data; unconstrained = true)
+    result = Optim.optimize(
+        z -> -logdensity(problem, z), to_unconstrained(problem), LBFGS())
+    return from_inference(problem, Optim.minimizer(result))
+end
+```
+
+### A delay
+
+A distribution whose parameter ranges are known, such as a `Gamma`, can be fitted as it stands.
+
+```julia
+delays = rand(Xoshiro(1), Gamma(3.0, 1.5), 200)
+delay = most_likely(Gamma(2.0, 1.0), delays)
+```
+
+`parameter_rows` shows what is estimated, and the prior of each parameter.
+The template here also sets the default priors, which `with_priors` replaces.
+
+```julia
 parameter_rows(Gamma(2.0, 1.0))
 ```
 
-`parameter_rows` sets the estimation boundary.
-A row carrying a prior is estimated; a row with `prior = nothing` stays at its value.
-The built-in rows carry a default prior centred on the value you give and as wide as it, or 1 if that is wider, so the starting `Gamma(2.0, 1.0)` also sets the priors.
-The prior of a probability is uniform.
-`with_priors` overrides them per parameter, with `nothing` to hold one at its value.
+### A pathway of several delays
 
-`to_logdensity` packages a template distribution and the data into a log-density over the estimated rows.
-With `unconstrained = true` it is on the unconstrained scale, so an optimiser needs no support guard.
-`from_inference` rebuilds the fitted distribution from the optimiser's answer.
+[ComposedDistributions](https://composeddistributions.epiaware.org/dev/) joins the delays between events, and `uncertain` marks what is not known.
+The rest is as before.
 
 ```julia
-using Bijectors, Optim, LogDensityProblems
-using DistributionsInference: from_inference, to_logdensity
+using ComposedDistributions
+using ComposedDistributions: event
 
-template = Gamma(2.0, 1.0)
-data = rand(Xoshiro(1), Gamma(3.0, 1.5), 200)
-
-prob = to_logdensity(template, data; unconstrained = true)
-result = Optim.optimize(
-    z -> -LogDensityProblems.logdensity(prob, z),
-    DistributionsInference.to_unconstrained(prob), LBFGS())
-fitted = from_inference(prob, Optim.minimizer(result))
+pathway = compose((
+    onset_admit = uncertain(Gamma(2.0, 1.0); alpha = LogNormal(1.0, 0.5)),
+    onset_report = uncertain(LogNormal(1.0, 0.5); mu = Normal(1.0, 1.0)),
+))
+truth = compose((
+    onset_admit = Gamma(4.0, 1.0), onset_report = LogNormal(0.5, 0.5)))
+patients = [rand(Xoshiro(i), truth) for i in 1:100]
+fitted = most_likely(pathway, patients)
 ```
 
-The fitted `Gamma` follows the simulated data (`docs/readme_figure.jl` draws the figure).
+![The fitted delay, and the two fitted delays of the pathway, each against its data](docs/src/assets/readme-fit.svg)
 
-![A Gamma fitted to 200 simulated observations, against the data and the true density](docs/src/assets/readme-fit.svg)
+`docs/readme_figure.jl` draws the figure.
 
-Any other type opts in by writing `parameter_rows` and `reconstruct_rows` once; the [custom distribution tutorial](https://distributionsinference.epiaware.org/dev/tutorials/) shows how.
-Nothing else about the distribution changes.
-A parameter is fitted only when it carries a prior, so the thinning probability `p` of a `thin` layer, for example, stays fixed at its value unless you give it one.
-An object that estimates nothing is refused by every verb, with a message naming `parameter_rows`.
+### A sampler
 
-The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with a distribution type of your own and sampling the posterior.
+For the whole posterior, `to_wren` and `to_turing` take the same template and data, and give a model for [Wren](https://distributionsinference.epiaware.org/dev/tutorials/wren) or [Turing](https://distributionsinference.epiaware.org/dev/tutorials/turing).
+`from_inference` reads the chain back.
+
+The [tutorials guide](https://distributionsinference.epiaware.org/dev/tutorials/) goes further, with models of several delays and of steps in time.
 
 ## Related packages
 
@@ -98,7 +116,7 @@ for bug reports and feature requests only.
 
 ## Part of the EpiAware ecosystem
 
-DistributionsInference is part of [EpiAware](https://epiaware.org), a set of composable tools for infectious disease modelling.
+InferenceAdapters is part of [EpiAware](https://epiaware.org), a set of composable tools for infectious disease modelling.
 See the [other packages](https://github.com/EpiAware) in the ecosystem.
 
 ## Contributing
@@ -109,11 +127,11 @@ This package follows [ColPrac](https://github.com/SciML/ColPrac) and is formatte
 
 ## How to cite
 
-If you use DistributionsInference in your work, please cite it.
+If you use InferenceAdapters in your work, please cite it.
 Citation metadata lives in `CITATION.cff` in the repository root, which GitHub renders as a "Cite this repository" button on the [repository page](https://github.com/EpiAware/DistributionsInference.jl).
 
 ## Code of conduct
 
-Please note that the DistributionsInference project is released with a [Contributor Code of Conduct](https://github.com/EpiAware/.github/blob/main/CODE_OF_CONDUCT.md).
+Please note that the InferenceAdapters project is released with a [Contributor Code of Conduct](https://github.com/EpiAware/.github/blob/main/CODE_OF_CONDUCT.md).
 By contributing, you agree to abide by its terms.
 <!-- standard-sections:end -->

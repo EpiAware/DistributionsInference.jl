@@ -1,6 +1,6 @@
 # A Wren model and NUTS sampler over a fittable object's estimated parameters,
 # declared here as a stub with its docstring; the implementation lives in
-# `ext/DistributionsInferenceWrenExt.jl`.
+# `ext/InferenceAdaptersWrenExt.jl`.
 
 @doc "
 
@@ -68,8 +68,8 @@ This method is available only when `Wren` is loaded.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions, Wren, ForwardDiff, Random
-using DistributionsInference: from_inference, to_wren
+using InferenceAdapters, Distributions, Wren, ForwardDiff, Random
+using InferenceAdapters: from_inference, to_wren
 
 struct WrenGammaLeaf{S <: Real}
     shape::S
@@ -80,14 +80,14 @@ function Distributions.logpdf(d::WrenGammaLeaf, y::Real)
     return logpdf(Gamma(d.shape, d.scale), y)
 end
 
-function DistributionsInference.parameter_rows(d::WrenGammaLeaf)
+function InferenceAdapters.parameter_rows(d::WrenGammaLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct_rows(
+function InferenceAdapters.reconstruct_rows(
         d::WrenGammaLeaf, x::AbstractVector
     )
     return WrenGammaLeaf(x[1], d.scale)
@@ -117,7 +117,7 @@ function to_wren end
 
 function to_wren(obj, rest...; kwargs...)
     length(rest) < 2 && return _extension_required(
-        :to_wren, "Wren", "DistributionsInferenceWrenExt"
+        :to_wren, "Wren", "InferenceAdaptersWrenExt"
     )
     return _model_only(:to_wren, "`Wren.nuts(rng, model, niters)`")
 end

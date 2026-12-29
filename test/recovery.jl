@@ -7,7 +7,7 @@
     using CensoredDistributions: double_interval_censored
     using ComposedDistributions: sequential, uncertain
     using ConvolvedDistributions: convolved
-    using DistributionsInference: with_priors
+    using InferenceAdapters: with_priors
     using ForwardDiff, LinearAlgebra, Random
     using LoweredDistributions: PhaseType, PhaseTypeDist
     using ModifiedDistributions: affine, modify

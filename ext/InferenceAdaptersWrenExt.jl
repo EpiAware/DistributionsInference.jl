@@ -1,17 +1,17 @@
-module DistributionsInferenceWrenExt
+module InferenceAdaptersWrenExt
 
-# DistributionsInference x Wren: a submodel over the estimated parameters of an
+# InferenceAdapters x Wren: a submodel over the estimated parameters of an
 # object, on its own with data as a `WrenCore.Model` or as a part of a larger
 # one, and the chain `Wren.nuts` returns read back through `from_inference` and
 # `to_parameters`.
 # Docstrings live on the stubs in `src/wren.jl` and `src/inference.jl`.
 
-using DistributionsInference: DistributionsInference, FitLogDensity,
+using InferenceAdapters: InferenceAdapters, FitLogDensity,
     default_loglik,
     flat_priors, estimated_rows, to_logdensity, _checked_score_law,
     _require_estimated, _check_keywords, _flatten, _part_chain, _part_problem,
     _template_values, _NearValue, _start_values
-import DistributionsInference: to_wren,
+import InferenceAdapters: to_wren,
     from_inference, to_parameters
 using Distributions: Distributions
 using FlexiChains: FlexiChains
@@ -210,4 +210,4 @@ end
 end
 # COV_EXCL_STOP
 
-end # module DistributionsInferenceWrenExt
+end # module InferenceAdaptersWrenExt

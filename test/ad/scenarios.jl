@@ -10,8 +10,8 @@
 # that category can name another entry; every other scenario runs under the
 # strict one.
 @testsnippet BackendGradients begin
-    using DistributionsInference: to_wren
-    using DistributionsInference.Distributions: Beta
+    using InferenceAdapters: to_wren
+    using InferenceAdapters.Distributions: Beta
     using Wren: Wren, @addloglikelihood, @wren
 
     @wren function parts_model(effect_part, delay_part, counts, days)
@@ -139,10 +139,10 @@ end
     :ad, :enzyme, :enzyme_reverse,
 ] setup = [ADHelpers] begin
     using ComposedDistributions: resolve, sequential, uncertain, update
-    using DistributionsInference: to_parameters, to_wren
-    using DistributionsInference.Distributions: Dirichlet, Gamma, LogNormal,
+    using InferenceAdapters: to_parameters, to_wren
+    using InferenceAdapters.Distributions: Dirichlet, Gamma, LogNormal,
         Normal, mean
-    using DistributionsInference.Random: Xoshiro
+    using InferenceAdapters.Random: Xoshiro
     using Wren: Wren
 
     rng = Xoshiro(1)
@@ -182,7 +182,7 @@ end
 @testitem "Enzyme reverse takes a Wren model of an event tree" tags = [
     :ad, :enzyme, :enzyme_reverse,
 ] setup = [ADHelpers] begin
-    using DistributionsInference: to_wren
+    using InferenceAdapters: to_wren
     using Wren: Wren
 
     for (label, tree, record) in ADFixtures.event_trees()
@@ -201,9 +201,9 @@ end
 @testitem "ReverseDiff (compiled) checks ranges on replay" tags = [
     :ad, :reversediff_compiled,
 ] setup = [ADHelpers] begin
-    using Bijectors, DistributionsInference
-    using DistributionsInference: logdensity, to_logdensity
-    using DistributionsInference.Distributions: Gamma, Normal, Poisson, Uniform
+    using Bijectors, InferenceAdapters
+    using InferenceAdapters: logdensity, to_logdensity
+    using InferenceAdapters.Distributions: Gamma, Normal, Poisson, Uniform
     using ComposedDistributions: compose, uncertain
 
     function replays_match(prob, points)
@@ -315,9 +315,9 @@ end
 @testitem "ForwardDiff scores a value on the end of its range" tags = [
     :ad, :forwarddiff,
 ] setup = [ADHelpers] begin
-    using DistributionsInference
-    using DistributionsInference: logdensity, to_logdensity
-    using DistributionsInference.Distributions: Gamma, Poisson
+    using InferenceAdapters
+    using InferenceAdapters: logdensity, to_logdensity
+    using InferenceAdapters.Distributions: Gamma, Poisson
 
     score(prob, x) = ForwardDiff.value(
         logdensity(prob, [ForwardDiff.Dual(v, 1.0) for v in x])
@@ -331,9 +331,9 @@ end
 @testitem "ReverseDiff (compiled) refuses a tape that has gone stale" tags = [
     :ad, :reversediff_compiled,
 ] setup = [ADHelpers] begin
-    using DistributionsInference
-    using DistributionsInference: logdensity, to_logdensity
-    using DistributionsInference.Distributions: Gamma, logpdf
+    using InferenceAdapters
+    using InferenceAdapters: logdensity, to_logdensity
+    using InferenceAdapters.Distributions: Gamma, logpdf
 
     # A likelihood of the user's own that takes a different branch.
     function loglik(d, data)

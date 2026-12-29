@@ -104,7 +104,7 @@ end
         "VarNames" => parentmodule(Wren.VarName)
     )
     path = joinpath(
-        dirname(@__DIR__), "ext", "DistributionsInferenceWrenExt.jl"
+        dirname(@__DIR__), "ext", "InferenceAdaptersWrenExt.jl"
     )
     code = join(filter(!startswith("#") ∘ lstrip, readlines(path)), "\n")
     used = unique(

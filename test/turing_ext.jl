@@ -10,13 +10,13 @@
         mu::S
     end
     Distributions.logpdf(p::PooledPair, y::Real) = logpdf(Normal(p.mu, 1.0), y)
-    DistributionsInference.parameter_rows(p::PooledPair) = [
+    InferenceAdapters.parameter_rows(p::PooledPair) = [
         row(:mu, p.mu, Normal(0.0, 1.0), (-Inf, Inf)),
         row(:a, p.a, nothing, (-Inf, Inf)), row(:b, p.b, nothing, (-Inf, Inf)),
     ]
-    DistributionsInference.reconstruct_rows(p::PooledPair, x::AbstractVector) =
+    InferenceAdapters.reconstruct_rows(p::PooledPair, x::AbstractVector) =
         PooledPair(p.a, p.b, x[1])
-    DistributionsInference.extra_logprior(::PooledPair, p, x, ::Any) =
+    InferenceAdapters.extra_logprior(::PooledPair, p, x, ::Any) =
         sum(logpdf.(Normal(p.mu, 1.0), [p.a, p.b]))
 
     for (obj, values) in (

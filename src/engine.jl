@@ -24,7 +24,7 @@ That function is given `data` as the caller passed it.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
+using InferenceAdapters, Distributions
 
 # Cases for each day around a mean that is fitted.
 struct DailyCases{T <: Real}
@@ -32,21 +32,21 @@ struct DailyCases{T <: Real}
     weekend::Float64
 end
 
-DistributionsInference.parameter_rows(d::DailyCases) = [
+InferenceAdapters.parameter_rows(d::DailyCases) = [
     (name = :mean, value = d.mean, prior = LogNormal(2.0, 1.0),
         support = (0.0, Inf)),
 ]
-DistributionsInference.reconstruct_rows(d::DailyCases, x::AbstractVector) =
+InferenceAdapters.reconstruct_rows(d::DailyCases, x::AbstractVector) =
     DailyCases(x[1], d.weekend)
 
-function DistributionsInference.default_loglik(model::DailyCases)
+function InferenceAdapters.default_loglik(model::DailyCases)
     effects = [day in (6, 7) ? model.weekend : 1.0 for day in 1:7]
     return (law, cases) -> sum(logpdf.(Poisson.(law.mean .* effects), cases))
 end
 
 model = DailyCases(10.0, 0.5)
-problem = DistributionsInference.to_logdensity(model, [9, 12, 8, 11, 10, 4, 6])
-round(DistributionsInference.logdensity(problem, [10.0]); digits = 3)
+problem = InferenceAdapters.to_logdensity(model, [9, 12, 8, 11, 10, 4, 6])
+round(InferenceAdapters.logdensity(problem, [10.0]); digits = 3)
 
 # output
 
@@ -439,8 +439,8 @@ as the fields of `FitLogDensity` are internal.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
-using DistributionsInference: template, to_logdensity
+using InferenceAdapters, Distributions
+using InferenceAdapters: template, to_logdensity
 
 delay = Gamma(2.0, 1.0)
 prob = to_logdensity(delay, [1.5, 2.0, 3.2])
@@ -468,8 +468,8 @@ These are the records each [`logdensity`](@ref) call scores.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
-using DistributionsInference: observations, to_logdensity
+using InferenceAdapters, Distributions
+using InferenceAdapters: observations, to_logdensity
 
 data = [1.5, 2.0, 3.2]
 prob = to_logdensity(Gamma(2.0, 1.0), data)
@@ -500,8 +500,8 @@ the transform of each parameter from them.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
-using DistributionsInference: flat_priors, to_logdensity
+using InferenceAdapters, Distributions
+using InferenceAdapters: flat_priors, to_logdensity
 
 delay = with_priors(
     Gamma(2.0, 1.0); alpha = LogNormal(0.0, 1.0), theta = nothing
@@ -565,8 +565,8 @@ cannot leave such a point, and [`from_inference`](@ref) refuses it as a fit.
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions, LogDensityProblems
-using DistributionsInference: to_logdensity
+using InferenceAdapters, Distributions, LogDensityProblems
+using InferenceAdapters: to_logdensity
 
 struct ToyLeaf
     shape::Float64
@@ -575,14 +575,14 @@ end
 
 Distributions.logpdf(d::ToyLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
 
-function DistributionsInference.parameter_rows(d::ToyLeaf)
+function InferenceAdapters.parameter_rows(d::ToyLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct_rows(d::ToyLeaf, x::AbstractVector)
+function InferenceAdapters.reconstruct_rows(d::ToyLeaf, x::AbstractVector)
     return ToyLeaf(x[1], d.scale)
 end
 
@@ -600,8 +600,8 @@ A likelihood of your own goes in as `loglik`.
 This one counts every record twice:
 
 ```jldoctest
-using DistributionsInference, Distributions
-using DistributionsInference: logdensity, to_logdensity
+using InferenceAdapters, Distributions
+using InferenceAdapters: logdensity, to_logdensity
 
 data = [1.5, 2.0, 3.2]
 twice = (d, records) -> 2 * sum(logpdf.(d, records))
@@ -618,8 +618,8 @@ true
 Without the priors, the log density is the likelihood:
 
 ```jldoctest
-using DistributionsInference, Distributions
-using DistributionsInference: logdensity, to_logdensity
+using InferenceAdapters, Distributions
+using InferenceAdapters: logdensity, to_logdensity
 
 data = [1.5, 2.0, 3.2]
 prob = to_logdensity(Exponential(1.0), data; priors = false)
@@ -737,8 +737,8 @@ log-likelihood of the object reconstructed there via [`reconstruct_rows`](@ref).
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions
-using DistributionsInference: to_logdensity
+using InferenceAdapters, Distributions
+using InferenceAdapters: to_logdensity
 
 struct FitLeaf
     shape::Float64
@@ -747,21 +747,21 @@ end
 
 Distributions.logpdf(d::FitLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
 
-function DistributionsInference.parameter_rows(d::FitLeaf)
+function InferenceAdapters.parameter_rows(d::FitLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct_rows(d::FitLeaf, x::AbstractVector)
+function InferenceAdapters.reconstruct_rows(d::FitLeaf, x::AbstractVector)
     return FitLeaf(x[1], d.scale)
 end
 
 leaf = FitLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
 prob = to_logdensity(leaf, data)
-isfinite(DistributionsInference.logdensity(prob, [2.5]))
+isfinite(InferenceAdapters.logdensity(prob, [2.5]))
 
 # output
 

@@ -1,6 +1,6 @@
 # [DynamicPPL extension](@id extension-dynamic-ppl)
 
-`DistributionsInferenceDynamicPPLExt` is loaded automatically when DynamicPPL is available alongside DistributionsInference.
+`InferenceAdaptersDynamicPPLExt` is loaded automatically when DynamicPPL is available alongside InferenceAdapters.
 It builds a Turing model from a fittable distribution with `to_turing`.
 The model samples the estimated rows from their priors and scores the data.
 `from_inference` and `to_parameters` read the chain that Turing returns.
@@ -8,5 +8,5 @@ The model samples the estimated rows from their priors and scores the data.
 ## Public API
 
 ```@autodocs
-Modules = [Base.get_extension(DistributionsInference, :DistributionsInferenceDynamicPPLExt)]
+Modules = [Base.get_extension(InferenceAdapters, :InferenceAdaptersDynamicPPLExt)]
 ```

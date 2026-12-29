@@ -2,8 +2,8 @@
 # and whose scale is fixed.
 
 @testmodule Fits begin
-    using DistributionsInference, Distributions
-    using DistributionsInference: _flat_length, estimated_rows, from_inference,
+    using InferenceAdapters, Distributions
+    using InferenceAdapters: _flat_length, estimated_rows, from_inference,
         logdensity, reconstruct_rows, to_chain, to_constrained, to_logdensity,
         to_parameter_distribution, to_parameters, to_turing, to_unconstrained,
         to_wren
@@ -19,9 +19,9 @@
     abstract type ShapeLeaf end
     Distributions.logpdf(d::ShapeLeaf, y::Real) =
         logpdf(Gamma(d.shape, d.scale), y)
-    DistributionsInference.parameter_rows(d::ShapeLeaf) =
+    InferenceAdapters.parameter_rows(d::ShapeLeaf) =
         [row(:shape, d.shape, d.prior), row(:scale, d.scale)]
-    function DistributionsInference.reconstruct_rows(
+    function InferenceAdapters.reconstruct_rows(
             d::ShapeLeaf, x::AbstractVector
         )
         n = _flat_length(d)
@@ -62,9 +62,9 @@
     end
     NoPriorLeaf(shape, scale) = NoPriorLeaf(shape, scale, nothing)
     rebuild(d::NoPriorLeaf, shape) = NoPriorLeaf(shape, d.scale)
-    DistributionsInference.estimated_rows(d::NoPriorLeaf) =
+    InferenceAdapters.estimated_rows(d::NoPriorLeaf) =
         parameter_rows(d)[1:1]
-    DistributionsInference.extra_logprior(::NoPriorLeaf, d, x, ::Any) =
+    InferenceAdapters.extra_logprior(::NoPriorLeaf, d, x, ::Any) =
         -0.5 * d.shape^2
 
     # Both parameters are estimated, under dotted names.
@@ -74,11 +74,11 @@
     end
     Distributions.logpdf(d::TwoParamLeaf, y::Real) =
         logpdf(Gamma(d.shape, d.scale), y)
-    DistributionsInference.parameter_rows(d::TwoParamLeaf) = [
+    InferenceAdapters.parameter_rows(d::TwoParamLeaf) = [
         row(Symbol("leaf.shape"), d.shape, LogNormal(log(2.0), 0.2)),
         row(Symbol("leaf.scale"), d.scale, LogNormal(0.0, 0.2)),
     ]
-    DistributionsInference.reconstruct_rows(
+    InferenceAdapters.reconstruct_rows(
         ::TwoParamLeaf, x::AbstractVector
     ) = TwoParamLeaf(x[1], x[2])
 
@@ -135,7 +135,7 @@ end
 # A maximum a posteriori fit through the public functions.
 @testsnippet OptimFit begin
     using Bijectors, Optim, LogDensityProblems
-    using DistributionsInference: DistributionsInference as DI
+    using InferenceAdapters: InferenceAdapters as DI
 
     function optim_fit(
             template, data; method = LBFGS(), options = Optim.Options()

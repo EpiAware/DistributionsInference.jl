@@ -1,4 +1,4 @@
-# DistributionsInference x LoweredDistributions: the fit protocol
+# InferenceAdapters x LoweredDistributions: the fit protocol
 # (`parameter_rows`/`reconstruct_rows`) for the lowered phase-type objects.
 #
 # Rates are the fitted parameters. `ErlangChain`, `Coxian` and `CTMC` report
@@ -14,17 +14,17 @@
 # than one phase and normalised to sum to one when the object is rebuilt.
 # The structure (which entries exist) is read from the template. A
 # `PhaseTypeDist` has its phase type's rows and a fixed `occurrence` row.
-module DistributionsInferenceLoweredDistributionsExt
+module InferenceAdaptersLoweredDistributionsExt
 
 using LoweredDistributions: LoweredDistributions, CTMC, Coxian, ErlangChain,
     PhaseType, PhaseTypeDist
-using DistributionsInference: DistributionsInference
-import DistributionsInference: parameter_rows, reconstruct_rows
+using InferenceAdapters: InferenceAdapters
+import InferenceAdapters: parameter_rows, reconstruct_rows
 
 # An estimated row under the default prior of its kind.
 function _estimated(name::Symbol, value, support)
     row = (name = name, value = value, prior = nothing, support = support)
-    return merge(row, (; prior = DistributionsInference.default_prior(row)))
+    return merge(row, (; prior = InferenceAdapters.default_prior(row)))
 end
 
 _rate_row(name, value) = _estimated(name, value, (0.0, Inf))
@@ -151,4 +151,4 @@ function reconstruct_rows(d::PhaseTypeDist, x::AbstractVector)
     return PhaseTypeDist(reconstruct_rows(d.pt, x), d.occurrence)
 end
 
-end # module DistributionsInferenceLoweredDistributionsExt
+end # module InferenceAdaptersLoweredDistributionsExt
