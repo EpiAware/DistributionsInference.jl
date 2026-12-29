@@ -116,6 +116,24 @@ result = Optim.optimize(
 )
 from_inference(likelihood, Optim.minimizer(result))
 
+# Without priors the data alone have to settle every parameter, so check that they do.
+# `Optim.converged` is `false` where the search never settled, as when a single median is all there is for two parameters.
+
+Optim.converged(result)
+
+# It can be `true` where many sets of values are equally likely, as for two unknown delays seen only as their sum.
+# The curvature is then zero in some direction, so its smallest eigenvalue is close to zero or below.
+
+using LinearAlgebra: eigvals
+
+eigvals(
+    Symmetric(
+        ForwardDiff.hessian(
+            z -> -logdensity(likelihood, z), Optim.minimizer(result)
+        )
+    )
+)
+
 # The curvature gives an approximate 90% confidence interval, here for the shape.
 
 fits = from_inference(likelihood, mode_draws(likelihood); each = true)

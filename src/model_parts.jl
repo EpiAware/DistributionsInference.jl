@@ -95,6 +95,11 @@ model_priors(m::_Model) = Symbol[
 ]
 _scored(m::_Model) = _Model(map(_scored, m.parts), m.at)
 _is_law(::NamedTuple) = true
+_no_score(::_Model) = throw(
+    ArgumentError("a model of several parts has no score of its own. $_LOGLIK_HINT")
+)
+_check_records(m::_Model, data) = _no_score(m)
+_check_records(m::_Model, data::AbstractVector) = _no_score(m)
 
 reconstruct_rows(m::_Model, x::AbstractVector) = first(_law_and_parts(m, x))
 # A line for each part, as Enzyme cannot follow a `map` over parts of different
