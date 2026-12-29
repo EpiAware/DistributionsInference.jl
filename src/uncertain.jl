@@ -840,7 +840,15 @@ function _starting_value(D, name, value, changes)
     end
     throw(ArgumentError("`$(nameof(D))` needs a prior or a number for `$name`"))
 end
-_center(x, value) = x
+_center(x::Real, value) = x
+_center(spec::DefaultPrior, value) = _center(spec.law, value)
+# A spec of another package, such as a pool, starts at the usual value.
+_center(spec, value) = value === nothing ? throw(
+        ArgumentError(
+            "$spec gives no value to build the distribution with; build it " *
+            "first, and give it the prior with `uncertain`"
+        )
+    ) : value
 _center(d::Uncertain, value) = _center(d.template, value)
 function _center(law::Distributions.Distribution, value)
     middle = _middle(law)

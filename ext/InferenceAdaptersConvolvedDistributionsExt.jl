@@ -31,6 +31,14 @@ import InferenceAdapters: _flat_length, _is_law, _one_pass,
     estimated_rows, extra_logprior, extra_prior_state, model_priors,
     parameter_rows, reconstruct_rows
 
+# An uncertain delay is a layer around its template. Its unknown parameters move
+# the delay and not the chance of an event.
+ConvolvedDistributions.get_dist(d::InferenceAdapters.Uncertain) = d.template
+ConvolvedDistributions.density_breaks(d::InferenceAdapters.Uncertain) =
+    ConvolvedDistributions.density_breaks(d.template)
+ConvolvedDistributions.occurrence_probability(d::InferenceAdapters.Uncertain) =
+    ConvolvedDistributions.occurrence_probability(d.template)
+
 const _Convolution = Union{Convolved, Difference, Compound}
 
 _one_pass(::Union{Convolved, Compound}) = true

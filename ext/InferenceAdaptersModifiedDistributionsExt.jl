@@ -263,6 +263,8 @@ function InferenceAdapters.named_rows(d::AbstractModifiedDistribution)
 end
 
 _is_law(d::AbstractModifiedDistribution) = _is_law(_native(d))
+InferenceAdapters.uncertain_specs(d::AbstractModifiedDistribution) =
+    InferenceAdapters.uncertain_specs(_native(d))
 
 function extra_prior_state(d::AbstractModifiedDistribution)
     return extra_prior_state(_native(d))
