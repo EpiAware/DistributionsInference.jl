@@ -28,12 +28,17 @@ each a `NamedTuple` with fields:
 An array takes one entry of the flat vector per element, in column-major
 order.
 
+A row can also have `labels`, an array that says what each element of `value`
+is, such as the names of coefficients.
+A fitted law keeps them, and [`with_priors`](@ref) refuses to give it to a row
+with other labels, or with the same ones in another order.
+Give them where the same name can stand for other things in another object.
+
 A parameter estimated under an object-dependent prior (e.g. a hierarchical
 population term whose log-density depends on other reconstructed parameters,
 not on `value` alone) also carries `prior = nothing` at the row level — the
 same as a fixed parameter — and is scored instead through
-[`extra_logprior`](@ref). This keeps the row schema to exactly these four
-fields for every parameter kind. A type with such rows must give its own
+[`extra_logprior`](@ref). A type with such rows must give its own
 [`estimated_rows`](@ref) method, because the default treats `prior === nothing`
 as fixed.
 

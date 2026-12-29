@@ -176,14 +176,36 @@ function _check_joint(obj, rows, joints, chosen)
                 "with_priors: $(repr(name)) has no prior of its own in " *
                     "$(_kind(obj)), which scores it with other parameters, " *
                     "so a joint prior would count twice. For a pooled " *
-                    "group, use the non-centred form, or leave its members " *
-                    "out and give the pool a prior from the first fit"
+                    "group, leave its members out and give the pool a prior " *
+                    "from the first fit"
             )
         )
         push!(taken, name)
     end
+    foreach(joint -> _check_labels(rows, joint), joints)
     return nothing
 end
+
+# What the values of each parameter of a law are, with `missing` for a law that
+# is not from a fit, whose author chose the names.
+_labels(law) = Iterators.repeated(missing)
+_labels(law::ParameterDistribution) = map(_labels_of, law.scale.obj)
+_labels_of(row) = get(row, :labels, nothing)
+function _check_labels(rows, joint)
+    for (name, given) in zip(_names_in(joint), _labels(_law_of(joint)))
+        own = _labels_of(rows[findfirst(row -> row.name === name, rows)])
+        ismissing(given) || isequal(given, own) || throw(
+            ArgumentError(
+                "with_priors: the joint prior is not over the same " *
+                    "$(repr(name)). Its values are for $(_listed(given)), " *
+                    "and those of the object for $(_listed(own))"
+            )
+        )
+    end
+    return nothing
+end
+_listed(::Nothing) = "values with no labels"
+_listed(labels) = join(labels, ", ")
 @noinline _throw_taken(name) = throw(
     ArgumentError(
         "with_priors: $(repr(name)) has a joint prior, so it takes no other"
