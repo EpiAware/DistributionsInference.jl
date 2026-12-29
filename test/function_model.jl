@@ -160,9 +160,9 @@ end
     nested = @set model.cases = @uncertain weekly(
         base = base, share ~ MvNormal(ones(4), 1.0)
     )
-    short = @set nested.cases.base = [1.0, 2.0, 3.0]
+    clash = @set nested.cases.base = [1.0, 2.0, 3.0]
     @test_throws "`weekly` failed at the starting values, as `cases`" begin
-        to_logdensity(short, seen)
+        to_logdensity(clash, seen)
     end
     changed = @set model.cases = short
     @test_throws "cases (given): 2 numbers" to_logdensity(changed, seen)
