@@ -349,7 +349,8 @@ end
         ["c1.alpha = 2.0", "c1.theta = 1.0", "c2.mu ~ $law", "c2.sigma = 0.5"]
     @test reconstruct_rows(changed, [1.5]) ==
         convolved(Gamma(2.0, 1.0), LogNormal(1.5, 0.5))
-    @test listed(uncertain(affine(delay; scale = 2.0); alpha = Exponential()))[1] ==
+    scaled = uncertain(affine(delay; scale = 2.0); alpha = Exponential())
+    @test listed(scaled)[1] ==
         "alpha ~ $(Exponential())"
     @test occursin(
         "is fixed in the object", message() do
@@ -473,4 +474,77 @@ end
         @test fitted.delay.μ ≈ peak atol = 0.05
         @test fitted.delay.σ ≈ spread atol = 0.05
     end
+end
+
+@testitem "uncertain: a joint prior in a tree and in a named tuple" setup = [
+    Fits, Named, Trees,
+] begin
+    using Bijectors: Bijectors
+    using Random: Xoshiro
+    using ComposedDistributions: compose
+
+    law = to_parameter_distribution(
+        LogNormal(1.5, 0.5), [1.5, 0.5] .+ 0.1 .* randn(Xoshiro(1), 2, 50)
+    )
+    plain = compose((onset = LogNormal(1.0, 0.4), death = Gamma(2.0, 1.0)))
+    tree = uncertain(plain, :onset => law, (:death, :alpha) => LogNormal())
+    @test listed(tree) == [
+        "death.alpha ~ $(LogNormal())", "death.theta = 1.0",
+        "(onset.mu, onset.sigma) ~ $law",
+    ]
+    x, record = [1.4, 0.6, 2.5], [[1.0, 2.0]]
+    @test logdensity(to_logdensity(tree, record), x) ≈
+        logpdf(law, x[1:2]) + logpdf(LogNormal(), 2.5) +
+        logpdf(LogNormal(1.4, 0.6), 1.0) + logpdf(Gamma(2.5, 1.0), 2.0)
+    # Another change goes to the tree, and the joint prior stays.
+    again = uncertain(tree, (:death, :alpha) => 2.5)
+    @test listed(again)[end] == "(onset.mu, onset.sigma) ~ $law"
+    @test logdensity(to_logdensity(again, record), x[1:2]) ≈
+        logdensity(to_logdensity(tree, record), x) - logpdf(LogNormal(), 2.5)
+    @test reconstruct_rows(again, x[1:2]) ==
+        compose((onset = LogNormal(1.4, 0.6), death = Gamma(2.5, 1.0)))
+
+    model = uncertain((; onset = LogNormal(1.0, 0.4), n = 3.0), :onset => law)
+    @test listed(model) == ["n = 3.0", "(onset.mu, onset.sigma) ~ $law"]
+
+    # A shared delay and a pool are one each, and a law over all that a pool
+    # estimates is its whole prior.
+    draws = exp.(0.7 .+ 0.1 .* randn(Xoshiro(1), 1, 50))
+    rate = to_parameter_distribution(shared_tree, draws)
+    tied = uncertain(shared_tree, rate)
+    @test logdensity(to_logdensity(tied, record), [2.5]) -
+        logdensity(to_logdensity(shared_tree, record), [2.5]) ≈
+        logpdf(rate, [2.5]) - logpdf(Trees.shape_prior, 2.5)
+    centred = to_parameter_distribution(
+        centred_tree, 0.2 .+ 0.1 .* rand(Xoshiro(1), 2, 50)
+    )
+    record = [[0.4, 0.7], [0.6, 0.5]]
+    both = to_logdensity(uncertain(centred_tree, centred), record)
+    @test logdensity(both, [0.3, 0.6]) ≈ logpdf(centred, [0.3, 0.6]) +
+        logdensity(to_logdensity(centred_tree, record), [0.3, 0.6]) -
+        sum(logpdf.(centred_pop, [0.3, 0.6]))
+end
+
+@testitem "uncertain: what is reported has the known values in it" setup = [
+    Fits, Named,
+] begin
+    struct Turned end
+    InferenceAdapters.parameter_rows(::Turned) = [
+        row(:sum, [3.0, -1.0], Normal(), (-Inf, Inf)), row(:spread, 0.5),
+    ]
+    InferenceAdapters.estimated_rows(d::Turned) = [
+        merge(r, (; prior = something(r.prior, Exponential())))
+            for r in parameter_rows(d)
+    ]
+    InferenceAdapters.reconstruct_rows(::Turned, x::AbstractVector) = x
+    InferenceAdapters.reported_parameters(::Turned, draws) = (;
+        pair = [[s[1] + s[2], s[1] - s[2]] for s in draws.sum], draws.spread,
+    )
+    draws = [0.5 0.1 0.9 0.3]
+    all_known = uncertain(Turned(), :sum => 2.0)
+    @test to_parameters(all_known, draws) ==
+        (; pair = fill([4.0, 0.0], 4), spread = vec(draws))
+    one_known = uncertain(Turned(), (:sum, 2) => 1.0, :spread => 0.5)
+    @test to_parameters(one_known, draws) ==
+        (; pair = [[s + 1.0, s - 1.0] for s in vec(draws)])
 end

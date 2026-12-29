@@ -198,14 +198,21 @@ end
 _labels(law) = Iterators.repeated(missing)
 _labels(law::ParameterDistribution) = map(_labels_of, law.scale.obj)
 _labels_of(row) = get(row, :labels, nothing)
-function _check_labels(rows, joint)
-    for (name, given) in zip(_names_in(joint), _labels(_law_of(joint)))
-        own = _labels_of(rows[findfirst(row -> row.name === name, rows)])
+_check_labels(rows, joint) = _same_labels(
+    [
+        rows[findfirst(row -> row.name === name, rows)]
+            for name in _names_in(joint)
+    ], _law_of(joint)
+)
+# The rows are in the order of the names of the law.
+function _same_labels(rows, law)
+    for (row, given) in zip(rows, _labels(law))
+        own = _labels_of(row)
         ismissing(given) || isequal(given, own) || throw(
             ArgumentError(
-                "with_priors: the joint prior is not over the same " *
-                    "$(repr(name)). Its values are for $(_listed(given)), " *
-                    "and those of the object for $(_listed(own))"
+                "the joint prior is not over the same `$(row.name)`. Its " *
+                    "values are for $(_listed(given)), and those of the " *
+                    "object for $(_listed(own))"
             )
         )
     end

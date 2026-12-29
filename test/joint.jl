@@ -262,7 +262,7 @@ end
     @test with_priors(again, to_parameter_distribution(again, draws)) isa
         InferenceAdapters.WithPriors
 
-    @test_throws ["ArgumentError", ":fixed", "one, a", "one, b"] begin
+    @test_throws ["ArgumentError", "`fixed`", "one, a", "one, b"] begin
         with_priors(b, law)
     end
     @test_throws ["one, a", "a, one"] with_priors(Columns(["a", "one"]), law)
@@ -501,7 +501,7 @@ end
         loglik = no_data
     )
     @test logdensity(prob, draws[:, 3]) ≈ logpdf(law, draws[:, 3])
-    @test_throws [":level", "north, east", "north, south"] with_priors(
+    @test_throws ["`level`", "north, east", "north, south"] with_priors(
         Partly([:north, :south], [:east]), law
     )
 end

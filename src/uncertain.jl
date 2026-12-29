@@ -135,6 +135,24 @@ _kind(u::Uncertain) = _kind(u.obj)
 _check_records(u::Uncertain, data::AbstractVector) = _check_records(u.obj, data)
 _prepare_default_loglik_data(u::Uncertain, data) =
     _prepare_default_loglik_data(u.obj, data)
+# The object may need every parameter, so the known ones go in too.
+function reported_parameters(u::Uncertain, draws)
+    _has_own_method(reported_parameters, u.obj, draws) || return draws
+    u.held === nothing && return reported_parameters(u.obj, draws)
+    free = [draws[row.name] for row in estimated_rows(u)]
+    whole = map(eachindex(first(free))) do i
+        _with_held(u.held, _flatten([draw[i] for draw in free]))
+    end
+    rows = estimated_rows(u.obj)
+    all_draws = map(rows, _row_slots(rows)) do row, slot
+        row.value isa AbstractArray || return [x[only(slot)] for x in whole]
+        return [_read_slot(x, slot, _row_size(row)) for x in whole]
+    end
+    names = Tuple(row.name for row in rows)
+    reported = reported_parameters(u.obj, NamedTuple{names}(Tuple(all_draws)))
+    known = Tuple(setdiff(names, [row.name for row in estimated_rows(u)]))
+    return Base.structdiff(reported, NamedTuple{known}(known))
+end
 _concrete_field_candidates(::Type{<:Uncertain{O}}, rows) where {O} =
     _concrete_field_candidates(O, rows)
 Base.show(io::IO, u::Uncertain) = print(io, u.obj)
@@ -203,13 +221,33 @@ end
 function _finish(obj, given)
     _has_own_method(with_named_rows, obj, given.rows) ||
         return _wrap(obj, given)
-    isempty(given.shared) || throw(
-        ArgumentError(
-            "$(_kind(obj)) is built again from its priors, so it cannot take " *
-                "a joint one by name"
-        )
+    isempty(given.shared) &&
+        return with_named_rows(obj, _with_settings(given))
+    # The wrapper has the joint priors, and inside it the object has to
+    # estimate what they are over.
+    now = Dict(row.name => row.prior for row in named_rows(obj))
+    open = map(given.rows, given.settings) do row, settings
+        any(s -> s isa _Shared, settings) || return settings
+        prior = now[row.name]
+        return Any[_is_known(prior) ? SupportFlat(row.support...) : prior]
+    end
+    inside = with_named_rows(
+        obj, _with_settings(_Given(given.rows, open, given.defaults, []))
     )
-    return with_named_rows(obj, _with_settings(given))
+    rows = collect(Any, estimated_rows(inside))
+    names = [row.name for row in rows]
+    shared = map(given.shared) do group
+        at = map(group.at) do (r, i)
+            (findfirst(==(given.rows[r].name), names), i)
+        end
+        merge(group, (; at))
+    end
+    settings = [Any[row.prior for _ in _each(row.value)] for row in rows]
+    for group in shared, (r, i) in group.at
+        settings[r][i] = _Shared()
+    end
+    u = _wrap(inside, _Given(rows, settings, [], shared))
+    return Uncertain(inside, given, u.free, u.held, u.joint)
 end
 
 # --- The function -------------------------------------------------------------
@@ -232,7 +270,7 @@ Everything else stays as it is.
 - With nothing named, every number gets the default prior for its range.
 - A joint prior is given to several names, `[:mu, :sigma] => law`.
   A law from [`to_parameter_distribution`](@ref) knows its names and is given as
-  it is.
+  it is, or with the part that they are in, `:onset => law`.
   Over every unknown it is the whole prior, and takes the place of
   [`extra_logprior`](@ref) too.
 
@@ -303,6 +341,7 @@ function _changes(given, named)
 end
 function _add_change!(changes, outer, (name, setting)::Pair)
     path = (outer..., _path(name)...)
+    _is_joint(setting) && return _add_change!(changes, path, setting)
     setting isa NamedTuple || return push!(changes, (path, setting))
     foreach(x -> _add_change!(changes, path, x), pairs(setting))
     return changes
@@ -310,13 +349,12 @@ end
 _add_change!(changes, outer, (names, law)::Pair{<:AbstractVector}) =
     push!(changes, ((outer..., _Together(names)), law))
 function _add_change!(changes, outer, law)
-    names = law isa Distributions.Distribution ? parameter_names(law) : nothing
-    names === nothing && throw(
+    _is_joint(law) || throw(
         ArgumentError(
             "`$law` has no name. Write what it is for, as in `:mu => $law`"
         )
     )
-    return push!(changes, ((outer..., _Together(names)), law))
+    return push!(changes, ((outer..., _Together(parameter_names(law))), law))
 end
 _is_together(path) = !isempty(path) && last(path) isa _Together
 
@@ -335,7 +373,7 @@ function _set(obj, changes)
         _set_value!(given, at, last(line))
     end
     for (path, law) in filter(_is_together ∘ first, changes)
-        _share!(given, base, paths, only(path), law, set)
+        _share!(given, base, paths, path, law, set)
     end
     return _finish(base, given)
 end
@@ -411,29 +449,37 @@ function _most_specific(at, lines, reached, rows, paths)
 end
 
 # Give a joint law to the values it is over, in its order.
-function _share!(given, obj, paths, together, law, set)
-    rows, own = given.rows, parameter_names(law) == together.names
-    names = own ? map(tuple, together.names) : map(_path, together.names)
-    at = mapreduce(vcat, together.names, names) do name, written
-        found = own ? [
-                (r, i) for r in eachindex(rows) if rows[r].name === name
-                for i in eachindex(paths[r])
-            ] : _reached(written, rows, paths)
+function _share!(given, obj, paths, path, law, set)
+    rows, own = given.rows, last(path).names
+    # The names of a fitted law are those of rows, dots and all.
+    names = [Any[Base.front(path)..., _path(name)...] for name in own]
+    at = mapreduce(vcat, names) do name
+        r = findfirst(==(Symbol(_path_text(name))), [row.name for row in rows])
+        r === nothing || return [(r, i) for i in eachindex(paths[r])]
+        written = _split_path(name)
+        found = _reached(written, rows, paths)
         isempty(found) && _throw_no_path(obj, written, rows, paths)
         found
     end
     length(at) == length(law) || throw(
         DimensionMismatch(
-            "the joint prior has $(length(law)) value(s) and `$together` " *
-                "has $(length(at))"
+            "the joint prior has $(length(law)) value(s) and " *
+                "`$(last(path))` has $(length(at))"
         )
     )
-    own && _check_labels(rows, law)
+    parameter_names(law) == own &&
+        _same_labels(rows[unique(map(first, at))], law)
     for (r, i) in at
         ((r, i) in set || given.settings[r][i] isa _Shared) && throw(
             ArgumentError(
                 "`$(_path_text(_path_at(paths, (r, i))))` has a joint prior, " *
                     "so it takes no other"
+            )
+        )
+        _is_together_row(rows[r]) && throw(
+            ArgumentError(
+                "`$(_path_text(_path_at(paths, (r, i))))` is several numbers " *
+                    "with one prior already, so it cannot be part of another"
             )
         )
         _set_value!(given, (r, i), _Shared())
@@ -443,6 +489,11 @@ function _share!(given, obj, paths, together, law, set)
         (; law, at, names = map(_path_text, names), start = _middle(law))
     )
 end
+_split_path(name) = Tuple(
+    mapreduce(vcat, name) do step
+        step isa Symbol ? Any[_row_path((; name = step))...] : Any[step]
+    end
+)
 
 @noinline _throw_shared(path, group) = throw(
     ArgumentError(
