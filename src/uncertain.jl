@@ -1030,9 +1030,9 @@ function _check_built(f, law, built, given)
         _is_alike(_lifted(built(values)), set) || throw(
             ArgumentError(
                 "`$(nameof(f))` does not give a distribution whose $shown " *
-                    "is the value that it is called with, so a prior for the " *
-                    "argument is not one for the parameter. Give the prior to " *
-                    "a distribution inside the call"
+                    "is the value that it is called with, so a prior for " *
+                    "the argument is not one for the parameter. Give the " *
+                    "prior to a distribution inside the call"
             )
         )
     end
