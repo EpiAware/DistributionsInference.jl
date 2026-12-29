@@ -207,12 +207,16 @@ end
             join(map(_path_text, Iterators.take(Iterators.flatten(paths), 20)), ", ")
     )
 )
-@noinline _throw_tie(a, b, path) = throw(
-    ArgumentError(
-        "`$(_path_text(a))` and `$(_path_text(b))` both set `$(_path_text(path))`. " *
-            "Write that one too"
+@noinline function _throw_tie(a, b, path)
+    a, b, path = map(_path_text, (a, b, path))
+    a == b && throw(ArgumentError("`$a` is given twice"))
+    throw(
+        ArgumentError(
+            "`$a` and `$b` both set `$path`, and neither is more specific. " *
+                "Write `$path` too"
+        )
     )
-)
+end
 
 # The rows of a fit: those with a prior, without the values that are known.
 function _build(obj, rows, settings, defaults, joints)
