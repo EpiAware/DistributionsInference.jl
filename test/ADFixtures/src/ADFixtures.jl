@@ -357,19 +357,24 @@ function matrix_model()
     )
 end
 
-# A type as a part of a model, whose two fields share a prior.
+# A type as a part of a model. Two of its fields share a prior, and the third is
+# known and has the type of the other two.
 struct Trend{T <: Real}
     start::T
     slope::T
+    spread::T
 end
-_followed(; trend, days, spread) =
-    [Normal(trend.start + trend.slope * day, spread) for day in days]
+_followed(; trend, days, scale) = [
+    Normal(trend.start + trend.slope * day, scale * trend.spread)
+        for day in days
+]
 function joint_model()
     (; uncertain) = InferenceAdapters
     both = Distributions.MvNormal([1.0, 0.2], [1.0 0.3; 0.3 0.5])
     return uncertain(
-        _followed, :spread => Distributions.Exponential(0.5);
-        trend = uncertain(Trend, [:start, :slope] => both), days = 1:4
+        _followed, :scale => Distributions.Exponential(0.5);
+        trend = uncertain(Trend, [:start, :slope] => both; spread = 2.0),
+        days = 1:4
     )
 end
 

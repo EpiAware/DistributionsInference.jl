@@ -752,9 +752,17 @@ function _places_of(given, obj, paths, path, law)
     )
     return (; at, names = map(_path_text, names))
 end
+const _Simplex = Union{Distributions.Dirichlet, Distributions.MvLogitNormal}
 # Give a joint law to its values.
 function _share!(given, paths, (; law, at, names), set)
     rows = given.rows
+    law isa _Simplex && throw(
+        ArgumentError(
+            "the values of a $(nameof(typeof(law))) add up to one, so " *
+                "($(join(names, ", "))) are not free to vary one by one. " *
+                "Give the prior to one array"
+        )
+    )
     for (r, i) in at
         ((r, i) in set || given.settings[r][i] isa _Shared) && throw(
             ArgumentError(
