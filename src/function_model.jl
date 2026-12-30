@@ -85,6 +85,7 @@ function _call(f; args...)
     return model
 end
 _has_unknown(x) = !isempty(_part_rows(_ready_part(x)))
+_is_one_number(x) = x isa Uncertain && x.template isa Real
 
 # --- An array with one prior --------------------------------------------------
 
@@ -110,8 +111,38 @@ uncertain(x::AbstractArray{<:Real}, prior::Distributions.Distribution) =
 # Builds a `T` from its fields by name, so that it can be a model.
 struct _Fields{T} <: Function end
 (::_Fields{T})(; args...) where {T} =
-    T(map(name -> args[name], fieldnames(T))...)
+    T(_of_shared_types(T, map(name -> args[name], fieldnames(T)))...)
 Base.nameof(::_Fields{T}) where {T} = nameof(T)
+# The numbers of fields declared with one type parameter as one type, since one
+# that is known stays a `Float64` where a gradient changes the type of the rest.
+# The generator cannot see the promotion rules of a package loaded after this
+# one, so they are used in the code that it gives.
+@generated function _of_shared_types(::Type{T}, values::Tuple) where {T}
+    parameters = map(_parameter_of, fieldtypes(Base.unwrap_unionall(T)))
+    parts = map(eachindex(parameters)) do i
+        at = findall(==(parameters[i]), collect(parameters))
+        (parameters[i] === nothing || length(at) == 1) && return :(values[$i])
+        numbers = [:(_number_type($(fieldtype(values, k)))) for k in at]
+        return :(_as_numbers(promote_type($(numbers...)), values[$i]))
+    end
+    return Expr(:tuple, parts...)
+end
+_number_type(T) = T <: AbstractArray ? eltype(T) : T
+_as_numbers(N, x) = x
+_as_numbers(::Type{N}, x::Real) where {N <: Real} = convert(N, x)
+_as_numbers(::Type{N}, x::AbstractArray) where {N <: Real} =
+    convert(AbstractArray{N}, x)
+# The parameter that a number, or each number of an array, has as its type.
+function _parameter_of(kind)
+    array = Base.unwrap_unionall(kind isa TypeVar ? kind.ub : kind)
+    if array isa DataType && array <: AbstractArray
+        while array.name !== Base.unwrap_unionall(AbstractArray).name
+            array = supertype(array)
+        end
+        array.parameters[1] isa TypeVar && return array.parameters[1]
+    end
+    return kind isa TypeVar ? kind : nothing
+end
 function uncertain(T::Type, given...; named...)
     T <: Distributions.Distribution && return invoke(
         uncertain, Tuple{Any, Vararg{Any}}, T, given...; named...
@@ -139,7 +170,24 @@ function uncertain(T::Type, given...; named...)
     model = _function_model(build, Tuple(priors), NamedTuple(known))
     model = _in_order_written(model, _keys_in_order(model, names))
     _checked_call(model, _ready(model))
+    _check_mixes(T, _ready(model))
     return model
+end
+# A gradient changes the type of what is unknown, as big numbers do here.
+function _check_mixes(T, call)
+    try
+        reconstruct_rows(call, big.(_start_of(call)))
+    catch err
+        err isa MethodError && err.f === T && throw(
+            ArgumentError(
+                "`$(nameof(T))` cannot hold a known value beside an unknown " *
+                    "one in a gradient, which changes the type of the " *
+                    "unknown one. Give each field a type parameter of its own"
+            )
+        )
+        err isa InterruptException && rethrow()
+    end
+    return nothing
 end
 # The arguments in the order of the fields, where some share a prior.
 _keys_in_order(m, names) = Tuple(
@@ -182,7 +230,7 @@ function _several_arguments(names, law)
                 "`($(join(names, ", ")))` has $n"
         )
     )
-    start = something(_middle(law), zeros(n))
+    start = _center(law, zeros(n))
     args = _Arguments{Tuple(names), n}(Tuple(start), _ranges(law))
     return Symbol(join(names, ", ")) => uncertain(args, names => law)
 end
@@ -302,32 +350,33 @@ Base.show(io::IO, m::FunctionModel) =
 function Base.show(io::IO, mime::MIME"text/plain", m::FunctionModel)
     print(io, m, " with\n")
     show(io, mime, priors(m))
-    for (first_use, use) in _used_twice(m)
+    for names in _given_again(m)
         print(
-            io, "\n# `$use` is the same part as `$first_use`, and is " *
-                "estimated apart from it"
+            io, "\n# ", join(("`$name`" for name in names), ", ", " and "),
+            " have the same priors, and are estimated apart"
         )
     end
     return nothing
 end
-# Where an unknown part of the model is given again, by the names of both.
-function _used_twice(m)
-    uses, twice = Pair{Any, String}[], NTuple{2, String}[]
-    _find_uses!(uses, twice, _args(m), "")
-    return twice
+# The names of the parts with unknowns that are the same, where a reader could
+# take them for one. Two numbers with the same prior are not listed.
+function _given_again(m)
+    uses = Pair{Any, Vector{String}}[]
+    _find_uses!(uses, _args(m), "")
+    return [names for (_, names) in uses if length(names) > 1]
 end
-function _find_uses!(uses, twice, parts, outer)
+function _find_uses!(uses, parts, outer)
     for (name, part) in pairs(parts)
-        _has_unknown(part) || continue
+        _has_unknown(part) && !_is_one_number(part) || continue
         path = "$outer$name"
         k = findfirst(use -> first(use) === part, uses)
         if k !== nothing
-            push!(twice, (last(uses[k]), path))
+            push!(last(uses[k]), path)
             continue
         end
-        push!(uses, part => path)
+        push!(uses, part => [path])
         inner = part isa FunctionModel ? _args(part) : part
-        inner isa NamedTuple && _find_uses!(uses, twice, inner, "$path.")
+        inner isa NamedTuple && _find_uses!(uses, inner, "$path.")
     end
     return nothing
 end

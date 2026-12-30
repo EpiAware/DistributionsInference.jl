@@ -146,9 +146,13 @@ end
         "people.delay.mu", "people.delay.sigma",
         "reports.delay.mu", "reports.delay.sigma",
     ]
-    note = "# `reports.delay` is the same part as `people.delay`, and is"
+    note = "# `people.delay` and `reports.delay` have the same priors, and are"
     @test occursin(note, sprint(show, MIME("text/plain"), twice))
     @test !occursin("#", sprint(show, MIME("text/plain"), both))
+    # Two numbers with the same prior are not taken for one.
+    apart_by(; s1, s2) = [Normal(0, s1), Normal(0, s2)]
+    alike = uncertain(apart_by, :s1 => Exponential(), :s2 => Exponential())
+    @test !occursin("#", sprint(show, MIME("text/plain"), alike))
     # The data go by name, in any order.
     @test logdensity(to_logdensity(both, (; people, counts = seen)), x) ≈
         expected
@@ -383,7 +387,7 @@ end
 end
 
 @testitem "arguments that share a prior" setup = [Fits, Counts, Models] begin
-    using LinearAlgebra: Symmetric
+    using LinearAlgebra: I, Symmetric
 
     line(; start, slope, days) = [Normal(start + slope * d, 0.5) for d in days]
     law = MvNormal([1.0, 0.2], Symmetric([1.0 0.3; 0.3 0.5]))
@@ -420,9 +424,30 @@ end
     positive = product_distribution([Gamma(2.0, 1.0), Beta(2.0, 2.0)])
     rows = estimated_rows(uncertain(model, [:start, :slope] => positive))
     @test [row.support for row in rows] == [(0.0, Inf), (0.0, 1.0)]
+    # A fit starts where the prior has its middle, inside its range.
+    waits(; a, s) = [Gamma(a, s)]
+    for law in (MvLogNormal(zeros(2), 0.25I), positive)
+        start = uncertain(waits, [:a, :s] => law)
+        problem = to_logdensity(start, [2.0]; unconstrained = true)
+        z = to_unconstrained(problem)
+        x, logjac = to_constrained(problem, z)
+        @test x ≈ mean(law)
+        @test logdensity(problem, z) ≈
+            logpdf(law, x) + logpdf(Gamma(x...), 2.0) + logjac
+    end
+    @test_throws "add up to one, so (a, s) are not free" uncertain(
+        waits, [:a, :s] => Dirichlet([2.0, 2.0])
+    )
+    @test_throws "add up to one, so (mu, sigma) are not free" uncertain(
+        Normal(0.5, 0.5), [:mu, :sigma] => Dirichlet([2.0, 2.0])
+    )
 end
 
 @testitem "a type of your own is a model" setup = [Fits, Counts, Models] begin
+    using ADTypes: AutoForwardDiff
+    using DifferentiationInterface: gradient
+    using ForwardDiff: ForwardDiff
+
     struct Village{T <: Real}
         people::Int
         share::T
@@ -443,6 +468,39 @@ end
     both = MvNormal([0.5, 1.0], 0.1)
     @test names_in(uncertain(Village, 100, [:share, :spread] => both)) ==
         ["share", "spread"]
+
+    # Fields of one type stay so where some of them are known.
+    struct Steps{T <: Real, V <: AbstractVector}
+        first::T
+        rest::Vector{T}
+        last::T
+        days::V
+    end
+    steps = uncertain(
+        Steps, :first => Normal(); rest = [1, 2], last = 1, days = 1:2
+    )
+    walked(v, y) = logpdf(Normal(v.first + sum(v.rest[v.days]), v.last), y)
+    walk = to_logdensity(steps, 4.0; loglik = walked)
+    @test gradient(z -> logdensity(walk, z), AutoForwardDiff(), [0.2]) ≈
+        [(4.0 - 3.2) - 0.2]
+    @test (@set steps.first = 0.5)().rest == [1.0, 2.0]
+
+    struct Weighted{T <: Real, V <: AbstractVector{T}}
+        level::T
+        weights::V
+    end
+    weighted = uncertain(Weighted, :level => Normal(); weights = [1.0, 2.0])
+    score(v, y) = logpdf(Normal(v.level * sum(v.weights), 1.0), y)
+    problem = to_logdensity(weighted, 1.0; loglik = score)
+    @test gradient(z -> logdensity(problem, z), AutoForwardDiff(), [0.2]) ≈
+        [3 * (1.0 - 0.6) - 0.2]
+    struct Between{T <: Real}
+        level::T
+        ends::NTuple{2, T}
+    end
+    @test_throws "Give each field a type parameter of its own" uncertain(
+        Between, :level => Normal(); ends = (0.0, 1.0)
+    )
 
     fields = "`Village` has the fields people, share, spread"
     @test_throws fields uncertain(Village, 100, :share => law)

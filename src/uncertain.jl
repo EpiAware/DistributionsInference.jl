@@ -752,9 +752,18 @@ function _places_of(given, obj, paths, path, law)
     )
     return (; at, names = map(_path_text, names))
 end
+const _Simplex = Union{Distributions.Dirichlet, Distributions.MvLogitNormal}
 # Give a joint law to its values.
 function _share!(given, paths, (; law, at, names), set)
     rows = given.rows
+    law isa _Simplex && throw(
+        ArgumentError(
+            "the values of a $(nameof(typeof(law))) add up to one, so " *
+                "($(join(names, ", "))) are not free to vary one by one. " *
+                "Estimate a positive number for each and divide by their " *
+                "sum: with `Gamma(a, 1)` for each, that is a `Dirichlet`"
+        )
+    )
     for (r, i) in at
         ((r, i) in set || given.settings[r][i] isa _Shared) && throw(
             ArgumentError(
@@ -1139,6 +1148,8 @@ Where `f` only builds a distribution with those parameters, it is that
 distribution with unknown parameters.
 `f` can also be a type of your own, whose fields are the arguments, in their
 order or by name.
+Give an array field a type parameter, as in `values::V`, because ReverseDiff
+does not use a `Vector`.
 An argument can be a number or an array, a distribution or another object with
 unknown parameters, a named tuple of those, or another such model.
 The function gives a distribution, one for each data point, or a named tuple of
