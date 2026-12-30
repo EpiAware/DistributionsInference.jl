@@ -135,6 +135,20 @@ end
         sum(logpdf.(reported(; cases = base, delay, s = 0.5, days), seen))
     # A whole number is listed as one.
     @test "people = 3" in listed(both)
+    # A part that is given twice is two sets of unknowns, and it says so.
+    laws(; delay) = delay
+    apart(; reports, people) = (; reports, people)
+    twice = uncertain(
+        apart; people = uncertain(laws; model.delay),
+        reports = (; model.delay)
+    )
+    @test names_in(twice) == [
+        "people.delay.mu", "people.delay.sigma",
+        "reports.delay.mu", "reports.delay.sigma",
+    ]
+    note = "# `reports.delay` is the same part as `people.delay`, and is"
+    @test occursin(note, sprint(show, MIME("text/plain"), twice))
+    @test !occursin("#", sprint(show, MIME("text/plain"), both))
     # The data go by name, in any order.
     @test logdensity(to_logdensity(both, (; people, counts = seen)), x) ≈
         expected
@@ -147,13 +161,6 @@ end
 end
 
 @testitem "a mistake in a model is named" setup = [Fits, Counts, Models] begin
-    struct Village
-        people::Float64
-        share::Float64
-    end
-    @test_throws "(; people, share) -> Village(people, share)" uncertain(
-        Village, :share => Beta(2, 2), :people => Gamma(2, 1)
-    )
     # When it is written.
     short = [1.0, 2.0]
     @test_throws "cases (given): 2 numbers" @uncertain reported(
@@ -186,6 +193,97 @@ end
     )
     @test_throws "`s ~ 0.5` needs a distribution" uncertain(
         reported, :s => 0.5; cases = base, delay = Gamma(2.0, 1.0), days
+    )
+end
+
+@testitem "a matrix with one prior" setup = [Fits, Counts, Models] begin
+    # A type that takes a time for each of three changes in two places.
+    struct Changes{T}
+        times::T
+    end
+    base = product_distribution(fill(Uniform(0.0, 10.0), 3, 2))
+    InferenceAdapters.parameter_rows(c::Changes) = [
+        (; name = :times, value = c.times, prior = base, support = (0.0, 10.0)),
+    ]
+    InferenceAdapters.named_rows(c::Changes) = [
+        (;
+            name = :times, value = c.times, prior = base,
+            support = (0.0, 10.0), together = true,
+        ),
+    ]
+    InferenceAdapters.reconstruct_rows(::Changes, x::AbstractVector) =
+        Changes(reshape(x[1:6], 3, 2))
+    changes = Changes(fill(5.0, 3, 2))
+    score(c, y) = logpdf(Normal(sum(abs2, c.times), 1.0), y)
+
+    later = product_distribution([Gamma(i + j, 1.0) for i in 1:3, j in 1:2])
+    x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    for model in (uncertain(changes, :times => later), changes)
+        law = model === changes ? base : later
+        problem = to_logdensity(model, 90.0; loglik = score)
+        @test logdensity(problem, x) ≈
+            logpdf(law, reshape(x, 3, 2)) + logpdf(Normal(91.0, 1.0), 90.0)
+    end
+
+    # Known times leave the rest of a model to fit.
+    times = [1.0 4.0; 2.0 5.0; 3.0 6.0]
+    parts = (; c = changes, s = uncertain(1.0, Exponential()))
+    known = uncertain(parts, (:c, :times) => times)
+    @test names_in(known) == ["s"]
+    @test reconstruct_rows(known, [2.0]).c.times == times
+
+    # The size has to be that of the value.
+    @test_throws "`times` is 3 × 2 numbers with one prior" uncertain(
+        changes, :times => MvNormal(ones(6), 1.0)
+    )
+    @test_throws "`times` is 3 × 2 numbers" uncertain(changes, :times => times')
+    @test_throws "`times` is 3 × 2 numbers" uncertain(
+        changes, :times => Normal()
+    )
+end
+
+@testitem "a function that takes an argument by its place" setup = [
+    Fits, Counts, Models,
+] begin
+    capped(theta; upper) = truncated(Exponential(theta); upper)
+    made = @uncertain capped(theta ~ spread; upper = 3.0)
+    @test made isa InferenceAdapters.Uncertain
+    @test logdensity(to_logdensity(made, [1.0]), [2.0]) ≈ logpdf(spread, 2.0) +
+        logpdf(truncated(Exponential(2.0); upper = 3.0), 1.0)
+    # It can be a part of a model.
+    law(; delay, days) = [delay for _ in 1:days]
+    @test names_in(uncertain(law; delay = made, days = 2)) == ["delay.theta"]
+end
+
+@testitem "a model that gives one distribution" setup = [
+    Fits, Counts, Models,
+] begin
+    using Bijectors
+    using InferenceAdapters: from_inference
+
+    wide(; mu) = Uniform(0.0, exp(mu))
+    model = uncertain(wide, :mu => prior)
+    # With no data the priors are scored alone.
+    @test logdensity(to_logdensity(model, Float64[]), [0.3]) ≈
+        logpdf(prior, 0.3)
+    many = repeat([0.5, 0.7], 50)
+    problem = to_logdensity(model, many)
+    @test logdensity(problem, [0.3]) ≈
+        logpdf(prior, 0.3) + sum(logpdf.(wide(; mu = 0.3), many))
+    @test !occursin("loglik", repr(problem))
+    @test_throws "record 2 of the data is missing" to_logdensity(
+        model, [1.0, missing]
+    )
+    @test_throws "record 2, 9.0, has no density" from_inference(
+        to_logdensity(model, [0.5, 9.0]), [0.3]
+    )
+
+    several(; mu) = (; a = [wide(; mu), wide(; mu)], b = wide(; mu))
+    data = (; a = [0.5, 9.0], b = 0.5)
+    fitted = to_logdensity(uncertain(several, :mu => prior), data)
+    @test_throws "in `a`, record 2, 9.0, has" from_inference(fitted, [0.3])
+    @test_throws "a named tuple with `a`, `b`" to_logdensity(
+        uncertain(several, :mu => prior), [1.0]
     )
 end
 
@@ -266,6 +364,15 @@ end
     @test fit.cases.share == share
     @test fit() == reported(; cases = base .* share, fit.delay, s = 0.4, days)
     @test_throws "still has unknown arguments" shared()
+    # A model inside a named tuple is called as well, and can be replaced.
+    law(; counts) = reported(; delay = LogNormal(0.9, 0.6), counts...)
+    inside = uncertain(
+        law; counts = (; cases = shared.cases, s = 0.4, days = days)
+    )
+    fitted = from_inference(inside, repeat(share, 1, 3), first)
+    @test fitted() == law(; counts = (; cases = base .* share, s = 0.4, days))
+    @test (@set fitted.counts.cases = base)() ==
+        law(; counts = (; cases = base, s = 0.4, days))
     # So does one draw of its priors.
     drawn = InferenceAdapters.draw_priors(shared)
     @test drawn() == reported(;
@@ -273,4 +380,77 @@ end
     )
     @test uncertain(model; s = 0.4, delay = (; mu = 0.9, sigma = 0.6))() ==
         reported(; cases = base, delay = LogNormal(0.9, 0.6), s = 0.4, days)
+end
+
+@testitem "arguments that share a prior" setup = [Fits, Counts, Models] begin
+    using LinearAlgebra: Symmetric
+
+    line(; start, slope, days) = [Normal(start + slope * d, 0.5) for d in days]
+    law = MvNormal([1.0, 0.2], Symmetric([1.0 0.3; 0.3 0.5]))
+    model = @uncertain line(days = 1:4, (start, slope) ~ law)
+    @test listed(uncertain(line, [:start, :slope] => law; days = 1:4)) ==
+        ["(start, slope) ~ $law"]
+    @test names_in(model) == ["start", "slope"]
+    @test listed(model) == ["(start, slope) ~ $law"]
+    @test repr(model) == "line(days, start, slope)"
+    y = [1.0, 2.0, 1.5, 3.0]
+    x = [0.8, 0.4]
+    @test logdensity(to_logdensity(model, y), x) ≈
+        logpdf(law, x) + sum(logpdf.(Normal.(0.8 .+ 0.4 .* (1:4), 0.5), y))
+
+    # A fit has each under its own name.
+    using FlexiChains
+    fit = from_inference(model, repeat(x, 1, 3), first)
+    @test (fit.start, fit.slope) == (0.8, 0.4)
+    @test fit() == line(; start = 0.8, slope = 0.4, days = 1:4)
+    known = uncertain(model; start = 1.0, slope = 0.0)
+    @test known() == line(; start = 1.0, slope = 0.0, days = 1:4)
+    other = MvNormal([0.0, 0.0], 1.0)
+    @test listed(uncertain(model, [:start, :slope] => other)) ==
+        ["(start, slope) ~ $other"]
+    @test_throws "`slope` shares a prior with the others" model.slope
+    @test_throws "`slope` shares a prior with the others" @set model.slope = 1.0
+    @test_throws "`slope` shares a prior with the others" uncertain(
+        model; slope = 1.0
+    )
+    @test_throws "has 2 value(s) and `(start, slope, days)` has 3" uncertain(
+        line, [:start, :slope, :days] => law
+    )
+    # The values stay in the range of the prior of each.
+    positive = product_distribution([Gamma(2.0, 1.0), Beta(2.0, 2.0)])
+    rows = estimated_rows(uncertain(model, [:start, :slope] => positive))
+    @test [row.support for row in rows] == [(0.0, Inf), (0.0, 1.0)]
+end
+
+@testitem "a type of your own is a model" setup = [Fits, Counts, Models] begin
+    struct Village{T <: Real}
+        people::Int
+        share::T
+        spread::T
+    end
+    seen(v::Village, y) = logpdf(Normal(v.people * v.share, v.spread), y)
+    law = Beta(2, 2)
+    model = uncertain(Village, 100, :share => law; spread = 0.5)
+    @test listed(model) == ["people = 100", "share ~ $law", "spread = 0.5"]
+    @test model == @uncertain Village(100, share ~ law, spread = 0.5)
+    @test model == uncertain(
+        Village, :spread => 0.5, :people => 100, :share => law
+    )
+    problem = to_logdensity(model, 42.0; loglik = seen)
+    @test logdensity(problem, [0.4]) ≈
+        logpdf(law, 0.4) + logpdf(Normal(40.0, 0.5), 42.0)
+    @test (@set model.share = 0.4)() == Village(100, 0.4, 0.5)
+    both = MvNormal([0.5, 1.0], 0.1)
+    @test names_in(uncertain(Village, 100, [:share, :spread] => both)) ==
+        ["share", "spread"]
+
+    fields = "`Village` has the fields people, share, spread"
+    @test_throws fields uncertain(Village, 100, :share => law)
+    @test_throws fields uncertain(Village, 100, 0.5, :shared => law)
+    struct Fixed
+        share::Float64
+    end
+    @test_throws "`share` of `Fixed` is a `Float64`, which cannot" uncertain(
+        Fixed, :share => law
+    )
 end

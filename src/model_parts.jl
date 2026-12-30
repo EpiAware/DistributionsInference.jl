@@ -15,6 +15,9 @@ _is_all_known(d) = !_has_own_method(with_named_rows, d, []) &&
 struct _Known{D}
     law::D
 end
+# An object that has every value given is the object with those values.
+_ready_part(u::UncertainModel) = isempty(estimated_rows(u)) ?
+    _Known(reconstruct_rows(u, Float64[])) : u
 _part_rows(::_Known) = ()
 _scored(part::_Known) = part
 model_priors(::_Known) = Symbol[]
@@ -28,24 +31,30 @@ _has_rows(part) = _has_own_method(parameter_rows, part) ||
 _in_part(name, row) = merge(
     row, (; name = row.name === :value ? name : Symbol(name, ".", row.name))
 )
+# Arguments that share a prior are a part whose rows have names of their own.
 _rows_of_parts(parts) = map(
     identity, NamedTuple[
-        _in_part(name, row) for (name, part) in pairs(parts)
-            for row in _part_rows(part)
+        isempty(_shared_names(part)) ? _in_part(name, row) : row
+            for (name, part) in pairs(parts) for row in _part_rows(part)
     ]
 )
+_part_path(name, part) = isempty(_shared_names(part)) ? (name,) : ()
 estimated_rows(parts::_Parts) = _rows_of_parts(map(_ready_part, parts))
 parameter_rows(parts::_Parts) = estimated_rows(parts)
 
 function _set(parts::_Parts, changes)
+    shared = mapreduce(_shared_names, vcat, values(parts); init = Symbol[])
     for (path, _) in changes
-        first(path) isa _Together && throw(
-            ArgumentError(
-                "a joint prior goes to one part of a model, as in " *
-                    "`:delay => (; ...)`; got `$(first(path))`"
+        if first(path) isa _Together
+            _belongs(shared, first(path)) && continue
+            throw(
+                ArgumentError(
+                    "a joint prior goes to one part of a model, as in " *
+                        "`:delay => (; ...)`; got `$(first(path))`"
+                )
             )
-        )
-        haskey(parts, first(path)) || throw(
+        end
+        haskey(parts, first(path)) || first(path) in shared || throw(
             ArgumentError(
                 "there is no `$(first(path))` in the model. " *
                     "$(_dotted_hint(path))There is: " *
@@ -63,14 +72,19 @@ function _set(parts::_Parts, changes)
     end
     return NamedTuple{keys(parts)}(
         map(keys(parts), values(parts)) do name, part
-            own = _Change[
-                (Base.tail(path), setting) for (path, setting) in changes
+            names = _shared_names(part)
+            own = isempty(names) ?
+                _Change[
+                    (Base.tail(path), setting) for (path, setting) in changes
                     if first(path) === name
-            ]
+                ] : filter(line -> _belongs(names, first(first(line))), changes)
             isempty(own) ? part : _set(part, own)
         end
     )
 end
+_belongs(names, step) = step in names
+_belongs(names, step::_Together) = !isempty(names) &&
+    issubset(map(only ∘ _path, step.names), names)
 _all_uncertain(parts::_Parts) = map(uncertain, parts)
 
 # The parts with where the values of each are in the flat vector.

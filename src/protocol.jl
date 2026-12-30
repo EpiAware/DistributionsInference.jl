@@ -96,18 +96,7 @@ function parameter_rows(obj)
     return _is_family(obj) ? _family_rows(obj) : _throw_no_rows(obj)
 end
 
-function _maker_text(T)
-    names = isstructtype(T) ? join(fieldnames(T), ", ") : "a, b"
-    return "(; $names) -> $(nameof(T))($names)"
-end
 @noinline function _throw_no_rows(obj)
-    obj isa Type && !(obj <: Distributions.Distribution) && throw(
-        ArgumentError(
-            "`$(nameof(obj))` is not a distribution. Give a function that " *
-                "makes one from named arguments, as in " *
-                "`$(_maker_text(obj))`"
-        )
-    )
     obj isa Type && throw(
         ArgumentError(
             "give a distribution and not its type: `$(nameof(obj))` needs " *

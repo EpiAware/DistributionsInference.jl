@@ -269,7 +269,7 @@ end
         law = reconstruct_rows(obj, x)
         reason = if !_is_law(law)
             "the values do not make a law"
-        elseif prob.loglik === _default_loglik
+        elseif _has_default_loglik(prob)
             _impossible_record(law, observations(prob))
         else
             "`loglik` or the extra prior is `-Inf` there"

@@ -88,6 +88,7 @@ end
 # read `data` in ways a converted form would silently break, so it always
 # sees the untouched `data` it was handed at construction.
 _prepare_scored_data(obj, data, loglik) = data
+_has_default_loglik(prob) = prob.loglik === default_loglik(template(prob))
 function _prepare_scored_data(obj, data, ::typeof(_default_loglik))
     records = _narrow(data)
     _check_records(obj, records)

@@ -75,7 +75,7 @@ one of the [`named_rows`](@ref) of `obj`.
 An entry is a tuple of names, [`Level`](@ref)s and [`Cell`](@ref)s, or a vector
 of such tuples for a value that has several, with the one to print first.
 The default splits the name of the row at its dots, and takes a level from its
-`labels` for each value of an array.
+`labels` for each value of an array, unless they are `together`.
 Add a method where one row holds several terms.
 
 # Arguments
@@ -100,7 +100,8 @@ value_paths(nothing, row)
 "
 function value_paths(obj, row)
     path = _row_path(row)
-    row.value isa AbstractArray || return [path]
+    # Values with one prior between them have one name between them too.
+    row.value isa AbstractArray && !_is_together_row(row) || return [path]
     labels = something(_labels_of(row), CartesianIndices(row.value))
     return [
         (Base.front(path)..., Level(last(path), _index(label)))
