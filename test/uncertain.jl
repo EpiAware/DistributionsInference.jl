@@ -1122,3 +1122,41 @@ end
     free = to_logdensity(held, 1.0; loglik = score, priors = false)
     @test logdensity(free, [0.5]) ≈ logpdf(Normal(0.0, 0.5), 1.0)
 end
+
+@testitem "a matrix whose columns are probabilities" begin
+    using Distributions
+    using InferenceAdapters: logdensity, to_logdensity, uncertain
+
+    struct Windows{T <: Real}
+        chances::Matrix{T}
+    end
+    row(w) = (;
+        name = :chances, value = w.chances, prior = nothing,
+        support = (0.0, 1.0), together = true,
+    )
+    InferenceAdapters.parameter_rows(w::Windows) = [row(w)]
+    InferenceAdapters.estimated_rows(w::Windows) = [row(w)]
+    InferenceAdapters.named_rows(w::Windows) =
+        [(; row(w)..., prior = w.chances)]
+    InferenceAdapters.model_priors(::Windows) = Symbol[]
+    InferenceAdapters.reconstruct_rows(::Windows, x::AbstractVector) =
+        Windows(reshape(x[1:6], 3, 2))
+    windows = Windows(fill(1 / 3, 3, 2))
+
+    # One law over all six would have each column add up to a half or so.
+    such = "such as `product_distribution(fill(Dirichlet(ones(3)), 2))`"
+    for law in (Dirichlet(ones(6)), MvNormal(zeros(6), 1.0), Dirichlet(ones(3)))
+        @test_throws such uncertain(windows, :chances => law)
+    end
+    @test_throws ["has no default", such] uncertain(windows)
+
+    law = product_distribution(fill(Dirichlet(ones(3)), 2))
+    score(w, y) = logpdf(Normal(w.chances[1, 2], 1.0), y)
+    problem = to_logdensity(
+        uncertain(windows, :chances => law), 0.4; loglik = score
+    )
+    x = [0.2 0.5; 0.3 0.1; 0.5 0.4]
+    @test logdensity(problem, vec(x)) ≈
+        logpdf(law, x) + logpdf(Normal(0.5, 1.0), 0.4)
+    @test logdensity(problem, fill(1 / 6, 6)) == -Inf
+end

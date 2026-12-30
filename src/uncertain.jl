@@ -287,7 +287,21 @@ _unwrapped(obj) = obj
 _unwrapped(d::Uncertain) = _has_only_laws(d) ? _base(d) : _taken_over(d)
 _unwrapped(u::UncertainModel) = u.obj
 
-_flat_simplex(value) = Distributions.Dirichlet(ones(length(value)))
+_flat_simplex(row) = row.value isa AbstractVector ?
+    Distributions.Dirichlet(ones(length(row.value))) : _throw_no_flat(row)
+# Whether the columns of a matrix add up to one, or its rows, is not known.
+@noinline _throw_no_flat(row) = throw(
+    ArgumentError(
+        "`$(row.name)` is $(join(size(row.value), " × ")) numbers with one " *
+            "prior, and has no default. Give it one of that size" *
+            _such_a_law(size(row.value))
+    )
+)
+_such_a_law((n,)::Tuple{Int}) = ", such as `Dirichlet(ones($n))`"
+_such_a_law((n, m)::Tuple{Int, Int}) = ", such as " *
+    "`product_distribution(fill(Dirichlet(ones($n)), $m))` where each column " *
+    "adds up to one"
+_such_a_law(shape) = ""
 _is_known(setting) = setting isa Union{Real, AbstractArray{<:Real}}
 
 function _set_value!(given, (r, i), setting; default = false)
@@ -526,7 +540,7 @@ function _usual_prior(row, i)
     usual = get(row, :usual, _is_known(row.prior) ? nothing : row.prior)
     usual isa AbstractArray && (usual = usual[i])
     usual isa Distributions.Distribution && return usual
-    _is_together_row(row) && return _flat_simplex(row.value)
+    _is_together_row(row) && return _flat_simplex(row)
     row.value isa Real && return default_prior(row)
     return default_prior(merge(row, (; value = row.value[i])))
 end
@@ -667,13 +681,11 @@ function _check_setting(row, path, setting)
         shape = size(row.value)
         setting isa Union{Distributions.Distribution, AbstractArray{<:Real}} &&
             size(setting) == shape && return nothing
-        such = length(shape) == 1 ?
-            ", such as `Dirichlet(ones($(only(shape))))`," : ""
         throw(
             ArgumentError(
                 "`$(_path_text(path))` is $(join(shape, " × ")) numbers with " *
-                    "one prior. It takes a distribution of that size$such or " *
-                    "an array of that size; got $(_law_text(setting))"
+                    "one prior. It takes an array or a distribution of that " *
+                    "size$(_such_a_law(shape)); got $(_law_text(setting))"
             )
         )
     end
