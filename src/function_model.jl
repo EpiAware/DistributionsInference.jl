@@ -123,7 +123,8 @@ function uncertain(T::Type, given...; named...)
             push!(priors, x) : push!(known, only(_path(first(x))) => last(x))
     end
     # What has no name goes to the other fields in their order.
-    taken = Any[mapreduce(_names_of, vcat, priors; init = Symbol[]); first.(known)]
+    unknown = mapreduce(_names_of, vcat, priors; init = Symbol[])
+    taken = [unknown; first.(known)]
     in_order = filter(x -> !(x isa Pair), collect(Any, given))
     left = setdiff(names, taken)
     length(left) == length(in_order) && issubset(taken, names) || throw(
@@ -133,7 +134,7 @@ function uncertain(T::Type, given...; named...)
         )
     )
     append!(known, map(=>, left, in_order))
-    foreach(name -> _check_holds(T, name), mapreduce(_names_of, vcat, priors))
+    foreach(name -> _check_holds(T, name), unknown)
     build = _Fields{T}()
     model = _function_model(build, Tuple(priors), NamedTuple(known))
     model = _in_order_written(model, _keys_in_order(model, names))
