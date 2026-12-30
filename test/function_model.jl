@@ -235,6 +235,19 @@ end
     )
 end
 
+@testitem "a function that takes an argument by its place" setup = [
+    Fits, Counts, Models,
+] begin
+    capped(theta; upper) = truncated(Exponential(theta); upper)
+    made = @uncertain capped(theta ~ spread; upper = 3.0)
+    @test made isa InferenceAdapters.Uncertain
+    @test logdensity(to_logdensity(made, [1.0]), [2.0]) ≈ logpdf(spread, 2.0) +
+        logpdf(truncated(Exponential(2.0); upper = 3.0), 1.0)
+    # It can be a part of a model.
+    law(; delay, days) = [delay for _ in 1:days]
+    @test names_in(uncertain(law; delay = made, days = 2)) == ["delay.theta"]
+end
+
 @testitem "a model that gives one distribution" setup = [
     Fits, Counts, Models,
 ] begin

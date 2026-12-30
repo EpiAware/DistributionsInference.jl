@@ -1178,7 +1178,9 @@ function uncertain(f::Function, arg, args...; keywords...)
     end
     given = filter(a -> a isa Pair, all_args)
     built(values) = _built(f, all_args, values, keywords)
-    if length(given) == length(all_args) && !any(_is_joint_pair, given)
+    # A function that takes one of them by its place only builds a distribution.
+    if length(given) == length(all_args) && !any(_is_joint_pair, given) &&
+            hasmethod(f, Tuple{})
         model = _function_model(f, given, values(keywords))
         law = _checked_call(model, _ready(model))
         any(_has_unknown, values(values(keywords))) && return model
