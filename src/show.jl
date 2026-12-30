@@ -67,7 +67,7 @@ end
 
 _joints(obj) = ()
 _joints(u::UncertainModel) = u.joint
-_source_text(law) = "$law"
+_source_text(law) = _law_text(law)
 _source_text(law::ParameterDistribution) =
     "joint prior from $(law.ndraws) draws"
 
@@ -79,7 +79,7 @@ function _prior_text(row, (; priors))
         range = "in ($(join(row.support, ", ")))"
         return priors ? "$range, with no prior of its own" : range
     end
-    return "~ $(row.prior)" * (_is_default(row) ? "  (default)" : "")
+    return "~ $(_law_text(row.prior))" * (_is_default(row) ? "  (default)" : "")
 end
 _is_default(row) = get(row, :default, false)
 

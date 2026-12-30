@@ -168,6 +168,13 @@ function _steps(ex::Expr)
         name isa QuoteNode && (name = name.value)
         return [_steps(outer); _step_code(Expr(:ref, name, ex.args[2]))]
     end
+    # In `place.age["Old"] & sex["M"]` the place is that of both.
+    if _is_and(ex)
+        first_one, others... = _factors(ex)
+        steps = _steps(first_one)
+        cell = [last(steps); map(_step_code, others)]
+        return [steps[1:(end - 1)]; :($Cell(Any[$(cell...)]))]
+    end
     return Any[_step_code(ex)]
 end
 _step_code(name::Symbol) = QuoteNode(name)
@@ -175,10 +182,9 @@ _step_code(ex) = error("@uncertain: `$ex` is not a name")
 function _step_code(ex::Expr)
     Meta.isexpr(ex, :ref, 2) && ex.args[1] isa Symbol &&
         return :($Level($(QuoteNode(ex.args[1])), $(ex.args[2])))
-    _is_and(ex) && return :($Cell(Any[$(_factors(ex)...)]))
     Meta.isexpr(ex, :call) && return string(ex)
     return error("@uncertain: `$ex` is not a name")
 end
 _is_and(ex) = Meta.isexpr(ex, :call, 3) && ex.args[1] === :&
 _factors(ex) = _is_and(ex) ?
-    [_factors(ex.args[2]); _factors(ex.args[3])] : Any[_step_code(ex)]
+    [_factors(ex.args[2]); _factors(ex.args[3])] : Any[ex]

@@ -43,6 +43,7 @@ estimated_rows(parts::_Parts) = _rows_of_parts(map(_ready_part, parts))
 parameter_rows(parts::_Parts) = estimated_rows(parts)
 
 function _set(parts::_Parts, changes)
+    changes = map(change -> _to_its_part(parts, change), changes)
     shared = mapreduce(_shared_names, vcat, values(parts); init = Symbol[])
     for (path, _) in changes
         if first(path) isa _Together
@@ -50,11 +51,12 @@ function _set(parts::_Parts, changes)
             throw(
                 ArgumentError(
                     "a joint prior goes to one part of a model, as in " *
-                        "`:delay => (; ...)`; got `$(first(path))`"
+                        "`[(:delay, :mu), (:delay, :sigma)] => law`; got " *
+                        "`$(first(path))`"
                 )
             )
         end
-        haskey(parts, first(path)) || first(path) in shared || throw(
+        first(path) in keys(parts) || first(path) in shared || throw(
             ArgumentError(
                 "there is no `$(first(path))` in the model. " *
                     "$(_dotted_hint(path))There is: " *
@@ -80,6 +82,40 @@ function _set(parts::_Parts, changes)
                 ] : filter(line -> _belongs(names, first(first(line))), changes)
             isempty(own) ? part : _set(part, own)
         end
+    )
+end
+# `(delay.mu, delay.sigma) ~ law` is `(mu, sigma) ~ law` for the part `delay`,
+# and `risk.log(x)` is `log(x)` for the part `risk`.
+function _to_its_part(parts, (path, setting))
+    first(path) isa Union{_Together, String, Cell} || return (path, setting)
+    for name in keys(parts)
+        inner = _within(name, path)
+        inner === nothing && continue
+        first(inner) isa _Together || return ((name, inner...), setting)
+        names = _in_order_of(setting, first(inner).names)
+        return ((name, _Together(names)), setting)
+    end
+    return (path, setting)
+end
+# The path without the part that it starts in, or `nothing` for another part.
+function _within(name, path::Tuple)
+    first(path) === name && length(path) > 1 && return Base.tail(path)
+    inner = _within(name, first(path))
+    return inner === nothing ? nothing : (inner, Base.tail(path)...)
+end
+_within(name, step) = nothing
+_within(name, step::String) =
+    startswith(step, "$name.") && occursin('(', step) ?
+    String(chopprefix(step, "$name.")) : nothing
+function _within(name, step::Cell)
+    inner = _within(name, first(step.parts))
+    return inner === nothing ? nothing : Cell([inner; step.parts[2:end]])
+end
+function _within(name, step::_Together)
+    inner = [_within(name, _path(written)) for written in step.names]
+    any(isnothing, inner) && return nothing
+    return _Together(
+        [length(path) == 1 ? only(path) : path for path in inner]
     )
 end
 _belongs(names, step) = step in names
