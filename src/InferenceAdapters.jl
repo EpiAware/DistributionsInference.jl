@@ -44,6 +44,7 @@ using FillArrays: Fill
 using Distributions: Distributions
 using DocStringExtensions: @template, DOCSTRING, EXPORTS, IMPORTS,
     TYPEDEF, TYPEDFIELDS, TYPEDSIGNATURES
+using LinearAlgebra: isdiag
 using LogDensityProblems: LogDensityProblems
 using PrecompileTools: @compile_workload, @setup_workload
 using Random: Random
@@ -68,6 +69,7 @@ include("paths.jl")
 include("uncertain_law.jl")
 include("uncertain.jl")
 include("model_parts.jl")
+include("function_model.jl")
 include("priors_list.jl")
 include("uncertain_macro.jl")
 include("show.jl")

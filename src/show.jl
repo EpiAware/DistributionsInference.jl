@@ -22,7 +22,7 @@ _count(n, unit) = n == 1 ? "[1 $unit]" : "[$n $(unit)s]"
 function _show_problem(io, prob, unconstrained)
     print(io, "to_logdensity(", prob.obj, ", ", _data_text(prob.data))
     separator = "; "
-    if prob.loglik !== _default_loglik
+    if prob.loglik !== default_loglik(prob.obj)
         print(io, separator, "loglik = ", prob.loglik)
         separator = ", "
     end

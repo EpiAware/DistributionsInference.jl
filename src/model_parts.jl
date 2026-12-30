@@ -15,6 +15,9 @@ _is_all_known(d) = !_has_own_method(with_named_rows, d, []) &&
 struct _Known{D}
     law::D
 end
+# An object that has every value given is the object with those values.
+_ready_part(u::UncertainModel) = isempty(estimated_rows(u)) ?
+    _Known(reconstruct_rows(u, Float64[])) : u
 _part_rows(::_Known) = ()
 _scored(part::_Known) = part
 model_priors(::_Known) = Symbol[]
@@ -47,7 +50,8 @@ function _set(parts::_Parts, changes)
         )
         haskey(parts, first(path)) || throw(
             ArgumentError(
-                "there is no `$(first(path))` in the model. There is: " *
+                "there is no `$(first(path))` in the model. " *
+                    "$(_dotted_hint(path))There is: " *
                     join(keys(parts), ", ")
             )
         )
@@ -104,12 +108,44 @@ _check_records(m::_Model, data) = _no_score(m)
 _check_records(m::_Model, data::AbstractVector) =
     isempty(data) ? nothing : _no_score(m)
 
-reconstruct_rows(m::_Model, x::AbstractVector) =
-    map((part, at) -> _rebuilt_part(part, at, x), m.parts, m.at)
-_rebuilt_part(part, ::Nothing, x) = part
-_rebuilt_part(part::_Known, ::Nothing, x) = part.law
-_rebuilt_part(part::_Model, ::Nothing, x) = reconstruct_rows(part, x)
-_rebuilt_part(part, at, x) = reconstruct_rows(part, x[at])
+reconstruct_rows(m::_Model, x::AbstractVector) = first(_law_and_parts(m, x))
+# A line for each part, as Enzyme cannot follow a `map` over parts of different
+# types where some are known.
+@generated function _law_and_parts(m::_Model{<:NamedTuple{names}}, x) where {
+        names,
+    }
+    both = [
+        :(_law_and_parts_of(m.parts.$name, m.at.$name, x)) for name in names
+    ]
+    pairs = [gensym(name) for name in names]
+    return quote
+        $((:($pair = $code) for (pair, code) in zip(pairs, both))...)
+        return NamedTuple{names}(($((:($pair[1]) for pair in pairs)...),)),
+            NamedTuple{names}(($((:($pair[2]) for pair in pairs)...),))
+    end
+end
+_law_and_parts_of(part, ::Nothing, x) = part, part
+# Enzyme cannot tell a constant array from an active one in the same object, so
+# one with decimals in it is copied.
+function _law_and_parts_of(part::Array, ::Nothing, x)
+    own = _own_array(part)
+    return own, own
+end
+@generated _own_array(part::Array{T}) where {T} =
+    isbitstype(T) && _holds_floats(T) ? :(_copied(part)) : :part
+_holds_floats(T) = T <: AbstractFloat || any(_holds_floats, fieldtypes(T))
+# One element at a time: after `copy` of a table of whole numbers and decimals,
+# Enzyme forward gives a wrong gradient with no error.
+function _copied(part)
+    own = similar(part)
+    for i in eachindex(part)
+        own[i] = part[i]
+    end
+    return own
+end
+_law_and_parts_of(part::_Known, ::Nothing, x) = part.law, part.law
+_law_and_parts_of(part::_Model, ::Nothing, x) = _law_and_parts(part, x)
+_law_and_parts_of(part, at, x) = _law_and_parts(part, x[at])
 
 extra_prior_state(m::_Model) = map(m.parts, m.at) do part, at
     at === nothing ? nothing : extra_prior_state(part)
@@ -128,7 +164,8 @@ _part_extra(part, at, law, state, x) = extra_logprior(part, law, x[at], state)
 draw_priors(rng::Random.AbstractRNG, parts::_Parts) =
     _drawn(rng, _Model(parts))
 _drawn(rng, m::_Model) = map(m.parts, m.at) do part, at
-    at === nothing ? _rebuilt_part(part, at, Float64[]) : _drawn(rng, part)
+    at === nothing || return _drawn(rng, part)
+    return _with_numbers_of(part, at, Float64[])
 end
 
 to_logdensity(parts::_Parts, data; keywords...) =

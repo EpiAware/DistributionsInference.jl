@@ -659,15 +659,16 @@ function _check_setting(row, path, setting)
         )
     )
     if _is_together_row(row)
-        n = length(row.value)
-        setting isa Union{
-            Distributions.MultivariateDistribution, AbstractVector{<:Real},
-        } && length(setting) == n && return nothing
+        shape = size(row.value)
+        setting isa Union{Distributions.Distribution, AbstractArray{<:Real}} &&
+            size(setting) == shape && return nothing
+        such = length(shape) == 1 ?
+            ", such as `Dirichlet(ones($(only(shape))))`," : ""
         throw(
             ArgumentError(
-                "`$(_path_text(path))` is $n numbers with one prior. It " *
-                    "takes a distribution of $n numbers, such as " *
-                    "`Dirichlet(ones($n))`, or a vector; got $setting"
+                "`$(_path_text(path))` is $(join(shape, " × ")) numbers with " *
+                    "one prior. It takes a distribution of that size$such or " *
+                    "an array of that size; got $(_law_text(setting))"
             )
         )
     end
@@ -789,13 +790,22 @@ _split_path(name) = Tuple(
             "($(join(group.names, ", "))). Set all of them"
     )
 )
+# A name with dots in it is one step, and not a path.
+function _dotted_hint(written)
+    steps = mapreduce(vcat, written; init = Any[]) do step
+        step isa Symbol ? collect(Any, _row_path((; name = step))) : Any[step]
+    end
+    length(steps) == length(written) && return ""
+    return "Write `($(join(map(repr, steps), ", ")))` for a path. "
+end
 @noinline function _throw_no_path(obj, written, rows, paths)
     inner = _inner_names(obj)
     known = [
         _path_text(_shown_path(entry)) for (row, entries) in zip(rows, paths)
             if !(row.name in inner) for entry in entries
     ]
-    hint = path_hint(obj, written) * _level_hint(written, rows, paths)
+    hint = _dotted_hint(written) * path_hint(obj, written) *
+        _level_hint(written, rows, paths)
     more = length(known) > 20 ? ", and $(length(known) - 20) more" : ""
     throw(
         ArgumentError(
@@ -839,7 +849,32 @@ end
     )
 )
 _line_text(path, setting) = "$(_path_text(path)) " *
-    "$(_is_known(setting) || setting isa Known ? "=" : "~") $setting"
+    "$(_is_known(setting) || setting isa Known ? "=" : "~") " *
+    _law_text(setting)
+
+# Distributions prints every number of a law of many values. A long one is
+# written by the law that each value has, or by how many values there are.
+_law_text(setting) = string(setting)
+function _law_text(law::Distributions.Distribution)
+    text = string(law)
+    law isa Distributions.UnivariateDistribution && return text
+    length(text) > 80 || return text
+    each = _law_of_each(law)
+    n = join(size(law), ", ")
+    return each === nothing ?
+        "$(nameof(typeof(law))) of $(length(law)) values" :
+        "product_distribution(fill($each, $n))"
+end
+_law_of_each(law) = nothing
+_law_of_each(law::Distributions.Product) = _only_law(law.v)
+_law_of_each(law::Distributions.ProductDistribution) = _only_law(law.dists)
+function _law_of_each(law::Distributions.AbstractMvNormal)
+    means, spreads = Distributions.mean(law), Distributions.std(law)
+    isdiag(Distributions.cov(law)) || return nothing
+    allequal(means) && allequal(spreads) || return nothing
+    return Distributions.Normal(first(means), first(spreads))
+end
+_only_law(laws) = allequal(laws) ? first(laws) : nothing
 
 # --- What a fit reads ---------------------------------------------------------
 
@@ -889,7 +924,8 @@ _all_default(given, r) =
 function _setting_of_each(row, settings)
     _is_together_row(row) || return settings
     law = only(settings)
-    return _is_known(law) ? collect(Any, law) : Any[law for _ in row.value]
+    return _is_known(law) ? vec(collect(Any, law)) :
+        Any[law for _ in vec(row.value)]
 end
 _each(value::Real) = (value,)
 _each(value) = vec(value)
@@ -1095,14 +1131,45 @@ end
 
 @doc "
 
-Call a function that builds a distribution, with unknown parameters.
+A model that is a function, or a distribution that a function builds.
 
-`uncertain(f, args...)` calls `f`, such as a modifier of a delay, with a value
-of the prior for each argument `name => prior`, and then gives that parameter of
-the result its prior.
+With named arguments only, `uncertain(f, name => prior, ...; name = value)` is a
+model: a fit calls `f` at each step, with a value for each unknown.
+Where `f` only builds a distribution with those parameters, it is that
+distribution with unknown parameters.
+An argument can be a number or an array, a distribution or another object with
+unknown parameters, a named tuple of those, or another such model.
+The function gives a distribution, one for each data point, or a named tuple of
+these for data of the same names.
+`@set model.name = value` changes an argument, and [`priors`](@ref) lists what
+is unknown.
+[`to_logdensity`](@ref), [`to_turing`](@ref) and [`to_wren`](@ref) call the
+function once first, so that an error names the argument.
+[`from_inference`](@ref) gives the model back with numbers in it, and `model()`
+is then what the function gives.
+
+With an argument that has no name, `uncertain(f, args...)` calls `f` now, such
+as a modifier of a delay, with a value of the prior for each argument
+`name => prior`, and then gives that parameter of the result its prior.
 The result has to have the value that `f` is called with, which is checked.
 A named argument goes where it is written, or by keyword where `f` has no method
 that takes it there.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions
+using InferenceAdapters: @uncertain, to_logdensity
+
+counts(; cases, share) = [Poisson(share * n) for n in cases]
+model = @uncertain counts(cases = [120.0, 90.0], share ~ Beta(2, 2))
+to_logdensity(model, [55, 48]);
+model
+
+# output
+
+counts(cases, share) with
+share ~ Beta(2.0, 2.0)
+```
 "
 function uncertain(f::Function, arg, args...; keywords...)
     all_args = map((arg, args...)) do a
@@ -1111,9 +1178,26 @@ function uncertain(f::Function, arg, args...; keywords...)
     end
     given = filter(a -> a isa Pair, all_args)
     built(values) = _built(f, all_args, values, keywords)
+    # A function that takes one of them by its place only builds a distribution.
+    if length(given) == length(all_args) && !any(_is_joint_pair, given) &&
+            hasmethod(f, Tuple{})
+        model = _function_model(f, given, values(keywords))
+        law = _checked_call(model, _ready(model))
+        any(_has_unknown, values(values(keywords))) && return model
+        return something(_as_distribution(f, law, built, given), model)
+    end
     law = uncertain(built([_center(last(a), nothing) for a in given]), given...)
-    _check_built(f, law, built, given)
-    return law
+    _gives(f, law, built, given) && return law
+    shown = join(("`$name`" for a in given for name in _names_of(a)), ", ")
+    throw(
+        ArgumentError(
+            "`$(nameof(f))` does not give a distribution whose $shown is the " *
+                "value that it is called with, so a prior for the argument " *
+                "is not one for the parameter. Give the prior to a " *
+                "distribution inside the call, or name every argument to " *
+                "make a model"
+        )
+    )
 end
 # What `f` gives where each named argument has one of `values`, which is several
 # numbers for a joint prior.
@@ -1133,12 +1217,11 @@ _numbers_of(a, x) = Pair{Symbol, Any}[
     name => v for (name, v) in zip(_names_of(a), _is_joint_pair(a) ? x : (x,))
 ]
 
-# A function can change a value before the distribution has it, and then a prior
-# for the parameter of that name is another prior. The start alone does not show
-# it, as 1 squared is 1, and a limit shows only in the tails.
-function _check_built(f, law, built, given)
-    names = [name for a in given for name in _names_of(a)]
-    shown = join(("`$name`" for name in names), ", ")
+# Whether the distribution has the values that the function is called with. A
+# function can change one first, and then a prior for the parameter of that name
+# is another prior. The start alone does not show it, as 1 squared is 1, and a
+# limit shows only in the tails.
+function _gives(f, law, built, given)
     failed, compared = nothing, 0
     for k in 1:4
         values = [_other_value(last(a), k) for a in given]
@@ -1152,17 +1235,19 @@ function _check_built(f, law, built, given)
         end
         compared += 1
         numbers = mapreduce(_numbers_of, vcat, given, values)
-        _is_alike(other, uncertain(law, numbers...)) || throw(
-            ArgumentError(
-                "`$(nameof(f))` does not give a distribution whose " *
-                    "$shown is the value that it is called with, so a prior " *
-                    "for the argument is not one for the parameter. Give the " *
-                    "prior to a distribution inside the call"
-            )
-        )
+        _is_alike(other, uncertain(law, numbers...)) || return false
     end
     compared == 0 && throw(failed)
-    return nothing
+    return true
+end
+_as_distribution(f, law, built, given) = nothing
+function _as_distribution(
+        f, law::Distributions.UnivariateDistribution, built, given
+    )
+    names = [row.name for row in named_rows(law)]
+    all(a -> only(_names_of(a)) in names, given) || return nothing
+    unknown = uncertain(law, given...)
+    return _gives(f, unknown, built, given) ? unknown : nothing
 end
 _other_value(spec::DefaultPrior, k) = _other_value(spec.law, k)
 _other_value(d::Uncertain, k) = _other_value(d.template, k)
@@ -1184,6 +1269,7 @@ _same_density(a, b) = all((-1.0, 0.0, 0.4, 1.0, 2.0, 5.0, 20.0)) do x
     p, q = Distributions.logpdf(a, x), Distributions.logpdf(b, x)
     return isequal(p, q) || p ≈ q
 end
+uncertain(f::Function; args...) = _call(f; args...)
 
 # --- Plain numbers ------------------------------------------------------------
 

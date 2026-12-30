@@ -84,7 +84,7 @@ _entry(path, setting, default, n = 1) = (; path, setting, default, n)
 # Whether the values of an array are only told apart by where they are.
 _is_unnamed(row, paths) =
     _labels_of(row) === nothing && last(paths[1]) isa Level
-priors(x::Real) = priors(_Number(x))
+priors(x::Real) = Priors([_entry((), x, false)], [], (), [])
 function priors(parts::_Parts)
     listed = [name => _part_priors(part) for (name, part) in pairs(parts)]
     entries = [
@@ -104,7 +104,7 @@ _part_priors(part) = _has_rows(part) ? priors(part) : Priors([], [], (), [])
 function Base.show(io::IO, ::MIME"text/plain", p::Priors)
     lines = map(_entry_text, _entries(p))
     for (; names, law) in getfield(p, :joint)
-        push!(lines, "($(join(names, ", "))) ~ $law")
+        push!(lines, "($(join(names, ", "))) ~ $(_law_text(law))")
     end
     return print(io, isempty(lines) ? "no priors" : join(lines, "\n"))
 end

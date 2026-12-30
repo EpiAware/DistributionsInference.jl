@@ -96,7 +96,18 @@ function parameter_rows(obj)
     return _is_family(obj) ? _family_rows(obj) : _throw_no_rows(obj)
 end
 
+function _maker_text(T)
+    names = isstructtype(T) ? join(fieldnames(T), ", ") : "a, b"
+    return "(; $names) -> $(nameof(T))($names)"
+end
 @noinline function _throw_no_rows(obj)
+    obj isa Type && !(obj <: Distributions.Distribution) && throw(
+        ArgumentError(
+            "`$(nameof(obj))` is not a distribution. Give a function that " *
+                "makes one from named arguments, as in " *
+                "`$(_maker_text(obj))`"
+        )
+    )
     obj isa Type && throw(
         ArgumentError(
             "give a distribution and not its type: `$(nameof(obj))` needs " *
@@ -323,6 +334,9 @@ function reconstruct_rows(obj, x::AbstractVector)
     _is_family(obj) && return _rebuild_family(obj, x)
     return _throw_no_reconstruct(obj)
 end
+
+# What a fit gives back. A model that is a function comes back as that model.
+_with_numbers(obj, x) = reconstruct_rows(obj, x)
 
 @noinline function _throw_no_reconstruct(obj)
     throw(

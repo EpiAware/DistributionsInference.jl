@@ -17,9 +17,10 @@ It prints as it is written with [`@uncertain`](@ref).
   is, as in `uncertain(10.0, law)`.
 - `specs`: a `NamedTuple` with the prior of each unknown parameter, in the order
   that `template` has them.
-- `places`: where the unknown values go among all of them. It is `nothing` for a
-  plain family, which has them in its type, and `_ByRows()` where they are found
-  by name.
+- `places`: how a flat vector fills the template. `nothing` matches the unknown
+  values to the parameters of a plain family, and `_ByRows()` to the rows of the
+  template. Otherwise it has the value of every row, and where each unknown one
+  is among them.
 "
 struct Uncertain{V <: Distributions.ValueSupport, L, S <: NamedTuple, P} <:
     Distributions.UnivariateDistribution{V}
@@ -202,8 +203,8 @@ function _with_values(d::Uncertain, x)
     return _filled(d, d.places, x)
 end
 # Says that the values are in the order of the rows of the template, and not of
-# its parameters. It is a type, as the compiler cannot always tell the two apart
-# by a check, and a gradient is then slow.
+# its parameters. It is a type because with code coverage on, the compiler does
+# not settle a check of `_is_family`, and the type of the law is then not known.
 struct _ByRows end
 _filled(d, ::Nothing, x) = _filled_by_name(d, _names_and_values(_base(d)), x)
 _filled(d, ::_ByRows, x) =

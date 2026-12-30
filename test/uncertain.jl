@@ -756,6 +756,15 @@ end
     )
 end
 
+@testitem "uncertain: a path written with dots" setup = [Fits, Named] begin
+    law, dotted = LogNormal(), Symbol("onset.alpha")
+    said = "Write `(:onset, :alpha)` for a path"
+    @test occursin(
+        said, message(() -> uncertain((; onset = Gamma()), dotted => law))
+    )
+    @test occursin(said, message(() -> uncertain(risk, dotted => law)))
+end
+
 @testitem "uncertain: a level that is a Symbol" setup = [Fits, Named] begin
     struct Ages end
     InferenceAdapters.parameter_rows(::Ages) =
@@ -867,14 +876,19 @@ end
 
     prior, delay = Normal(1.0, 0.5), Gamma(2.0, 1.0)
     shifted(; mu, by = 2.0) = LogNormal(mu + by, 0.5)
-    tied(; mu) = LogNormal(mu, mu / 2)
+    tied(; mu) = LogNormal(mu, abs(mu) / 2)
     squared(; mu) = LogNormal(mu^2, 0.5)
     cut(; mu) = truncated(LogNormal(mu, 0.5); upper = 5.0 + mu)
     capped(; mu) = LogNormal(max(mu, 0.0), 0.5)
+    # Each is a model that calls it, and not a distribution of the same name.
     for f in (shifted, tied, squared, cut, capped)
+        model = uncertain(f, :mu => prior)
+        for mu in (-0.2, 0.7, 1.9)
+            @test reconstruct_rows(model, [mu]) == f(; mu)
+        end
         @test occursin(
-            "$(nameof(f))` does not give a distribution whose `mu` is the",
-            message(() -> uncertain(f, :mu => prior))
+            "does not give a distribution whose `mu` is the value",
+            message(() -> uncertain((_; mu) -> f(; mu), delay, :mu => prior))
         )
     end
     same(; mu, sigma) = LogNormal(mu, sigma)

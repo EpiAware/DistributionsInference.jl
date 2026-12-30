@@ -282,6 +282,6 @@ function _reconstruct_pooled(given, chain::_DrawColumns, idx)
     rows = estimated_rows(obj)
     cols = [vec(_chain_column(chain, row.name)) for row in rows]
     return [
-        reconstruct_rows(obj, _flatten([col[i] for col in cols])) for i in idx
+        _with_numbers(obj, _flatten([col[i] for col in cols])) for i in idx
     ]
 end
