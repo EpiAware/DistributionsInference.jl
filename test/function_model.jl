@@ -189,6 +189,52 @@ end
     )
 end
 
+@testitem "a matrix with one prior" setup = [Fits, Counts, Models] begin
+    # A type that takes a time for each of three changes in two places.
+    struct Changes{T}
+        times::T
+    end
+    base = product_distribution(fill(Uniform(0.0, 10.0), 3, 2))
+    InferenceAdapters.parameter_rows(c::Changes) = [
+        (; name = :times, value = c.times, prior = base, support = (0.0, 10.0)),
+    ]
+    InferenceAdapters.named_rows(c::Changes) = [
+        (;
+            name = :times, value = c.times, prior = base,
+            support = (0.0, 10.0), together = true,
+        ),
+    ]
+    InferenceAdapters.reconstruct_rows(::Changes, x::AbstractVector) =
+        Changes(reshape(x[1:6], 3, 2))
+    changes = Changes(fill(5.0, 3, 2))
+    score(c, y) = logpdf(Normal(sum(abs2, c.times), 1.0), y)
+
+    later = product_distribution([Gamma(i + j, 1.0) for i in 1:3, j in 1:2])
+    x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    for model in (uncertain(changes, :times => later), changes)
+        law = model === changes ? base : later
+        problem = to_logdensity(model, 90.0; loglik = score)
+        @test logdensity(problem, x) ≈
+            logpdf(law, reshape(x, 3, 2)) + logpdf(Normal(91.0, 1.0), 90.0)
+    end
+
+    # Known times leave the rest of a model to fit.
+    times = [1.0 4.0; 2.0 5.0; 3.0 6.0]
+    parts = (; c = changes, s = uncertain(1.0, Exponential()))
+    known = uncertain(parts, (:c, :times) => times)
+    @test names_in(known) == ["s"]
+    @test reconstruct_rows(known, [2.0]).c.times == times
+
+    # The size has to be that of the value.
+    @test_throws "`times` is 3 × 2 numbers with one prior" uncertain(
+        changes, :times => MvNormal(ones(6), 1.0)
+    )
+    @test_throws "`times` is 3 × 2 numbers" uncertain(changes, :times => times')
+    @test_throws "`times` is 3 × 2 numbers" uncertain(
+        changes, :times => Normal()
+    )
+end
+
 @testitem "a law of many values prints in short" setup = [
     Fits, Counts, Models,
 ] begin
