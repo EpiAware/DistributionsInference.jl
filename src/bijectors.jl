@@ -201,7 +201,7 @@ to pass:
 - the unconstrained scale for `to_logdensity(obj, data; unconstrained = true)`.
   This needs `Bijectors` loaded.
 
-Values at which the log density is `-Inf` are not a fit, so they are an
+Values at which the log density is `-Inf` or `NaN` are not a fit, so they are an
 `ArgumentError` that names the record or the parameter that is impossible.
 
 # Arguments
