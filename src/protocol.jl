@@ -35,6 +35,10 @@ A fitted law keeps them, and [`uncertain`](@ref) refuses to give it to a row
 with other labels, or with the same ones in another order.
 Give them where the same name can stand for other things in another object.
 
+Where your type picks a prior itself, and the user did not choose it, add
+`default = true` to the row.
+[`priors`](@ref) then marks it as a default, and otherwise shows it as chosen.
+
 A parameter estimated under an object-dependent prior (e.g. a hierarchical
 population term whose log-density depends on other reconstructed parameters,
 not on `value` alone) also carries `prior = nothing` at the row level — the

@@ -8,8 +8,7 @@ The parameters of an object as a user names them, each with its prior or value.
 `prior` says that the parameter is known.
 For an array, `prior` can be an array too, with a law or a number for each
 value.
-A row can have a field `default`, `true` where nobody chose its prior, which
-[`parameter_rows`](@ref) can give too for a prior that the type picks, and a
+A row can have a field `default`, `true` where nobody chose its prior, and a
 field `together`, `true` where its values have one prior between them, such as
 probabilities that add to one.
 A field `usual` is the prior that a value gets where [`uncertain`](@ref) is
