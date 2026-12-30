@@ -1052,7 +1052,7 @@ end
         [row(:a), row(Symbol("b.c"); default = true)]
     @test sprint(show, MIME("text/plain"), priors(Chosen())) ==
         "a ~ $(Normal())\nb.c ~ $(Normal())    # default"
-    @test_throws "Write `(:b, :c)` for a path" uncertain(
+    @test_throws "write `(:b, :c)` for `b.c`" uncertain(
         Chosen(), "b.c" => Normal()
     )
 end
@@ -1159,4 +1159,40 @@ end
     @test logdensity(problem, vec(x)) ≈
         logpdf(law, x) + logpdf(Normal(0.5, 1.0), 0.4)
     @test logdensity(problem, fill(1 / 6, 6)) == -Inf
+end
+
+@testitem "a name with a bracket in it and an element of an array" begin
+    using Distributions
+    using InferenceAdapters: priors, uncertain
+
+    row(name, value) =
+        (; name, value, prior = Normal(), support = (-Inf, Inf))
+    struct Apart end
+    InferenceAdapters.parameter_rows(::Apart) =
+        [row(Symbol("b[$i]"), 0.0) for i in 1:2]
+    struct Whole end
+    InferenceAdapters.parameter_rows(::Whole) = [row(:b, zeros(2))]
+    law = Normal(0.0, 2.0)
+
+    # Each is told the way that it takes.
+    name = Symbol("b[1]")
+    for written in ((:b, 1), "b[1]")
+        @test_throws "write `Symbol(\"b[1]\")` for `b[1]`" uncertain(
+            Apart(), written => law
+        )
+    end
+    for written in (name, "b[1]")
+        @test_throws "write `(:b, 1)` for `b[1]`" uncertain(
+            Whole(), written => law
+        )
+    end
+    @test_throws "For a prior write `Symbol(\"b[1]\") => $law`" uncertain(
+        Apart(); NamedTuple{(name,)}((law,))...
+    )
+    listed(obj) = split(sprint(show, MIME("text/plain"), priors(obj)), "\n")
+    want = ["b[1] ~ $law", "b[2] ~ $(Normal())"]
+    @test listed(uncertain(Apart(), name => law)) == want
+    @test listed(uncertain(Whole(), (:b, 1) => law)) == want
+    @test only(listed(uncertain(Whole(), :b => law))) ==
+        "b ~ $law    # 2 values"
 end

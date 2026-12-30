@@ -567,12 +567,11 @@ _check_known(path, ::Union{Real, AbstractArray{<:Real}}) = nothing
 _check_known(path, group::NamedTuple) =
     foreach(((name, x),) -> _check_known((path..., name), x), pairs(group))
 function _check_known(path, setting)
-    name = length(path) == 1 ? ":$(only(path))" :
-        "($(join((":$step" for step in path), ", ")))"
     throw(
         ArgumentError(
             "`$(_path_text(path)) = $setting` gives a known value, which has " *
-                "to be a number. For a prior write `$name => $setting`"
+                "to be a number. For a prior write " *
+                "`$(_as_written(path)) => $setting`"
         )
     )
 end
@@ -824,10 +823,18 @@ function _dotted_hint(written)
 end
 @noinline function _throw_no_path(obj, written, rows, paths)
     inner = _inner_names(obj, rows)
-    known = [
-        _path_text(_shown_path(entry)) for (row, entries) in zip(rows, paths)
+    shown = [
+        _shown_path(entry) for (row, entries) in zip(rows, paths)
             if !(row.name in inner) for entry in entries
     ]
+    known = map(_path_text, shown)
+    # The same text can stand for a name with a bracket in it or for an element.
+    same = findfirst(==(_path_text(written)), known)
+    same === nothing || throw(
+        ArgumentError(
+            "write `$(_as_written(shown[same]))` for `$(known[same])`"
+        )
+    )
     hint = _dotted_hint(written) * path_hint(obj, written) *
         _level_hint(written, rows, paths)
     more = length(known) > 20 ? ", and $(length(known) - 20) more" : ""
