@@ -8,7 +8,8 @@ The parameters of an object as a user names them, each with its prior or value.
 `prior` says that the parameter is known.
 For an array, `prior` can be an array too, with a law or a number for each
 value.
-A row can have a field `default`, `true` where nobody chose its prior, and a
+A row can have a field `default`, `true` where nobody chose its prior, which
+[`parameter_rows`](@ref) can give too for a prior that the type picks, and a
 field `together`, `true` where its values have one prior between them, such as
 probabilities that add to one.
 A field `usual` is the prior that a value gets where [`uncertain`](@ref) is
@@ -51,7 +52,8 @@ function named_rows(obj)
         row.name in free ||
             return (; row..., prior = row.value, fixed = true)
         known && return merge(row, (; prior = row.value))
-        return (; row..., default = true)
+        # Who chose a prior that the object has is not known here.
+        return (; default = row.prior === nothing, row...)
     end
 end
 
@@ -802,7 +804,8 @@ _split_path(name) = Tuple(
 # A name with dots in it is one step, and not a path.
 function _dotted_hint(written)
     steps = mapreduce(vcat, written; init = Any[]) do step
-        step isa Symbol ? collect(Any, _row_path((; name = step))) : Any[step]
+        step isa Union{Symbol, String} || return Any[step]
+        return collect(Any, _row_path((; name = Symbol(step))))
     end
     length(steps) == length(written) && return ""
     return "Write `($(join(map(repr, steps), ", ")))` for a path. "
@@ -1108,7 +1111,15 @@ function _starting_value(D, name, value, changes)
         i = findfirst(==((name,)) ∘ _path, last(path).names)
         i === nothing || return _center(setting, nothing)[i]
     end
-    throw(ArgumentError("`$(nameof(D))` needs a prior or a number for `$name`"))
+    i = findfirst(((path, _),) -> name in path, changes)
+    hint = i === nothing ? "" : ". `$(_path_text(first(changes[i])))` is " *
+        "one value inside another; for one prior of several values write " *
+        "`[$(join(map(repr, first(changes[i])), ", "))]`"
+    throw(
+        ArgumentError(
+            "`$(nameof(D))` needs a prior or a number for `$name`$hint"
+        )
+    )
 end
 _center(x::Real, value) = x
 _center(spec::DefaultPrior, value) = _center(spec.law, value)

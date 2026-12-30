@@ -21,10 +21,12 @@
         z::Z
     end
     risk = Risk(zeros(5), 0.3, zeros(2))
+    # The type picks these priors, so it says that they are defaults.
+    picked(args...) = (; row(args...)..., default = true)
     InferenceAdapters.parameter_rows(r::Risk) = [
-        row(:fixed, r.fixed, Normal(), (-Inf, Inf)),
-        row(Symbol("place.σ"), r.σ, Exponential(0.5)),
-        row(Symbol("place.z"), r.z, Normal(), (-Inf, Inf)),
+        picked(:fixed, r.fixed, Normal(), (-Inf, Inf)),
+        picked(Symbol("place.σ"), r.σ, Exponential(0.5)),
+        picked(Symbol("place.z"), r.z, Normal(), (-Inf, Inf)),
     ]
     InferenceAdapters.reconstruct_rows(::Risk, x::AbstractVector) =
         Risk(x[1:5], x[6], x[7:8])
@@ -768,7 +770,7 @@ end
 @testitem "uncertain: a level that is a Symbol" setup = [Fits, Named] begin
     struct Ages end
     InferenceAdapters.parameter_rows(::Ages) =
-        [row(:fixed, [0.1, 0.2], Normal(), (-Inf, Inf))]
+        [picked(:fixed, [0.1, 0.2], Normal(), (-Inf, Inf))]
     InferenceAdapters.reconstruct_rows(::Ages, x::AbstractVector) = x
     InferenceAdapters.value_paths(::Ages, row) =
         [(Level(:age, :old),), (Level(:age, :young),)]
@@ -1037,4 +1039,30 @@ end
     )
     @test uncertain(parts; delay = (; alpha = 3.0), seed = 2) ==
         (; delay = Gamma(3.0, 1.0), seed = 2.0)
+end
+
+@testitem "a type says itself which priors are defaults" begin
+    using Distributions
+    using InferenceAdapters: priors, uncertain
+
+    struct Chosen end
+    row(name; own...) =
+        (; name, value = 0.0, prior = Normal(), support = (-Inf, Inf), own...)
+    InferenceAdapters.parameter_rows(::Chosen) =
+        [row(:a), row(Symbol("b.c"); default = true)]
+    @test sprint(show, MIME("text/plain"), priors(Chosen())) ==
+        "a ~ $(Normal())\nb.c ~ $(Normal())    # default"
+    @test_throws "Write `(:b, :c)` for a path" uncertain(
+        Chosen(), "b.c" => Normal()
+    )
+end
+
+@testitem "a path in place of a joint prior is explained" begin
+    using Distributions
+    using InferenceAdapters: uncertain
+
+    law = MvNormal([1.0, 0.5], 0.1)
+    @test_throws "one prior of several values write `[:mu, :sigma]`" uncertain(
+        LogNormal, (:mu, :sigma) => law
+    )
 end
