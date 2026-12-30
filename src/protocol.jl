@@ -103,6 +103,13 @@ end
                 "its parameters, as in `Gamma(2.0, 1.0)`"
         )
     )
+    empty = _not_given(obj)
+    isempty(empty) || throw(
+        ArgumentError(
+            "$(_kind(obj)) has no value yet for " *
+                "$(join(empty, ", ", " and ")). Give each with `@uncertain`"
+        )
+    )
     throw(
         ArgumentError(
             "no `parameter_rows` method for $(_kind(obj)); implement the " *

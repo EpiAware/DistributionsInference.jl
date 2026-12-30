@@ -775,19 +775,76 @@ end
 end
 
 @testitem "@uncertain: a line that builds a distribution" setup = [Fits, Named] begin
+    using InferenceAdapters: Known
+
     # An object with places to fill reads the lines in its own way.
     struct Blank end
     InferenceAdapters.uncertain(::Blank, lines::Pair...) = lines
     law = LogNormal(0.7, 0.2)
     lines = @uncertain Blank() begin
         onset = Gamma(alpha ~ law, theta = 1.0)
+        death ~ Gamma(2.0, 1.0)
         death.share ~ Beta(3, 7)
         icu.share = 0.3
     end
     @test lines == (
-        (:onset,) => uncertain(Gamma, :alpha => law; theta = 1.0),
+        (:onset,) => Known(uncertain(Gamma, :alpha => law; theta = 1.0)),
+        (:death,) => Gamma(2.0, 1.0),
         (:death, :share) => Beta(3, 7), (:icu, :share) => 0.3,
     )
+
+    # What it has no value for yet is listed, and a fit refuses it by name.
+    InferenceAdapters.named_rows(::Blank) = [
+        (; name = :onset, value = missing, prior = missing, support = nothing),
+        (;
+            name = Symbol("death.share"), value = missing, prior = missing,
+            support = (0.0, 1.0),
+        ),
+        row(Symbol("icu.share"), 0.3, 0.3, (0.0, 1.0)),
+    ]
+    all_lines = [
+        "onset    # not given", "death.share    # not given", "icu.share = 0.3",
+    ]
+    @test listed(Blank()) == all_lines
+    @test listed((; path = Blank(), seed = 1.0)) ==
+        ["path." .* all_lines; "seed = 1.0"]
+    for model in (Blank(), (; path = Blank(), seed = 1.0))
+        @test occursin(
+            "Blank has no value yet for `onset` and `death.share`",
+            message(() -> to_logdensity(model, [1.0]; loglik = (m, y) -> 0.0))
+        )
+    end
+end
+
+@testitem "@uncertain: a known value is a number" setup = [Fits, Named] begin
+    delay = Gamma(2.0, 1.0)
+    @test occursin(
+        "Write `alpha ~ $(LogNormal())` for a prior", message() do
+            @uncertain delay begin
+                alpha = LogNormal()
+            end
+        end
+    )
+    @test occursin(
+        "Write `@set model.delay = Exponential(1.0)`", message() do
+            @uncertain (; delay, seed = 1.0) begin
+                delay = Exponential(1.0)
+            end
+        end
+    )
+    several = :(
+        @uncertain delay begin
+            (alpha, theta) = MvNormal(ones(2), 1.0)
+        end
+    )
+    @test_throws "(alpha, theta) = ...` sets several values" macroexpand(
+        @__MODULE__, several
+    )
+    group = @uncertain (; delay, seed = 1.0) begin
+        delay = (; alpha = 3.0)
+        seed = 2
+    end
+    @test group == (; delay = Gamma(3.0, 1.0), seed = 2.0)
 end
 
 @testitem "uncertain: a prior without a mean" setup = [Fits, Named] begin
@@ -856,6 +913,7 @@ end
         @test occursin("Set all of them", message(change))
     end
 
+    @test repr(priors(joint)) == "priors of 2 value(s)"
     @test repr(joint) == "uncertain($(LogNormal(1.0, 1.0)), " *
         "[:mu, :sigma] => $law)"
 
@@ -892,6 +950,44 @@ end
     # A draw of it is a draw of its prior.
     @test rand(Xoshiro(1), seeds) == rand(Xoshiro(1), law)
     @test occursin("finite value; got NaN", message(() -> uncertain(NaN, law)))
+end
+
+@testitem "one draw of every prior" setup = [Fits, Named] begin
+    using InferenceAdapters: draw_priors
+    using Random: Xoshiro
+    using Statistics: cor
+
+    law = Normal(1.0, 0.5)
+    delay = uncertain(LogNormal, :mu => law; sigma = 0.4)
+    drawn = draw_priors(Xoshiro(1), delay)
+    @test drawn == LogNormal(rand(Xoshiro(1), law), 0.4)
+    @test draw_priors(delay) isa LogNormal
+
+    # A joint prior keeps its values together, beside one with its own.
+    joint = MvNormal([0.0, 1.0], [1.0 0.9; 0.9 1.0])
+    both = uncertain(Normal(), [:mu, :sigma] => joint)
+    model = uncertain((; a = 1.0, d = both, known = 2.0), :a => law)
+    draws = [draw_priors(Xoshiro(i), model) for i in 1:500]
+    @test cor([d.d.μ for d in draws], [d.d.σ for d in draws]) ≈ 0.9 atol = 0.05
+    @test all(d -> d.known == 2.0, draws)
+    @test mean(d.a for d in draws) ≈ 1.0 atol = 0.1
+
+    # The scaled effects of a group have standard normal draws of their own.
+    @test draw_priors(Xoshiro(1), risk).z == draw_priors(Xoshiro(1), risk).z
+    @test draw_priors(Xoshiro(1), risk).z != draw_priors(Xoshiro(2), risk).z
+    # Two of the values of an array can share a prior, beside one of its own.
+    pair = MvNormal([10.0, 20.0], 0.01)
+    some = uncertain(risk, old => Normal(-5.0, 0.01), [male, :week] => pair)
+    fixed = draw_priors(Xoshiro(1), some).fixed
+    @test fixed[[2, 3, 5]] ≈ [-5.0, 10.0, 20.0] atol = 0.1
+    # A value that the model scores with others has nothing to draw from.
+    struct Centred end
+    InferenceAdapters.parameter_rows(::Centred) =
+        [row(:member, 0.3, nothing, (-Inf, Inf))]
+    InferenceAdapters.estimated_rows(c::Centred) = parameter_rows(c)
+    InferenceAdapters.reconstruct_rows(::Centred, x::AbstractVector) = only(x)
+    said = message(() -> draw_priors(Centred()))
+    @test occursin("`member` has no prior of its own", said)
 end
 
 @testitem "a table of rows in a model is data" setup = [Fits, Named] begin

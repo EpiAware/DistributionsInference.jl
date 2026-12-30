@@ -501,3 +501,39 @@ end
     @test turing_score(to_turing(d, ys; loglik = flat)) ≈ prior
     @test default_loglik(leaf) === default_loglik(two_leaf)
 end
+
+@testitem "data that a law cannot score stop where a problem is built" setup = [
+    Fits,
+] begin
+    using InferenceAdapters: uncertain
+    using Wren: Wren
+
+    delay = uncertain(LogNormal, :mu => Normal(); sigma = 0.5)
+    table = (; median = [5.5, 4.0], n = [10, 20])
+    rows = [(; median = 5.5, n = 10)]
+    parts = (; delay, seed = 1.0)
+    for verb in (to_logdensity, to_wren)
+        @test_throws ["the data are a NamedTuple", "`loglik = "] verb(
+            delay, table
+        )
+        @test_throws ["the data are a LogNormal", "`loglik = "] verb(
+            delay, LogNormal()
+        )
+        @test_throws ["record 1 of the data is (median", "`loglik = "] verb(
+            delay, rows
+        )
+        @test_throws ["a model of several parts", "`loglik = "] verb(
+            parts, [1.0, 2.0]
+        )
+    end
+    # With no data the priors are scored alone.
+    @test logdensity(to_logdensity(parts, Float64[]), [0.3]) ≈
+        logpdf(Normal(), 0.3)
+    # A function that scores them, one number, and an iterator are fine.
+    all_medians(law, data) = sum(logpdf.(law, data.median))
+    prob = to_logdensity(delay, table; loglik = all_medians)
+    @test logdensity(prob, [1.0]) ≈
+        logpdf(Normal(), 1.0) + sum(logpdf.(LogNormal(1.0, 0.5), table.median))
+    @test logdensity(to_logdensity(delay, (x for x in (5.5, 4.0))), [1.0]) ≈
+        logdensity(prob, [1.0])
+end

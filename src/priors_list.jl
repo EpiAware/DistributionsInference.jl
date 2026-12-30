@@ -29,7 +29,8 @@ List the unknowns of an object with their priors, and its known values.
 It prints a line for each value, `name ~ prior` for an unknown and
 `name = value` for a known one, and each line can go into the block of
 [`@uncertain`](@ref).
-A prior that nobody chose is marked as a default.
+A prior that nobody chose is marked as a default, and something that still has
+to be given is marked as well.
 Values that a model uses inside, such as the scaled effects of a group, are left
 out.
 
@@ -115,11 +116,16 @@ function _entry_text((; path, setting, default, n))
     notes = String[]
     default && push!(notes, "default")
     n > 1 && push!(notes, "$n values")
-    text = setting === nothing ? _path_text(path) : _line_text(path, setting)
+    setting === missing && push!(notes, "not given")
+    text = setting === nothing || setting === missing ? _path_text(path) :
+        _line_text(path, setting)
     return isempty(notes) ? text : "$text    # $(join(notes, ", "))"
 end
-Base.show(io::IO, p::Priors) =
-    print(io, "priors of ", length(_entries(p)), " value(s)")
+function Base.show(io::IO, p::Priors)
+    n = length(_entries(p)) +
+        sum(group -> length(group.names), getfield(p, :joint); init = 0)
+    return print(io, "priors of ", n, " value(s)")
+end
 
 Base.propertynames(p::Priors) =
     unique(_step_name(first(entry.path)) for entry in _entries(p))

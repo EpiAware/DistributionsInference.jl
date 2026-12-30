@@ -20,9 +20,11 @@ _scored(part::_Known) = part
 model_priors(::_Known) = Symbol[]
 Base.show(io::IO, part::_Known) = print(io, part.law)
 _has_rows(::_Parts) = true
+_has_rows(::Real) = false
 # A vector of named tuples is a table of data here, whatever its columns are.
 _has_rows(::AbstractVector{<:NamedTuple}) = false
-_has_rows(part) = _has_own_method(parameter_rows, part)
+_has_rows(part) = _has_own_method(parameter_rows, part) ||
+    _has_own_method(named_rows, part)
 _in_part(name, row) = merge(
     row, (; name = row.name === :value ? name : Symbol(name, ".", row.name))
 )
@@ -47,6 +49,14 @@ function _set(parts::_Parts, changes)
             ArgumentError(
                 "there is no `$(first(path))` in the model. There is: " *
                     join(keys(parts), ", ")
+            )
+        )
+    end
+    for (path, setting) in changes
+        length(path) == 1 && setting isa Known && throw(
+            ArgumentError(
+                "`$(only(path))` is a part of the model. Write " *
+                    "`@set model.$(only(path)) = $setting` to change it"
             )
         )
     end
@@ -85,6 +95,14 @@ model_priors(m::_Model) = Symbol[
 ]
 _scored(m::_Model) = _Model(map(_scored, m.parts), m.at)
 _is_law(::NamedTuple) = true
+_no_score(::_Model) = throw(
+    ArgumentError(
+        "a model of several parts has no score of its own. $_LOGLIK_HINT"
+    )
+)
+_check_records(m::_Model, data) = _no_score(m)
+_check_records(m::_Model, data::AbstractVector) =
+    isempty(data) ? nothing : _no_score(m)
 
 reconstruct_rows(m::_Model, x::AbstractVector) =
     map((part, at) -> _rebuilt_part(part, at, x), m.parts, m.at)
@@ -106,6 +124,12 @@ _sum_extra(parts, at, law, state, x) =
 )
 _part_extra(part, ::Nothing, law, state, x) = 0.0
 _part_extra(part, at, law, state, x) = extra_logprior(part, law, x[at], state)
+
+draw_priors(rng::Random.AbstractRNG, parts::_Parts) =
+    _drawn(rng, _Model(parts))
+_drawn(rng, m::_Model) = map(m.parts, m.at) do part, at
+    at === nothing ? _rebuilt_part(part, at, Float64[]) : _drawn(rng, part)
+end
 
 to_logdensity(parts::_Parts, data; keywords...) =
     to_logdensity(_Model(parts), data; keywords...)

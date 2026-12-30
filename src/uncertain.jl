@@ -14,6 +14,7 @@ probabilities that add to one.
 A field `usual` is the prior that a value gets where [`uncertain`](@ref) is
 given no names, instead of its [`default_prior`](@ref).
 A field `fixed`, `true`, says that [`uncertain`](@ref) cannot change it.
+`missing` in `prior` is something that is not given yet, which a fit refuses.
 The default is the [`parameter_rows`](@ref) of `obj`, with what it does not
 estimate as fixed.
 Add a method where a fit works on other rows than the ones a user names, or
@@ -53,6 +54,11 @@ function named_rows(obj)
         return (; row..., default = true)
     end
 end
+
+# The names of what an object still has to be given.
+_not_given(obj) = _has_own_method(named_rows, obj) ?
+    ["`$(row.name)`" for row in named_rows(obj) if row.prior === missing] :
+    String[]
 
 # Whether the numbers of an object are known unless they are given a prior,
 # whatever prior its rows have.
@@ -184,6 +190,7 @@ model_priors(u::UncertainModel) = model_priors(u.obj)
 extra_logprior(u::UncertainModel, law, x, state) =
     _joint_logprior(u.joint, x) + _own_extra(u.joint, u, law, x, state)
 _kind(u::UncertainModel) = _kind(u.obj)
+_check_records(u::UncertainModel, data) = _check_records(u.obj, data)
 _check_records(u::UncertainModel, data::AbstractVector) =
     _check_records(u.obj, data)
 _prepare_default_loglik_data(u::UncertainModel, data) =
@@ -644,6 +651,13 @@ function _check_reached(obj, rows, paths, lines, reached)
     return nothing
 end
 function _check_setting(row, path, setting)
+    setting isa Known && throw(
+        ArgumentError(
+            "`$(_path_text(path)) = $setting` gives a known value, which has " *
+                "to be a number. Write `$(_path_text(path)) ~ $setting` for " *
+                "a prior"
+        )
+    )
     if _is_together_row(row)
         n = length(row.value)
         setting isa Union{
@@ -679,6 +693,8 @@ end
 # effects of a group. A type says so with a method of `model_priors`.
 function _inner_names(obj)
     _has_own_method(model_priors, obj) && return model_priors(obj)
+    # One with places to fill has nothing to fit yet.
+    _has_own_method(parameter_rows, obj) || return Symbol[]
     return [row.name for row in estimated_rows(obj) if row.prior === nothing]
 end
 
@@ -822,8 +838,8 @@ end
         )
     )
 )
-_line_text(path, setting) =
-    "$(_path_text(path)) $(_is_known(setting) ? "=" : "~") $setting"
+_line_text(path, setting) = "$(_path_text(path)) " *
+    "$(_is_known(setting) || setting isa Known ? "=" : "~") $setting"
 
 # --- What a fit reads ---------------------------------------------------------
 
@@ -908,6 +924,71 @@ function _free_row(row, settings, values, unknown)
     labels = _labels_of(row)
     (whole || labels === nothing) && return row
     return merge(row, (; labels = vec(collect(labels))[unknown]))
+end
+
+@doc "
+
+An object with one draw of its priors in place of its unknowns.
+
+`draw_priors(rng, obj)` draws every unknown once and returns what a fit gives
+for those numbers, as [`reconstruct_rows`](@ref) does.
+A joint prior is drawn once for all of its values.
+For `n` draws from one set of numbers write `rand(rng, draw_priors(rng, d), n)`,
+as `rand(rng, d, n)` of an uncertain distribution draws new ones each time.
+
+Add a method for a type whose own model gives some values their prior, such as
+the members of a group.
+
+# Arguments
+- `rng`: the random number generator, which can be left out.
+- `obj`: the object, with unknowns.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions, Random
+using InferenceAdapters: draw_priors, uncertain
+
+delay = uncertain(LogNormal, :mu => Normal(1.5, 0.5); sigma = 0.4)
+draw_priors(Xoshiro(1), delay).σ
+
+# output
+
+0.4
+```
+"
+draw_priors(obj) = draw_priors(Random.default_rng(), obj)
+draw_priors(rng::Random.AbstractRNG, obj) = _drawn(rng, _ready(obj))
+function _drawn(rng, ready)
+    rows = estimated_rows(ready)
+    drawn = _joint_draws(rng, ready)
+    values = map(zip(rows, _row_slots(rows))) do (row, slot)
+        if row.prior !== nothing
+            own = rand(rng, _flat_prior(row))
+            row.value isa Real && return own
+            # Some values of an array can be under a joint prior.
+            at = findall(k -> haskey(drawn, k), slot)
+            own[at] = [drawn[k] for k in slot[at]]
+            return own
+        end
+        all(k -> haskey(drawn, k), slot) || throw(
+            ArgumentError(
+                "`$(row.name)` has no prior of its own, as the model scores " *
+                    "it with other parameters, so $(_kind(ready)) needs a " *
+                    "method of `draw_priors`"
+            )
+        )
+        own = [drawn[k] for k in slot]
+        return row.value isa Real ? only(own) : reshape(own, _row_size(row))
+    end
+    return reconstruct_rows(ready, _flatten(values))
+end
+_joint_draws(rng, obj) = Dict{Int, Float64}()
+function _joint_draws(rng, u::UncertainModel)
+    draws = Dict{Int, Float64}()
+    for joint in u.joint
+        merge!(draws, Dict(zip(joint.at, rand(rng, joint.law))))
+    end
+    return draws
 end
 
 # --- Rows with no object ------------------------------------------------------
