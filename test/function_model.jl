@@ -235,6 +235,38 @@ end
     )
 end
 
+@testitem "a model that gives one distribution" setup = [
+    Fits, Counts, Models,
+] begin
+    using Bijectors
+    using InferenceAdapters: from_inference
+
+    wide(; mu) = Uniform(0.0, exp(mu))
+    model = uncertain(wide, :mu => prior)
+    # With no data the priors are scored alone.
+    @test logdensity(to_logdensity(model, Float64[]), [0.3]) ≈
+        logpdf(prior, 0.3)
+    many = repeat([0.5, 0.7], 50)
+    problem = to_logdensity(model, many)
+    @test logdensity(problem, [0.3]) ≈
+        logpdf(prior, 0.3) + sum(logpdf.(wide(; mu = 0.3), many))
+    @test !occursin("loglik", repr(problem))
+    @test_throws "record 2 of the data is missing" to_logdensity(
+        model, [1.0, missing]
+    )
+    @test_throws "record 2, 9.0, has no density" from_inference(
+        to_logdensity(model, [0.5, 9.0]), [0.3]
+    )
+
+    several(; mu) = (; a = [wide(; mu), wide(; mu)], b = wide(; mu))
+    data = (; a = [0.5, 9.0], b = 0.5)
+    fitted = to_logdensity(uncertain(several, :mu => prior), data)
+    @test_throws "in `a`, record 2, 9.0, has" from_inference(fitted, [0.3])
+    @test_throws "a named tuple with `a`, `b`" to_logdensity(
+        uncertain(several, :mu => prior), [1.0]
+    )
+end
+
 @testitem "a law of many values prints in short" setup = [
     Fits, Counts, Models,
 ] begin
@@ -312,6 +344,15 @@ end
     @test fit.cases.share == share
     @test fit() == reported(; cases = base .* share, fit.delay, s = 0.4, days)
     @test_throws "still has unknown arguments" shared()
+    # A model inside a named tuple is called as well, and can be replaced.
+    law(; counts) = reported(; delay = LogNormal(0.9, 0.6), counts...)
+    inside = uncertain(
+        law; counts = (; cases = shared.cases, s = 0.4, days = days)
+    )
+    fitted = from_inference(inside, repeat(share, 1, 3), first)
+    @test fitted() == law(; counts = (; cases = base .* share, s = 0.4, days))
+    @test (@set fitted.counts.cases = base)() ==
+        law(; counts = (; cases = base, s = 0.4, days))
     # So does one draw of its priors.
     drawn = InferenceAdapters.draw_priors(shared)
     @test drawn() == reported(;
