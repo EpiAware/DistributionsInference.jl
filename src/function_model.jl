@@ -278,7 +278,10 @@ function (m::FunctionModel)()
     )
     return _law(_args(m), _function(m))
 end
-_law(args, f) = f(; map(x -> x isa FunctionModel ? x() : x, args)...)
+_law(args, f) = f(; _evaluated(args)...)
+_evaluated(x) = x
+_evaluated(m::FunctionModel) = m()
+_evaluated(x::NamedTuple) = map(_evaluated, x)
 
 parameter_rows(m::FunctionModel) = parameter_rows(_ready(m))
 estimated_rows(m::FunctionModel) = estimated_rows(_ready(m))
@@ -350,6 +353,30 @@ _sum_scores(laws::Tuple, data::Tuple) =
     _score_result(first(laws), first(data)) +
     _sum_scores(Base.tail(laws), Base.tail(data))
 
+# Where the function gives one distribution the data are records of it, checked
+# and counted as for any other.
+function _prepare_scored_data(c::_Call, data, ::typeof(_score_result))
+    law = reconstruct_rows(c, _start_of(c))
+    law isa Distributions.UnivariateDistribution || return data
+    return _prepare_scored_data(law, data, _default_loglik)
+end
+_start_of(c::_Call) = _flatten([row.value for row in estimated_rows(c)])
+
+function _impossible_record(laws::AbstractArray, data)
+    for i in eachindex(laws, data)
+        Distributions.logpdf(laws[i], data[i]) == -Inf || continue
+        return "record $i, $(data[i]), has no density under $(laws[i])"
+    end
+    return "the data have no density under the model"
+end
+function _impossible_record(laws::NamedTuple, data)
+    for (name, law) in pairs(laws)
+        _score_result(law, data[name]) == -Inf || continue
+        return "in `$name`, " * _impossible_record(law, data[name])
+    end
+    return "the data have no density under the model"
+end
+
 # --- One call before a fit ----------------------------------------------------
 
 for verb in (:to_logdensity, :to_wren, :to_turing)
@@ -361,8 +388,7 @@ for verb in (:to_logdensity, :to_wren, :to_turing)
     end
 end
 function _checked_call(m, call)
-    x = _flatten([row.value for row in estimated_rows(call)])
-    return _attempt(call, m, x, "the model")
+    return _attempt(call, m, _start_of(call), "the model")
 end
 # The innermost call that fails is the one to name.
 function _attempt(call::_Call, m, x, name)
@@ -424,14 +450,20 @@ function _check_lengths(laws::AbstractArray, data, name)
 end
 _check_lengths(laws, data, name) = nothing
 function _check_lengths(laws::NamedTuple, data, name)
+    data isa NamedTuple || throw(
+        ArgumentError(
+            "the model gives several sets of data, so the data are a named " *
+                "tuple with $(join(("`$k`" for k in keys(laws)), ", "))"
+        )
+    )
     for k in keys(laws)
-        hasproperty(data, k) || throw(
+        haskey(data, k) || throw(
             ArgumentError(
                 "the model gives `$k`, and the data have no `$k`. There is: " *
                     "$(join(propertynames(data), ", "))"
             )
         )
-        _check_lengths(laws[k], getproperty(data, k), " for `$k`")
+        _check_lengths(laws[k], data[k], " for `$k`")
     end
     return nothing
 end

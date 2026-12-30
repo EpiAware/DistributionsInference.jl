@@ -345,6 +345,18 @@ function function_model()
         _joined; delay, people = 3, counts = (; cases, s = 0.5, days)
     )
 end
+# A matrix of times with one prior, whose laws differ.
+_changed(; times, spread) =
+    [Normal(sum(abs2, view(times, :, j)), spread) for j in axes(times, 2)]
+function matrix_model()
+    (; uncertain) = InferenceAdapters
+    laws = [Distributions.Gamma(i + j, 1.0) for i in 1:3, j in 1:2]
+    return uncertain(
+        _changed, :times => Distributions.product_distribution(laws),
+        :spread => Distributions.Exponential(0.5)
+    )
+end
+
 _function_data() = (; counts = collect(1.0:12.0), people = [1.5, 2.0, 4.0])
 
 # Fitted values beside data that the likelihood reads: an array and a table.
@@ -720,6 +732,16 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _unconstrained_target, [0.9, -0.5, -0.3, 0.2, -0.1, 0.1],
         (Constant(function_prob),),
         "unconstrained logdensity (a function model)"
+    )
+    matrix_prob = InferenceAdapters.to_logdensity(matrix_model(), [30.0, 60.0])
+    scen(
+        _engine_target, [1.5, 3.0, 4.2, 2.8, 4.1, 5.3, 0.9],
+        (Constant(matrix_prob),), "engine logdensity (a matrix with one prior)"
+    )
+    scen(
+        _unconstrained_target, [0.4, 1.1, 1.4, 1.0, 1.4, 1.7, -0.1],
+        (Constant(matrix_prob),),
+        "unconstrained logdensity (a matrix with one prior)"
     )
 
     normal_prob = InferenceAdapters.to_logdensity(

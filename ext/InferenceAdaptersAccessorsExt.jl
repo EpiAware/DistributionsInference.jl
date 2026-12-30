@@ -31,7 +31,9 @@ _set_steps(x, ::Tuple{}, new) = new
 _set_steps(
     d::UnivariateDistribution, ::Tuple{PropertyLens{name}}, new
 ) where {name} = uncertain(d, name => _known(new))
-_set_steps(x::Union{FunctionModel, NamedTuple}, steps::Tuple, new) =
+_set_steps(
+    x::Union{FunctionModel, NamedTuple}, steps::Tuple{Any, Vararg}, new
+) =
     Accessors.set(
     x, first(steps), _set_steps(first(steps)(x), Base.tail(steps), new)
 )

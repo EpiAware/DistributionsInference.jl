@@ -196,6 +196,97 @@ end
     )
 end
 
+@testitem "a matrix with one prior" setup = [Fits, Counts, Models] begin
+    # A type that takes a time for each of three changes in two places.
+    struct Changes{T}
+        times::T
+    end
+    base = product_distribution(fill(Uniform(0.0, 10.0), 3, 2))
+    InferenceAdapters.parameter_rows(c::Changes) = [
+        (; name = :times, value = c.times, prior = base, support = (0.0, 10.0)),
+    ]
+    InferenceAdapters.named_rows(c::Changes) = [
+        (;
+            name = :times, value = c.times, prior = base,
+            support = (0.0, 10.0), together = true,
+        ),
+    ]
+    InferenceAdapters.reconstruct_rows(::Changes, x::AbstractVector) =
+        Changes(reshape(x[1:6], 3, 2))
+    changes = Changes(fill(5.0, 3, 2))
+    score(c, y) = logpdf(Normal(sum(abs2, c.times), 1.0), y)
+
+    later = product_distribution([Gamma(i + j, 1.0) for i in 1:3, j in 1:2])
+    x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    for model in (uncertain(changes, :times => later), changes)
+        law = model === changes ? base : later
+        problem = to_logdensity(model, 90.0; loglik = score)
+        @test logdensity(problem, x) ≈
+            logpdf(law, reshape(x, 3, 2)) + logpdf(Normal(91.0, 1.0), 90.0)
+    end
+
+    # Known times leave the rest of a model to fit.
+    times = [1.0 4.0; 2.0 5.0; 3.0 6.0]
+    parts = (; c = changes, s = uncertain(1.0, Exponential()))
+    known = uncertain(parts, (:c, :times) => times)
+    @test names_in(known) == ["s"]
+    @test reconstruct_rows(known, [2.0]).c.times == times
+
+    # The size has to be that of the value.
+    @test_throws "`times` is 3 × 2 numbers with one prior" uncertain(
+        changes, :times => MvNormal(ones(6), 1.0)
+    )
+    @test_throws "`times` is 3 × 2 numbers" uncertain(changes, :times => times')
+    @test_throws "`times` is 3 × 2 numbers" uncertain(
+        changes, :times => Normal()
+    )
+end
+
+@testitem "a function that takes an argument by its place" setup = [
+    Fits, Counts, Models,
+] begin
+    capped(theta; upper) = truncated(Exponential(theta); upper)
+    made = @uncertain capped(theta ~ spread; upper = 3.0)
+    @test made isa InferenceAdapters.Uncertain
+    @test logdensity(to_logdensity(made, [1.0]), [2.0]) ≈ logpdf(spread, 2.0) +
+        logpdf(truncated(Exponential(2.0); upper = 3.0), 1.0)
+    # It can be a part of a model.
+    law(; delay, days) = [delay for _ in 1:days]
+    @test names_in(uncertain(law; delay = made, days = 2)) == ["delay.theta"]
+end
+
+@testitem "a model that gives one distribution" setup = [
+    Fits, Counts, Models,
+] begin
+    using Bijectors
+    using InferenceAdapters: from_inference
+
+    wide(; mu) = Uniform(0.0, exp(mu))
+    model = uncertain(wide, :mu => prior)
+    # With no data the priors are scored alone.
+    @test logdensity(to_logdensity(model, Float64[]), [0.3]) ≈
+        logpdf(prior, 0.3)
+    many = repeat([0.5, 0.7], 50)
+    problem = to_logdensity(model, many)
+    @test logdensity(problem, [0.3]) ≈
+        logpdf(prior, 0.3) + sum(logpdf.(wide(; mu = 0.3), many))
+    @test !occursin("loglik", repr(problem))
+    @test_throws "record 2 of the data is missing" to_logdensity(
+        model, [1.0, missing]
+    )
+    @test_throws "record 2, 9.0, has no density" from_inference(
+        to_logdensity(model, [0.5, 9.0]), [0.3]
+    )
+
+    several(; mu) = (; a = [wide(; mu), wide(; mu)], b = wide(; mu))
+    data = (; a = [0.5, 9.0], b = 0.5)
+    fitted = to_logdensity(uncertain(several, :mu => prior), data)
+    @test_throws "in `a`, record 2, 9.0, has" from_inference(fitted, [0.3])
+    @test_throws "a named tuple with `a`, `b`" to_logdensity(
+        uncertain(several, :mu => prior), [1.0]
+    )
+end
+
 @testitem "a law of many values prints in short" setup = [
     Fits, Counts, Models,
 ] begin
@@ -273,6 +364,15 @@ end
     @test fit.cases.share == share
     @test fit() == reported(; cases = base .* share, fit.delay, s = 0.4, days)
     @test_throws "still has unknown arguments" shared()
+    # A model inside a named tuple is called as well, and can be replaced.
+    law(; counts) = reported(; delay = LogNormal(0.9, 0.6), counts...)
+    inside = uncertain(
+        law; counts = (; cases = shared.cases, s = 0.4, days = days)
+    )
+    fitted = from_inference(inside, repeat(share, 1, 3), first)
+    @test fitted() == law(; counts = (; cases = base .* share, s = 0.4, days))
+    @test (@set fitted.counts.cases = base)() ==
+        law(; counts = (; cases = base, s = 0.4, days))
     # So does one draw of its priors.
     drawn = InferenceAdapters.draw_priors(shared)
     @test drawn() == reported(;

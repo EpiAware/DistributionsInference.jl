@@ -15,6 +15,9 @@ _is_all_known(d) = !_has_own_method(with_named_rows, d, []) &&
 struct _Known{D}
     law::D
 end
+# An object that has every value given is the object with those values.
+_ready_part(u::UncertainModel) = isempty(estimated_rows(u)) ?
+    _Known(reconstruct_rows(u, Float64[])) : u
 _part_rows(::_Known) = ()
 _scored(part::_Known) = part
 model_priors(::_Known) = Symbol[]

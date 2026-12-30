@@ -659,15 +659,16 @@ function _check_setting(row, path, setting)
         )
     )
     if _is_together_row(row)
-        n = length(row.value)
-        setting isa Union{
-            Distributions.MultivariateDistribution, AbstractVector{<:Real},
-        } && length(setting) == n && return nothing
+        shape = size(row.value)
+        setting isa Union{Distributions.Distribution, AbstractArray{<:Real}} &&
+            size(setting) == shape && return nothing
+        such = length(shape) == 1 ?
+            ", such as `Dirichlet(ones($(only(shape))))`," : ""
         throw(
             ArgumentError(
-                "`$(_path_text(path))` is $n numbers with one prior. It " *
-                    "takes a distribution of $n numbers, such as " *
-                    "`Dirichlet(ones($n))`, or a vector; got $setting"
+                "`$(_path_text(path))` is $(join(shape, " × ")) numbers with " *
+                    "one prior. It takes a distribution of that size$such or " *
+                    "an array of that size; got $(_law_text(setting))"
             )
         )
     end
@@ -923,7 +924,8 @@ _all_default(given, r) =
 function _setting_of_each(row, settings)
     _is_together_row(row) || return settings
     law = only(settings)
-    return _is_known(law) ? collect(Any, law) : Any[law for _ in row.value]
+    return _is_known(law) ? vec(collect(Any, law)) :
+        Any[law for _ in vec(row.value)]
 end
 _each(value::Real) = (value,)
 _each(value) = vec(value)
@@ -1178,7 +1180,8 @@ function uncertain(f::Function, arg, args...; keywords...)
     end
     given = filter(a -> a isa Pair, all_args)
     built(values) = _built(f, all_args, values, keywords)
-    if length(given) == length(all_args)
+    # A function that takes one of them by its place only builds a distribution.
+    if length(given) == length(all_args) && hasmethod(f, Tuple{})
         model = _function_model(f, given, values(keywords))
         law = _checked_call(model, _ready(model))
         any(_has_unknown, values(values(keywords))) && return model
