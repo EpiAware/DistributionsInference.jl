@@ -114,6 +114,14 @@ _index(i::CartesianIndex{1}) = i[1]
 _all_paths(entry::Tuple) = (entry,)
 _all_paths(entry) = entry
 _shown_path(entry) = first(_all_paths(entry))
+# The code for a path.
+function _as_written(path)
+    steps = mapreduce(vcat, path; init = Any[]) do step
+        step isa Level ? Any[step.name, step.level] : Any[step]
+    end
+    return length(steps) == 1 ? repr(only(steps)) :
+        "($(join(map(repr, steps), ", ")))"
+end
 
 @doc "
 

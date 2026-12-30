@@ -47,11 +47,15 @@ function named_rows(obj)
     free = Set(row.name for row in estimated_rows(obj))
     # The numbers of a plain distribution are known until they get a prior.
     known = _is_plain(obj)
+    from_model = _names_from_model(obj)
     return map(collect(parameter_rows(obj))) do row
         row.name in free ||
             return (; row..., prior = row.value, fixed = true)
         known && return merge(row, (; prior = row.value))
-        return (; row..., default = true)
+        # One that is part of the model is a default unless the row says that
+        # the user chose it. For any other it is not known who did.
+        default = row.prior === nothing || row.name in from_model
+        return (; default, row...)
     end
 end
 
@@ -186,7 +190,8 @@ reconstruct_rows(u::UncertainModel, x::AbstractVector) =
     reconstruct_rows(u.obj, _with_held(u.held, x))
 extra_prior_state(u::UncertainModel) = extra_prior_state(u.obj)
 default_loglik(u::UncertainModel) = default_loglik(u.obj)
-model_priors(u::UncertainModel) = model_priors(u.obj)
+model_priors(u::UncertainModel) =
+    intersect(model_priors(u.obj), [row.name for row in estimated_rows(u)])
 extra_logprior(u::UncertainModel, law, x, state) =
     _joint_logprior(u.joint, x) + _own_extra(u.joint, u, law, x, state)
 _kind(u::UncertainModel) = _kind(u.obj)
@@ -282,7 +287,21 @@ _unwrapped(obj) = obj
 _unwrapped(d::Uncertain) = _has_only_laws(d) ? _base(d) : _taken_over(d)
 _unwrapped(u::UncertainModel) = u.obj
 
-_flat_simplex(value) = Distributions.Dirichlet(ones(length(value)))
+_flat_simplex(row) = row.value isa AbstractVector ?
+    Distributions.Dirichlet(ones(length(row.value))) : _throw_no_flat(row)
+# Whether the columns of a matrix add up to one, or its rows, is not known.
+@noinline _throw_no_flat(row) = throw(
+    ArgumentError(
+        "`$(row.name)` is $(join(size(row.value), " × ")) numbers with one " *
+            "prior, and has no default. Give it one of that size" *
+            _such_a_law(size(row.value))
+    )
+)
+_such_a_law((n,)::Tuple{Int}) = ", such as `Dirichlet(ones($n))`"
+_such_a_law((n, m)::Tuple{Int, Int}) = ", such as " *
+    "`product_distribution(fill(Dirichlet(ones($n)), $m))` where each column " *
+    "adds up to one"
+_such_a_law(shape) = ""
 _is_known(setting) = setting isa Union{Real, AbstractArray{<:Real}}
 
 function _set_value!(given, (r, i), setting; default = false)
@@ -521,7 +540,7 @@ function _usual_prior(row, i)
     usual = get(row, :usual, _is_known(row.prior) ? nothing : row.prior)
     usual isa AbstractArray && (usual = usual[i])
     usual isa Distributions.Distribution && return usual
-    _is_together_row(row) && return _flat_simplex(row.value)
+    _is_together_row(row) && return _flat_simplex(row)
     row.value isa Real && return default_prior(row)
     return default_prior(merge(row, (; value = row.value[i])))
 end
@@ -548,12 +567,11 @@ _check_known(path, ::Union{Real, AbstractArray{<:Real}}) = nothing
 _check_known(path, group::NamedTuple) =
     foreach(((name, x),) -> _check_known((path..., name), x), pairs(group))
 function _check_known(path, setting)
-    name = length(path) == 1 ? ":$(only(path))" :
-        "($(join((":$step" for step in path), ", ")))"
     throw(
         ArgumentError(
             "`$(_path_text(path)) = $setting` gives a known value, which has " *
-                "to be a number. For a prior write `$name => $setting`"
+                "to be a number. For a prior write " *
+                "`$(_as_written(path)) => $setting`"
         )
     )
 end
@@ -638,7 +656,7 @@ end
 )
 
 function _check_reached(obj, rows, paths, lines, reached)
-    inner = _inner_names(obj)
+    inner = _inner_names(obj, rows)
     for ((written, setting), found) in zip(lines, reached)
         isempty(found) && _throw_no_path(obj, written, rows, paths)
         any(((r, _),) -> rows[r].name in inner, found) &&
@@ -662,13 +680,11 @@ function _check_setting(row, path, setting)
         shape = size(row.value)
         setting isa Union{Distributions.Distribution, AbstractArray{<:Real}} &&
             size(setting) == shape && return nothing
-        such = length(shape) == 1 ?
-            ", such as `Dirichlet(ones($(only(shape))))`," : ""
         throw(
             ArgumentError(
                 "`$(_path_text(path))` is $(join(shape, " × ")) numbers with " *
-                    "one prior. It takes a distribution of that size$such or " *
-                    "an array of that size; got $(_law_text(setting))"
+                    "one prior. It takes an array or a distribution of that " *
+                    "size$(_such_a_law(shape)); got $(_law_text(setting))"
             )
         )
     end
@@ -690,9 +706,15 @@ function _check_setting(row, path, setting)
     )
 end
 
-# Values that a model uses inside and that nobody chooses, such as the scaled
-# effects of a group. A type says so with a method of `model_priors`.
-function _inner_names(obj)
+# Values that a model uses inside, such as the scaled effects of a group, where
+# nobody chose their prior.
+_inner_names(obj, rows) = intersect(
+    _names_from_model(obj),
+    [row.name for row in rows if all(get(row, :default, true))]
+)
+# Those whose prior is part of the model, whoever chose it. A type says so with
+# a method of `model_priors`.
+function _names_from_model(obj)
     _has_own_method(model_priors, obj) && return model_priors(obj)
     # One with places to fill has nothing to fit yet.
     _has_own_method(parameter_rows, obj) || return Symbol[]
@@ -802,17 +824,26 @@ _split_path(name) = Tuple(
 # A name with dots in it is one step, and not a path.
 function _dotted_hint(written)
     steps = mapreduce(vcat, written; init = Any[]) do step
-        step isa Symbol ? collect(Any, _row_path((; name = step))) : Any[step]
+        step isa Union{Symbol, String} || return Any[step]
+        return collect(Any, _row_path((; name = Symbol(step))))
     end
     length(steps) == length(written) && return ""
     return "Write `($(join(map(repr, steps), ", ")))` for a path. "
 end
 @noinline function _throw_no_path(obj, written, rows, paths)
-    inner = _inner_names(obj)
-    known = [
-        _path_text(_shown_path(entry)) for (row, entries) in zip(rows, paths)
+    inner = _inner_names(obj, rows)
+    shown = [
+        _shown_path(entry) for (row, entries) in zip(rows, paths)
             if !(row.name in inner) for entry in entries
     ]
+    known = map(_path_text, shown)
+    # The same text can stand for a name with a bracket in it or for an element.
+    same = findfirst(==(_path_text(written)), known)
+    same === nothing || throw(
+        ArgumentError(
+            "write `$(_as_written(shown[same]))` for `$(known[same])`"
+        )
+    )
     hint = _dotted_hint(written) * path_hint(obj, written) *
         _level_hint(written, rows, paths)
     more = length(known) > 20 ? ", and $(length(known) - 20) more" : ""
@@ -869,10 +900,11 @@ function _law_text(law::Distributions.Distribution)
     law isa Distributions.UnivariateDistribution && return text
     length(text) > 80 || return text
     each = _law_of_each(law)
-    n = join(size(law), ", ")
-    return each === nothing ?
-        "$(nameof(typeof(law))) of $(length(law)) values" :
-        "product_distribution(fill($each, $n))"
+    each === nothing &&
+        return "$(nameof(typeof(law))) of $(length(law)) values"
+    # A copy of a law of several values fills the first dimensions itself.
+    n = join(size(law)[(length(size(each)) + 1):end], ", ")
+    return "product_distribution(fill($each, $n))"
 end
 _law_of_each(law) = nothing
 _law_of_each(law::Distributions.Product) = _only_law(law.v)
@@ -1108,7 +1140,15 @@ function _starting_value(D, name, value, changes)
         i = findfirst(==((name,)) ∘ _path, last(path).names)
         i === nothing || return _center(setting, nothing)[i]
     end
-    throw(ArgumentError("`$(nameof(D))` needs a prior or a number for `$name`"))
+    i = findfirst(((path, _),) -> name in path, changes)
+    hint = i === nothing ? "" : ". `$(_path_text(first(changes[i])))` is " *
+        "one value inside another; for one prior of several values write " *
+        "`[$(join(map(repr, first(changes[i])), ", "))]`"
+    throw(
+        ArgumentError(
+            "`$(nameof(D))` needs a prior or a number for `$name`$hint"
+        )
+    )
 end
 _center(x::Real, value) = x
 _center(spec::DefaultPrior, value) = _center(spec.law, value)
