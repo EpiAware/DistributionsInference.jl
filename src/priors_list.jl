@@ -29,6 +29,7 @@ List the unknowns of an object with their priors, and its known values.
 It prints a line for each value, `name ~ prior` for an unknown and
 `name = value` for a known one, and each line can go into the block of
 [`@uncertain`](@ref).
+A prior of many different numbers prints as how many values it has instead.
 A prior that nobody chose is marked as a default, and something that still has
 to be given is marked as well.
 Values that a model uses inside, such as the scaled effects of a group, are left

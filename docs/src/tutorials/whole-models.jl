@@ -33,7 +33,9 @@ end
 
 # On day 20 only the reports made by then have been seen.
 
-table = [(; onset, wait) for onset in 1:20 for wait in 0:9 if onset + wait <= 20]
+table = [
+    (; onset, wait) for onset in 1:20 for wait in 0:9 if onset + wait <= 20
+]
 
 # In the call that makes the model `~` gives a prior and `=` a known value.
 # An argument can be a distribution with unknown parameters, or another function with unknowns of its own.
@@ -119,7 +121,9 @@ draw(
 # What they share is one argument, so it is estimated once from all of them.
 
 function with_people(; counts, delay, people)
-    return (; counts = reports(; delay, counts...), people = fill(delay, people))
+    return (;
+        counts = reports(; delay, counts...), people = fill(delay, people),
+    )
 end
 
 both = @uncertain with_people(
