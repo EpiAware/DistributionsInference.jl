@@ -17,8 +17,9 @@ It prints as it is written with [`@uncertain`](@ref).
   is, as in `uncertain(10.0, law)`.
 - `specs`: a `NamedTuple` with the prior of each unknown parameter, in the order
   that `template` has them.
-- `places`: where the unknown values go among all of them, or `nothing` for a
-  plain family, which has them in its type.
+- `places`: where the unknown values go among all of them. It is `nothing` for a
+  plain family, which has them in its type, and `_ByRows()` where they are found
+  by name.
 "
 struct Uncertain{V <: Distributions.ValueSupport, L, S <: NamedTuple, P} <:
     Distributions.UnivariateDistribution{V}
@@ -200,8 +201,14 @@ function _with_values(d::Uncertain, x)
     )
     return _filled(d, d.places, x)
 end
-function _filled(d, ::Nothing, x)
-    names, values = _names_and_values(_base(d))
+# Says that the values are in the order of the rows of the template, and not of
+# its parameters. It is a type, as the compiler cannot always tell the two apart
+# by a check, and a gradient is then slow.
+struct _ByRows end
+_filled(d, ::Nothing, x) = _filled_by_name(d, _names_and_values(_base(d)), x)
+_filled(d, ::_ByRows, x) =
+    _filled_by_name(d, _names_and_values_of_rows(_base(d)), x)
+function _filled_by_name(d, (names, values), x)
     full = Vector{promote_type(eltype(values), eltype(x))}(values)
     k = 0
     for (i, name) in enumerate(names)
@@ -222,7 +229,6 @@ end
 function _names_and_values(d)
     inner = _inner(d)
     inner === nothing || return _names_and_values(inner)
-    _is_family(d) || return _names_and_values_of_rows(d)
     estimable = _estimable(d)
     return (
         _only_estimable(param_names(d), estimable),
@@ -235,12 +241,14 @@ function _names_and_values_of_rows(d)
 end
 function _places(template, specs)
     law = _innermost(template)
+    law isa Real && return _ByRows()
+    _is_family(law) && return nothing
     # The specs of another package, and a type that it fits in its own way.
-    all(spec -> spec isa _LawOrDefault, values(specs)) || return nothing
-    (law isa Real || _is_family(law) || !_says_its_rows(law)) && return nothing
+    all(spec -> spec isa _LawOrDefault, values(specs)) || return _ByRows()
+    _says_its_rows(law) || return _ByRows()
     names, values_ = _names_and_values_of_rows(template)
     at = [findfirst(==(name), names) for name in keys(specs)]
-    any(isnothing, at) && return nothing
+    any(isnothing, at) && return _ByRows()
     return (; values = values_, at = sort!(Int[at...]))
 end
 _innermost(d) = _inner(d) === nothing ? d : _innermost(_inner(d))
