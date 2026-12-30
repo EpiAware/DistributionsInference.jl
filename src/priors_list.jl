@@ -86,14 +86,19 @@ _is_unnamed(row, paths) =
     _labels_of(row) === nothing && last(paths[1]) isa Level
 priors(x::Real) = Priors([_entry((), x, false)], [], (), [])
 function priors(parts::_Parts)
-    listed = [name => _part_priors(part) for (name, part) in pairs(parts)]
+    listed = [
+        _part_path(name, part) => _part_priors(part)
+            for (name, part) in pairs(parts)
+    ]
     entries = [
-        merge(entry, (; path = (name, entry.path...)))
-            for (name, own) in listed for entry in _entries(own)
+        merge(entry, (; path = (outer..., entry.path...)))
+            for (outer, own) in listed for entry in _entries(own)
     ]
     joint = [
-        merge(group, (; names = map(n -> "$name.$n", group.names)))
-            for (name, own) in listed for group in getfield(own, :joint)
+        merge(
+            group, (; names = map(n -> _path_text((outer..., n)), group.names))
+        )
+            for (outer, own) in listed for group in getfield(own, :joint)
     ]
     return Priors(entries, joint, (), [])
 end

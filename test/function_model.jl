@@ -135,6 +135,24 @@ end
         sum(logpdf.(reported(; cases = base, delay, s = 0.5, days), seen))
     # A whole number is listed as one.
     @test "people = 3" in listed(both)
+    # A part that is given twice is two sets of unknowns, and it says so.
+    laws(; delay) = delay
+    apart(; reports, people) = (; reports, people)
+    twice = uncertain(
+        apart; people = uncertain(laws; model.delay),
+        reports = (; model.delay)
+    )
+    @test names_in(twice) == [
+        "people.delay.mu", "people.delay.sigma",
+        "reports.delay.mu", "reports.delay.sigma",
+    ]
+    note = "# `people.delay` and `reports.delay` have the same priors, and are"
+    @test occursin(note, sprint(show, MIME("text/plain"), twice))
+    @test !occursin("#", sprint(show, MIME("text/plain"), both))
+    # Two numbers with the same prior are not taken for one.
+    apart_by(; s1, s2) = [Normal(0, s1), Normal(0, s2)]
+    alike = uncertain(apart_by, :s1 => Exponential(), :s2 => Exponential())
+    @test !occursin("#", sprint(show, MIME("text/plain"), alike))
     # The data go by name, in any order.
     @test logdensity(to_logdensity(both, (; people, counts = seen)), x) ≈
         expected
@@ -147,13 +165,6 @@ end
 end
 
 @testitem "a mistake in a model is named" setup = [Fits, Counts, Models] begin
-    struct Village
-        people::Float64
-        share::Float64
-    end
-    @test_throws "(; people, share) -> Village(people, share)" uncertain(
-        Village, :share => Beta(2, 2), :people => Gamma(2, 1)
-    )
     # When it is written.
     short = [1.0, 2.0]
     @test_throws "cases (given): 2 numbers" @uncertain reported(
@@ -373,4 +384,131 @@ end
     )
     @test uncertain(model; s = 0.4, delay = (; mu = 0.9, sigma = 0.6))() ==
         reported(; cases = base, delay = LogNormal(0.9, 0.6), s = 0.4, days)
+end
+
+@testitem "arguments that share a prior" setup = [Fits, Counts, Models] begin
+    using LinearAlgebra: I, Symmetric
+
+    line(; start, slope, days) = [Normal(start + slope * d, 0.5) for d in days]
+    law = MvNormal([1.0, 0.2], Symmetric([1.0 0.3; 0.3 0.5]))
+    model = @uncertain line(days = 1:4, (start, slope) ~ law)
+    @test listed(uncertain(line, [:start, :slope] => law; days = 1:4)) ==
+        ["(start, slope) ~ $law"]
+    @test names_in(model) == ["start", "slope"]
+    @test listed(model) == ["(start, slope) ~ $law"]
+    @test repr(model) == "line(days, start, slope)"
+    y = [1.0, 2.0, 1.5, 3.0]
+    x = [0.8, 0.4]
+    @test logdensity(to_logdensity(model, y), x) ≈
+        logpdf(law, x) + sum(logpdf.(Normal.(0.8 .+ 0.4 .* (1:4), 0.5), y))
+
+    # A fit has each under its own name.
+    using FlexiChains
+    fit = from_inference(model, repeat(x, 1, 3), first)
+    @test (fit.start, fit.slope) == (0.8, 0.4)
+    @test fit() == line(; start = 0.8, slope = 0.4, days = 1:4)
+    known = uncertain(model; start = 1.0, slope = 0.0)
+    @test known() == line(; start = 1.0, slope = 0.0, days = 1:4)
+    other = MvNormal([0.0, 0.0], 1.0)
+    @test listed(uncertain(model, [:start, :slope] => other)) ==
+        ["(start, slope) ~ $other"]
+    @test_throws "`slope` shares a prior with the others" model.slope
+    @test_throws "`slope` shares a prior with the others" @set model.slope = 1.0
+    @test_throws "`slope` shares a prior with the others" uncertain(
+        model; slope = 1.0
+    )
+    @test_throws "has 2 value(s) and `(start, slope, days)` has 3" uncertain(
+        line, [:start, :slope, :days] => law
+    )
+    # The values stay in the range of the prior of each.
+    positive = product_distribution([Gamma(2.0, 1.0), Beta(2.0, 2.0)])
+    rows = estimated_rows(uncertain(model, [:start, :slope] => positive))
+    @test [row.support for row in rows] == [(0.0, Inf), (0.0, 1.0)]
+    # A fit starts where the prior has its middle, inside its range.
+    waits(; a, s) = [Gamma(a, s)]
+    for law in (MvLogNormal(zeros(2), 0.25I), positive)
+        start = uncertain(waits, [:a, :s] => law)
+        problem = to_logdensity(start, [2.0]; unconstrained = true)
+        z = to_unconstrained(problem)
+        x, logjac = to_constrained(problem, z)
+        @test x ≈ mean(law)
+        @test logdensity(problem, z) ≈
+            logpdf(law, x) + logpdf(Gamma(x...), 2.0) + logjac
+    end
+    @test_throws "add up to one, so (a, s) are not free" uncertain(
+        waits, [:a, :s] => Dirichlet([2.0, 2.0])
+    )
+    @test_throws "add up to one, so (mu, sigma) are not free" uncertain(
+        Normal(0.5, 0.5), [:mu, :sigma] => Dirichlet([2.0, 2.0])
+    )
+end
+
+@testitem "a type of your own is a model" setup = [Fits, Counts, Models] begin
+    using ADTypes: AutoForwardDiff
+    using DifferentiationInterface: gradient
+    using ForwardDiff: ForwardDiff
+
+    struct Village{T <: Real}
+        people::Int
+        share::T
+        spread::T
+    end
+    seen(v::Village, y) = logpdf(Normal(v.people * v.share, v.spread), y)
+    law = Beta(2, 2)
+    model = uncertain(Village, 100, :share => law; spread = 0.5)
+    @test listed(model) == ["people = 100", "share ~ $law", "spread = 0.5"]
+    @test model == @uncertain Village(100, share ~ law, spread = 0.5)
+    @test model == uncertain(
+        Village, :spread => 0.5, :people => 100, :share => law
+    )
+    problem = to_logdensity(model, 42.0; loglik = seen)
+    @test logdensity(problem, [0.4]) ≈
+        logpdf(law, 0.4) + logpdf(Normal(40.0, 0.5), 42.0)
+    @test (@set model.share = 0.4)() == Village(100, 0.4, 0.5)
+    both = MvNormal([0.5, 1.0], 0.1)
+    @test names_in(uncertain(Village, 100, [:share, :spread] => both)) ==
+        ["share", "spread"]
+
+    # Fields of one type stay so where some of them are known.
+    struct Steps{T <: Real, V <: AbstractVector}
+        first::T
+        rest::Vector{T}
+        last::T
+        days::V
+    end
+    steps = uncertain(
+        Steps, :first => Normal(); rest = [1, 2], last = 1, days = 1:2
+    )
+    walked(v, y) = logpdf(Normal(v.first + sum(v.rest[v.days]), v.last), y)
+    walk = to_logdensity(steps, 4.0; loglik = walked)
+    @test gradient(z -> logdensity(walk, z), AutoForwardDiff(), [0.2]) ≈
+        [(4.0 - 3.2) - 0.2]
+    @test (@set steps.first = 0.5)().rest == [1.0, 2.0]
+
+    struct Weighted{T <: Real, V <: AbstractVector{T}}
+        level::T
+        weights::V
+    end
+    weighted = uncertain(Weighted, :level => Normal(); weights = [1.0, 2.0])
+    score(v, y) = logpdf(Normal(v.level * sum(v.weights), 1.0), y)
+    problem = to_logdensity(weighted, 1.0; loglik = score)
+    @test gradient(z -> logdensity(problem, z), AutoForwardDiff(), [0.2]) ≈
+        [3 * (1.0 - 0.6) - 0.2]
+    struct Between{T <: Real}
+        level::T
+        ends::NTuple{2, T}
+    end
+    @test_throws "Give each field a type parameter of its own" uncertain(
+        Between, :level => Normal(); ends = (0.0, 1.0)
+    )
+
+    fields = "`Village` has the fields people, share, spread"
+    @test_throws fields uncertain(Village, 100, :share => law)
+    @test_throws fields uncertain(Village, 100, 0.5, :shared => law)
+    struct Fixed
+        share::Float64
+    end
+    @test_throws "`share` of `Fixed` is a `Float64`, which cannot" uncertain(
+        Fixed, :share => law
+    )
 end

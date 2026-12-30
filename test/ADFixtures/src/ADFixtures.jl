@@ -357,6 +357,27 @@ function matrix_model()
     )
 end
 
+# A type as a part of a model. Two of its fields share a prior, and the third is
+# known and has the type of the other two.
+struct Trend{T <: Real}
+    start::T
+    slope::T
+    spread::T
+end
+_followed(; trend, days, scale) = [
+    Normal(trend.start + trend.slope * day, scale * trend.spread)
+        for day in days
+]
+function joint_model()
+    (; uncertain) = InferenceAdapters
+    both = Distributions.MvNormal([1.0, 0.2], [1.0 0.3; 0.3 0.5])
+    return uncertain(
+        _followed, :scale => Distributions.Exponential(0.5);
+        trend = uncertain(Trend, [:start, :slope] => both; spread = 2.0),
+        days = 1:4
+    )
+end
+
 _function_data() = (; counts = collect(1.0:12.0), people = [1.5, 2.0, 4.0])
 
 # Fitted values beside data that the likelihood reads: an array and a table.
@@ -742,6 +763,17 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
         _unconstrained_target, [0.4, 1.1, 1.4, 1.0, 1.4, 1.7, -0.1],
         (Constant(matrix_prob),),
         "unconstrained logdensity (a matrix with one prior)"
+    )
+    joint_prob = InferenceAdapters.to_logdensity(
+        joint_model(), [1.0, 2.0, 1.5, 3.0]
+    )
+    scen(
+        _engine_target, [0.9, 0.8, 0.4], (Constant(joint_prob),),
+        "engine logdensity (fields that share a prior)"
+    )
+    scen(
+        _unconstrained_target, [-0.1, 0.8, 0.4], (Constant(joint_prob),),
+        "unconstrained logdensity (fields that share a prior)"
     )
 
     normal_prob = InferenceAdapters.to_logdensity(

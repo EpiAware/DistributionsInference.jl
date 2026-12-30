@@ -11,8 +11,11 @@ _function(m::FunctionModel) = getfield(m, :f)
 _kind(m::FunctionModel) = string(nameof(_function(m)))
 Base.propertynames(m::FunctionModel) = keys(_args(m))
 function Base.getproperty(m::FunctionModel, name::Symbol)
-    haskey(_args(m), name) || _throw_no_argument(m, name)
-    return _args(m)[name]
+    haskey(_args(m), name) && return _args(m)[name]
+    for (_, part) in pairs(_args(m))
+        name in _shared_names(part) && _throw_shared_argument(name, part)
+    end
+    return _throw_no_argument(m, name)
 end
 @noinline _throw_no_argument(m, name) = throw(
     ArgumentError(
@@ -32,6 +35,7 @@ Base.hash(m::FunctionModel, h::UInt) =
 # `given` has a prior for each unknown argument, which starts at its middle.
 function _function_model(f, given, known::NamedTuple)
     unknown = map(given) do pair
+        _is_joint_pair(pair) && return _several_arguments(pair...)
         path, prior = _path(first(pair)), last(pair)
         length(path) == 1 && only(path) isa Symbol || throw(
             ArgumentError(
@@ -49,8 +53,9 @@ function _function_model(f, given, known::NamedTuple)
         )
         only(path) => uncertain(_center(prior, nothing), prior)
     end
-    names = [first.(unknown)..., keys(known)...]
-    allunique(names) || throw(
+    names = [map(first, unknown)..., keys(known)...]
+    shared = mapreduce(_shared_names ∘ last, vcat, unknown; init = Symbol[])
+    allunique([names; shared]) || throw(
         ArgumentError("an argument of `$(nameof(f))` is given twice")
     )
     return FunctionModel(f, merge(NamedTuple(unknown), known))
@@ -80,6 +85,7 @@ function _call(f; args...)
     return model
 end
 _has_unknown(x) = !isempty(_part_rows(_ready_part(x)))
+_is_one_number(x) = x isa Uncertain && x.template isa Real
 
 # --- An array with one prior --------------------------------------------------
 
@@ -100,6 +106,184 @@ Base.show(io::IO, a::_Array) = print(io, a.value)
 uncertain(x::AbstractArray{<:Real}, prior::Distributions.Distribution) =
     _set(_Array(float(x)), _Change[((), prior)])
 
+# --- A type of the user's own -------------------------------------------------
+
+# Builds a `T` from its fields by name, so that it can be a model.
+struct _Fields{T} <: Function end
+(::_Fields{T})(; args...) where {T} =
+    T(_of_shared_types(T, map(name -> args[name], fieldnames(T)))...)
+Base.nameof(::_Fields{T}) where {T} = nameof(T)
+# The numbers of fields declared with one type parameter as one type, since one
+# that is known stays a `Float64` where a gradient changes the type of the rest.
+# The generator cannot see the promotion rules of a package loaded after this
+# one, so they are used in the code that it gives.
+@generated function _of_shared_types(::Type{T}, values::Tuple) where {T}
+    parameters = map(_parameter_of, fieldtypes(Base.unwrap_unionall(T)))
+    parts = map(eachindex(parameters)) do i
+        at = findall(==(parameters[i]), collect(parameters))
+        (parameters[i] === nothing || length(at) == 1) && return :(values[$i])
+        numbers = [:(_number_type($(fieldtype(values, k)))) for k in at]
+        return :(_as_numbers(promote_type($(numbers...)), values[$i]))
+    end
+    return Expr(:tuple, parts...)
+end
+_number_type(T) = T <: AbstractArray ? eltype(T) : T
+_as_numbers(N, x) = x
+_as_numbers(::Type{N}, x::Real) where {N <: Real} = convert(N, x)
+_as_numbers(::Type{N}, x::AbstractArray) where {N <: Real} =
+    convert(AbstractArray{N}, x)
+# The parameter that a number, or each number of an array, has as its type.
+function _parameter_of(kind)
+    array = Base.unwrap_unionall(kind isa TypeVar ? kind.ub : kind)
+    if array isa DataType && array <: AbstractArray
+        while array.name !== Base.unwrap_unionall(AbstractArray).name
+            array = supertype(array)
+        end
+        array.parameters[1] isa TypeVar && return array.parameters[1]
+    end
+    return kind isa TypeVar ? kind : nothing
+end
+function uncertain(T::Type, given...; named...)
+    T <: Distributions.Distribution && return invoke(
+        uncertain, Tuple{Any, Vararg{Any}}, T, given...; named...
+    )
+    names = fieldnames(T)
+    priors, known = [], Pair{Symbol, Any}[pairs(named)...]
+    for x in filter(x -> x isa Pair, given)
+        _is_joint_pair(x) || last(x) isa Distributions.Distribution ?
+            push!(priors, x) : push!(known, only(_path(first(x))) => last(x))
+    end
+    # What has no name goes to the other fields in their order.
+    unknown = mapreduce(_names_of, vcat, priors; init = Symbol[])
+    taken = [unknown; first.(known)]
+    in_order = filter(x -> !(x isa Pair), collect(Any, given))
+    left = setdiff(names, taken)
+    length(left) == length(in_order) && issubset(taken, names) || throw(
+        ArgumentError(
+            "`$(nameof(T))` has the fields $(join(names, ", ")), and takes a " *
+                "prior or a value for each"
+        )
+    )
+    append!(known, map(=>, left, in_order))
+    foreach(name -> _check_holds(T, name), unknown)
+    build = _Fields{T}()
+    model = _function_model(build, Tuple(priors), NamedTuple(known))
+    model = _in_order_written(model, _keys_in_order(model, names))
+    _checked_call(model, _ready(model))
+    _check_mixes(T, _ready(model))
+    return model
+end
+# A gradient changes the type of what is unknown, as big numbers do here.
+function _check_mixes(T, call)
+    try
+        reconstruct_rows(call, big.(_start_of(call)))
+    catch err
+        err isa MethodError && err.f === T && throw(
+            ArgumentError(
+                "`$(nameof(T))` cannot hold a known value beside an unknown " *
+                    "one in a gradient, which changes the type of the " *
+                    "unknown one. Give each field a type parameter of its own"
+            )
+        )
+        err isa InterruptException && rethrow()
+    end
+    return nothing
+end
+# The arguments in the order of the fields, where some share a prior.
+_keys_in_order(m, names) = Tuple(
+    sort(
+        collect(keys(_args(m))); by = key -> findfirst(
+            in([_shared_names(_args(m)[key]); key]), names
+        )
+    )
+)
+function _check_holds(T, name)
+    F = fieldtype(T, name)
+    F isa Type && isconcretetype(F) && F <: Real && throw(
+        ArgumentError(
+            "the field `$name` of `$(nameof(T))` is a `$F`, which cannot " *
+                "hold the numbers of a gradient. Give it a type parameter, " *
+                "as in `struct $(nameof(T)){T <: Real}`"
+        )
+    )
+    return nothing
+end
+
+# --- Arguments that share one prior -------------------------------------------
+
+# They are one part of the model, under the name `a, b`, whose rows have the
+# names of the arguments themselves. A fit gives a `_Several`, and `_spread`
+# puts its values among the other arguments of the call.
+struct _Arguments{names, N}
+    values::NTuple{N, Float64}
+    ranges::Vector{Tuple{Float64, Float64}}
+end
+struct _Several{V <: NamedTuple}
+    values::V
+end
+function _several_arguments(names, law)
+    names = map(only ∘ _path, _in_order_of(law, names))
+    n = length(names)
+    n == length(law) || throw(
+        DimensionMismatch(
+            "the joint prior has $(length(law)) value(s) and " *
+                "`($(join(names, ", ")))` has $n"
+        )
+    )
+    start = _center(law, zeros(n))
+    args = _Arguments{Tuple(names), n}(Tuple(start), _ranges(law))
+    return Symbol(join(names, ", ")) => uncertain(args, names => law)
+end
+_ranges(law) = fill((-Inf, Inf), length(law))
+_ranges(law::Distributions.Product) = _range.(law.v)
+_ranges(law::Distributions.ProductDistribution) = vec(_range.(law.dists))
+_ranges(law::Distributions.MvLogNormal) = fill((0.0, Inf), length(law))
+_range(law) = map(Float64, extrema(law))
+
+const _SharedArguments = UncertainModel{<:_Arguments}
+_shared_names(part) = Symbol[]
+_shared_names(::UncertainModel{<:_Arguments{names}}) where {names} =
+    collect(Symbol, names)
+# Another prior brings its own ranges, and with known values there is no prior.
+function _set(part::_SharedArguments, changes)
+    if length(changes) == 1 && _is_together(first(only(changes)))
+        (path, law) = only(changes)
+        return last(_several_arguments(last(path).names, law))
+    end
+    part = invoke(_set, Tuple{Any, Any}, part, changes)
+    return _has_unknown(part) ? part : reconstruct_rows(part, Float64[])
+end
+parameter_rows(a::_Arguments{names}) where {names} = [
+    (; name, value, prior = nothing, support)
+        for (name, value, support) in zip(names, a.values, a.ranges)
+]
+estimated_rows(a::_Arguments) = parameter_rows(a)
+named_rows(a::_Arguments) =
+    [merge(row, (; prior = row.value)) for row in parameter_rows(a)]
+model_priors(::_Arguments) = Symbol[]
+reconstruct_rows(::_Arguments{names, N}, x::AbstractVector) where {names, N} =
+    _Several(NamedTuple{names}(ntuple(i -> x[i], Val(N))))
+Base.show(io::IO, ::_Arguments{names}) where {names} =
+    print(io, "(", join(names, ", "), ")")
+
+@generated function _spread(args::NamedTuple{names, T}) where {names, T}
+    types = fieldtypes(T)
+    any(t -> t <: _Several, types) || return :args
+    each = [
+        t <: _Several ? :(args[$i].values) :
+            :(NamedTuple{$((names[i],))}((args[$i],)))
+            for (i, t) in enumerate(types)
+    ]
+    return :(merge($(each...)))
+end
+@noinline _throw_shared_argument(name, part) = throw(
+    ArgumentError(
+        "`$name` shares a prior with the others of " *
+            "($(join(_shared_names(part), ", "))). Set all of them with " *
+            "`uncertain`, or read it from `priors(model)`"
+    )
+)
+
 # --- What a fit reads ---------------------------------------------------------
 
 struct _Call{F, M <: _Model}
@@ -116,7 +300,7 @@ _scored(c::_Call) = _Call(c.f, _scored(c.args))
 reconstruct_rows(c::_Call, x::AbstractVector) = first(_law_and_parts(c, x))
 function _law_and_parts(c::_Call, x)
     args, parts = _law_and_parts(c.args, x)
-    return c.f(; args...), parts
+    return c.f(; _spread(args)...), parts
 end
 _law_and_parts_of(c::_Call, ::Nothing, x) = _law_and_parts(c, x)
 extra_prior_state(c::_Call) = extra_prior_state(c.args)
@@ -124,13 +308,14 @@ extra_logprior(c::_Call, parts, x, state) =
     extra_logprior(c.args, parts, x, state)
 Base.show(io::IO, c::_Call) = print(io, _kind(c), "(...)")
 
-_with_numbers(c::_Call, x) = FunctionModel(c.f, _with_numbers(c.args, x))
+_with_numbers(c::_Call, x) =
+    FunctionModel(c.f, _spread(_with_numbers(c.args, x)))
 _with_numbers(m::_Model, x) =
     map((part, at) -> _with_numbers_of(part, at, x), m.parts, m.at)
 _with_numbers_of(part, at, x) = first(_law_and_parts_of(part, at, x))
 _with_numbers_of(part::Union{_Call, _Model}, at, x) =
     _with_numbers(part, at === nothing ? x : x[at])
-_drawn(rng, c::_Call) = FunctionModel(c.f, _drawn(rng, c.args))
+_drawn(rng, c::_Call) = FunctionModel(c.f, _spread(_drawn(rng, c.args)))
 # What the function gives, once every argument is known.
 function (m::FunctionModel)()
     _has_unknown(m) && throw(
@@ -156,7 +341,7 @@ extra_prior_state(m::FunctionModel) = extra_prior_state(_ready(m))
 # --- Priors by name -----------------------------------------------------------
 
 _set(m::FunctionModel, changes) =
-    FunctionModel(_function(m), _set(_args(m), changes)::NamedTuple)
+    FunctionModel(_function(m), _spread(_set(_args(m), changes)::NamedTuple))
 _all_uncertain(m::FunctionModel) =
     FunctionModel(_function(m), _all_uncertain(_args(m))::NamedTuple)
 priors(m::FunctionModel) = priors(_args(m))
@@ -164,7 +349,36 @@ Base.show(io::IO, m::FunctionModel) =
     print(io, _kind(m), "(", join(propertynames(m), ", "), ")")
 function Base.show(io::IO, mime::MIME"text/plain", m::FunctionModel)
     print(io, m, " with\n")
-    return show(io, mime, priors(m))
+    show(io, mime, priors(m))
+    for names in _given_again(m)
+        print(
+            io, "\n# ", join(("`$name`" for name in names), ", ", " and "),
+            " have the same priors, and are estimated apart"
+        )
+    end
+    return nothing
+end
+# The names of the parts with unknowns that are the same, where a reader could
+# take them for one. Two numbers with the same prior are not listed.
+function _given_again(m)
+    uses = Pair{Any, Vector{String}}[]
+    _find_uses!(uses, _args(m), "")
+    return [names for (_, names) in uses if length(names) > 1]
+end
+function _find_uses!(uses, parts, outer)
+    for (name, part) in pairs(parts)
+        _has_unknown(part) && !_is_one_number(part) || continue
+        path = "$outer$name"
+        k = findfirst(use -> first(use) === part, uses)
+        if k !== nothing
+            push!(last(uses[k]), path)
+            continue
+        end
+        push!(uses, part => [path])
+        inner = part isa FunctionModel ? _args(part) : part
+        inner isa NamedTuple && _find_uses!(uses, inner, "$path.")
+    end
+    return nothing
 end
 
 # --- The score ----------------------------------------------------------------
@@ -235,7 +449,7 @@ function _attempt(call::_Call, m, x, name)
     end
     args = NamedTuple{names}(args)
     try
-        return call.f(; args...)
+        return call.f(; _spread(args)...)
     catch err
         err isa InterruptException && rethrow()
         _throw_failed_call(call, m, args, name, err)
@@ -271,6 +485,7 @@ _about(x::Real) = string(round(x; sigdigits = 3))
 _about(x::AbstractArray) =
     "$(join(size(x), " × ")) $(eltype(x) <: Real ? "numbers" : "values")"
 _about(x::Distributions.Distribution) = sprint(print, x)
+_about(x::_Several) = join(map(_about, values(x.values)), ", ")
 _about(x) = summary(x)
 
 function _check_lengths(laws::AbstractArray, data, name)
