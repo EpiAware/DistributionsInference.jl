@@ -1078,8 +1078,8 @@ end
     end
     function InferenceAdapters.parameter_rows(d::Effects)
         effects = (;
-            name = :effects, value = zeros(2), prior = something(d.law, Normal()),
-            support = (-Inf, Inf),
+            name = :effects, value = zeros(2),
+            prior = something(d.law, Normal()), support = (-Inf, Inf),
         )
         chosen = d.law === nothing ? (;) : (; default = false)
         spread = (;

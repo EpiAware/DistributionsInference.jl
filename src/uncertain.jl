@@ -52,8 +52,8 @@ function named_rows(obj)
         row.name in free ||
             return (; row..., prior = row.value, fixed = true)
         known && return merge(row, (; prior = row.value))
-        # One that is part of the model is a default unless the row says that the
-        # user chose it. For any other it is not known who did.
+        # One that is part of the model is a default unless the row says that
+        # the user chose it. For any other it is not known who did.
         default = row.prior === nothing || row.name in from_model
         return (; default, row...)
     end
