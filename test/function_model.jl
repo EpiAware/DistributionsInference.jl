@@ -161,13 +161,6 @@ end
 end
 
 @testitem "a mistake in a model is named" setup = [Fits, Counts, Models] begin
-    struct Village
-        people::Float64
-        share::Float64
-    end
-    @test_throws "(; people, share) -> Village(people, share)" uncertain(
-        Village, :share => Beta(2, 2), :people => Gamma(2, 1)
-    )
     # When it is written.
     short = [1.0, 2.0]
     @test_throws "cases (given): 2 numbers" @uncertain reported(
@@ -327,4 +320,37 @@ end
     positive = product_distribution([Gamma(2.0, 1.0), Beta(2.0, 2.0)])
     rows = estimated_rows(uncertain(model, [:start, :slope] => positive))
     @test [row.support for row in rows] == [(0.0, Inf), (0.0, 1.0)]
+end
+
+@testitem "a type of your own is a model" setup = [Fits, Counts, Models] begin
+    struct Village{T <: Real}
+        people::Int
+        share::T
+        spread::T
+    end
+    seen(v::Village, y) = logpdf(Normal(v.people * v.share, v.spread), y)
+    law = Beta(2, 2)
+    model = uncertain(Village, 100, :share => law; spread = 0.5)
+    @test listed(model) == ["people = 100", "share ~ $law", "spread = 0.5"]
+    @test model == @uncertain Village(100, share ~ law, spread = 0.5)
+    @test model == uncertain(
+        Village, :spread => 0.5, :people => 100, :share => law
+    )
+    problem = to_logdensity(model, 42.0; loglik = seen)
+    @test logdensity(problem, [0.4]) ≈
+        logpdf(law, 0.4) + logpdf(Normal(40.0, 0.5), 42.0)
+    @test (@set model.share = 0.4)() == Village(100, 0.4, 0.5)
+    both = MvNormal([0.5, 1.0], 0.1)
+    @test names_in(uncertain(Village, 100, [:share, :spread] => both)) ==
+        ["share", "spread"]
+
+    fields = "`Village` has the fields people, share, spread"
+    @test_throws fields uncertain(Village, 100, :share => law)
+    @test_throws fields uncertain(Village, 100, 0.5, :shared => law)
+    struct Fixed
+        share::Float64
+    end
+    @test_throws "`share` of `Fixed` is a `Float64`, which cannot" uncertain(
+        Fixed, :share => law
+    )
 end

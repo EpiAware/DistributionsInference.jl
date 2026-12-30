@@ -105,6 +105,61 @@ Base.show(io::IO, a::_Array) = print(io, a.value)
 uncertain(x::AbstractArray{<:Real}, prior::Distributions.Distribution) =
     _set(_Array(float(x)), _Change[((), prior)])
 
+# --- A type of the user's own -------------------------------------------------
+
+# Builds a `T` from its fields by name, so that it can be a model.
+struct _Fields{T} <: Function end
+(::_Fields{T})(; args...) where {T} =
+    T(map(name -> args[name], fieldnames(T))...)
+Base.nameof(::_Fields{T}) where {T} = nameof(T)
+function uncertain(T::Type, given...; named...)
+    T <: Distributions.Distribution && return invoke(
+        uncertain, Tuple{Any, Vararg{Any}}, T, given...; named...
+    )
+    names = fieldnames(T)
+    priors, known = [], Pair{Symbol, Any}[pairs(named)...]
+    for x in filter(x -> x isa Pair, given)
+        _is_joint_pair(x) || last(x) isa Distributions.Distribution ?
+            push!(priors, x) : push!(known, only(_path(first(x))) => last(x))
+    end
+    # What has no name goes to the other fields in their order.
+    taken = Any[mapreduce(_names_of, vcat, priors; init = Symbol[]); first.(known)]
+    in_order = filter(x -> !(x isa Pair), collect(Any, given))
+    left = setdiff(names, taken)
+    length(left) == length(in_order) && issubset(taken, names) || throw(
+        ArgumentError(
+            "`$(nameof(T))` has the fields $(join(names, ", ")), and takes a " *
+                "prior or a value for each"
+        )
+    )
+    append!(known, map(=>, left, in_order))
+    foreach(name -> _check_holds(T, name), mapreduce(_names_of, vcat, priors))
+    build = _Fields{T}()
+    model = _function_model(build, Tuple(priors), NamedTuple(known))
+    model = _in_order_written(model, _keys_in_order(model, names))
+    _checked_call(model, _ready(model))
+    return model
+end
+# The arguments in the order of the fields, where some share a prior.
+_keys_in_order(m, names) = Tuple(
+    sort(
+        collect(keys(_args(m))); by = key -> findfirst(
+            in([_shared_names(_args(m)[key]); key]), names
+        )
+    )
+)
+function _check_holds(T, name)
+    F = fieldtype(T, name)
+    F isa Type && isconcretetype(F) && F <: Real && throw(
+        ArgumentError(
+            "the field `$name` of `$(nameof(T))` is a `$F`, which cannot " *
+                "hold the numbers of a gradient. Give it a type parameter, " *
+                "as in `struct $(nameof(T)){T <: Real}`"
+        )
+    )
+    return nothing
+end
+
 # --- Arguments that share one prior -------------------------------------------
 
 # They are one part of the model, under the name `a, b`, whose rows have the

@@ -1126,6 +1126,8 @@ With named arguments only, `uncertain(f, name => prior, ...; name = value)` is a
 model: a fit calls `f` at each step, with a value for each unknown.
 Where `f` only builds a distribution with those parameters, it is that
 distribution with unknown parameters.
+`f` can also be a type of your own, whose fields are the arguments, in their
+order or by name.
 An argument can be a number or an array, a distribution or another object with
 unknown parameters, a named tuple of those, or another such model.
 The function gives a distribution, one for each data point, or a named tuple of
