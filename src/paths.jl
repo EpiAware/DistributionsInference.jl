@@ -50,7 +50,13 @@ end
 # Whether what a user wrote means a value: each step the same, or a term without
 # its level.
 _means(written::Tuple, path::Tuple) = length(written) == length(path) &&
-    all(splat(_step_means), zip(written, path))
+    all(splat(_step_means), zip(written, path)) ||
+    any(_has_call, written) && any(_has_call, path) &&
+    _path_text(written) == _path_text(path)
+# `place.log(x)` is written as one text, since only the names of an object tell
+# whether its dot is part of the call, as in `Base.log(x)`.
+_has_call(step) = step isa String
+_has_call(step::Cell) = any(_has_call, step.parts)
 _step_means(a, b) = isequal(a, b)
 _step_means(a::Symbol, b::Level) = a === b.name
 _step_means(a::Level, b::Level) =
@@ -116,12 +122,18 @@ _all_paths(entry) = entry
 _shown_path(entry) = first(_all_paths(entry))
 # The code for a path.
 function _as_written(path)
-    steps = mapreduce(vcat, path; init = Any[]) do step
-        step isa Level ? Any[step.name, step.level] : Any[step]
-    end
-    return length(steps) == 1 ? repr(only(steps)) :
-        "($(join(map(repr, steps), ", ")))"
+    any(step -> step isa String, path) && return repr(_path_text(path))
+    steps = mapreduce(_step_code_of, vcat, path; init = String[])
+    return length(steps) == 1 ? only(steps) : "($(join(steps, ", ")))"
 end
+_step_code_of(step) = [repr(step)]
+# A `Symbol` after a name is another name, and not a level.
+_step_code_of(step::Level) = step.level isa Symbol ? [_whole_code(step)] :
+    [repr(step.name), repr(step.level)]
+_step_code_of(step::Cell) =
+    ["Cell([$(join(map(_whole_code, step.parts), ", "))])"]
+_whole_code(step) = repr(step)
+_whole_code(step::Level) = "Level($(repr(step.name)), $(repr(step.level)))"
 
 @doc "
 

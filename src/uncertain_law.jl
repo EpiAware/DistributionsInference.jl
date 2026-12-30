@@ -344,7 +344,10 @@ function Base.show(io::IO, d::Uncertain)
         end
         return print(io, join(texts, ", "), ")")
     end
-    texts = [":$name => $spec" for (name, spec) in pairs(d.specs)]
+    texts = [
+        "$(_as_written(_row_path((; name)))) => $spec"
+            for (name, spec) in pairs(d.specs)
+    ]
     return print(io, "uncertain($(d.template), $(join(texts, ", ")))")
 end
 Base.show(io::IO, ::MIME"text/plain", d::Uncertain) = show(io, d)

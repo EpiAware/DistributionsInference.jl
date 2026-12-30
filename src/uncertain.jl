@@ -299,8 +299,8 @@ _flat_simplex(row) = row.value isa AbstractVector ?
 )
 _such_a_law((n,)::Tuple{Int}) = ", such as `Dirichlet(ones($n))`"
 _such_a_law((n, m)::Tuple{Int, Int}) = ", such as " *
-    "`product_distribution(fill(Dirichlet(ones($n)), $m))` where each column " *
-    "adds up to one"
+    "`$(_copies_text("Dirichlet(ones($n))", m))` where each column adds up " *
+    "to one"
 _such_a_law(shape) = ""
 _is_known(setting) = setting isa Union{Real, AbstractArray{<:Real}}
 
@@ -378,8 +378,9 @@ function Base.show(io::IO, u::UncertainModel)
     isempty(given.shared) && return print(io, u.obj)
     # Without its joint prior it would look like one that is known.
     print(io, "uncertain(", u.obj)
-    for (; names, law) in given.shared
-        print(io, ", [", join((":$name" for name in names), ", "), "] => ", law)
+    for (; written, law) in given.shared
+        names = join(map(_as_written, written), ", ")
+        print(io, ", [", names, "] => ", _law_text(law))
     end
     return print(io, ")")
 end
@@ -569,9 +570,9 @@ _check_known(path, group::NamedTuple) =
 function _check_known(path, setting)
     throw(
         ArgumentError(
-            "`$(_path_text(path)) = $setting` gives a known value, which has " *
-                "to be a number. For a prior write " *
-                "`$(_as_written(path)) => $setting`"
+            "`$(_line_text(path, Known(setting)))` gives a known value, " *
+                "which has to be a number. For a prior write " *
+                "`$(_as_written(path)) => $(_law_text(setting))`"
         )
     )
 end
@@ -594,7 +595,8 @@ end
 function _add_change!(changes, outer, law)
     _is_joint(law) || throw(
         ArgumentError(
-            "`$law` has no name. Write what it is for, as in `:mu => $law`"
+            "`$(_law_text(law))` has no name. Write what it is for, as in " *
+                "`:mu => $(_law_text(law))`"
         )
     )
     names = _Together(collect(parameter_names(law)))
@@ -671,9 +673,9 @@ end
 function _check_setting(row, path, setting)
     setting isa Known && throw(
         ArgumentError(
-            "`$(_path_text(path)) = $setting` gives a known value, which has " *
-                "to be a number. Write `$(_path_text(path)) ~ $setting` for " *
-                "a prior"
+            "`$(_line_text(path, setting))` gives a known value, which has " *
+                "to be a number. Write " *
+                "`$(_line_text(path, setting.value))` for a prior"
         )
     )
     if _is_together_row(row)
@@ -772,11 +774,13 @@ function _places_of(given, obj, paths, path, law)
         [_some_labels(rows[r], values_of(r)) for r in unique(map(first, at))],
         law
     )
-    return (; at, names = map(_path_text, names))
+    return (;
+        at, names = map(_path_text, names), written = map(_split_path, names),
+    )
 end
 const _Simplex = Union{Distributions.Dirichlet, Distributions.MvLogitNormal}
 # Give a joint law to its values.
-function _share!(given, paths, (; law, at, names), set)
+function _share!(given, paths, (; law, at, names, written), set)
     rows = given.rows
     law isa _Simplex && throw(
         ArgumentError(
@@ -801,7 +805,8 @@ function _share!(given, paths, (; law, at, names), set)
         )
         _set_value!(given, (r, i), _Shared())
     end
-    return push!(given.shared, (; law, at, names, start = _middle(law)))
+    start = _middle(law)
+    return push!(given.shared, (; law, at, names, written, start))
 end
 function _some_labels(row, at)
     labels = _labels_of(row)
@@ -863,8 +868,7 @@ function _level_hint(written, rows, paths)
     level = Level(written[end - 1], written[end])
     isempty(_reached((written[1:(end - 2)]..., level), rows, paths)) &&
         return ""
-    return "Write `Level(:$(level.name), :$(level.level))` for a level that " *
-        "is a `Symbol`. "
+    return "Write `$(_whole_code(level))` for a level that is a `Symbol`. "
 end
 @noinline _throw_tie(a, b, path) = throw(
     ArgumentError(
@@ -896,7 +900,7 @@ _line_text(path, setting) = "$(_path_text(path)) " *
 # written by the law that each value has, or by how many values there are.
 _law_text(setting) = string(setting)
 function _law_text(law::Distributions.Distribution)
-    text = string(law)
+    text = _law_code(law)
     law isa Distributions.UnivariateDistribution && return text
     length(text) > 80 || return text
     each = _law_of_each(law)
@@ -904,8 +908,15 @@ function _law_text(law::Distributions.Distribution)
         return "$(nameof(typeof(law))) of $(length(law)) values"
     # A copy of a law of several values fills the first dimensions itself.
     n = join(size(law)[(length(size(each)) + 1):end], ", ")
-    return "product_distribution(fill($each, $n))"
+    return _copies_text(_law_code(each), n)
 end
+_copies_text(each, n) = "product_distribution(fill($each, $n))"
+# Distributions keeps some arrays as `Zeros(2)` or `Fill(1.0, 3)`, which are
+# names of FillArrays. The functions of Base for them need no other package.
+_law_code(law) = replace(
+    string(law), r"\bZeros\{(\w+)\}\(" => s"zeros(\1, ",
+    r"\bZeros\(" => "zeros(", r"\bFill\(" => "fill("
+)
 _law_of_each(law) = nothing
 _law_of_each(law::Distributions.Product) = _only_law(law.v)
 _law_of_each(law::Distributions.ProductDistribution) = _only_law(law.dists)
