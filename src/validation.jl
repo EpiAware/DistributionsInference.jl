@@ -46,16 +46,25 @@ end
 const _LOGLIK_HINT = "Give the score of the whole data with " *
     "`loglik = (law, data) -> ...`"
 function _check_records(obj, data::AbstractVector, name = "")
-    eltype(data) <: Real && return nothing
+    eltype(data) <: Integer && return nothing
     foreach(((i, record),) -> _check_record(obj, record, i, name), pairs(data))
     return nothing
 end
 function _check_record(obj, record, i, name)
     unusable = record isa Union{Missing, AbstractString}
-    unusable || obj isa Distributions.UnivariateDistribution || return nothing
-    record isa Real && return nothing
-    applicable(Distributions.logpdf, obj, record) && return nothing
-    hint = unusable ? "Leave it out or convert it to a number" : _LOGLIK_HINT
+    law = obj isa Distributions.UnivariateDistribution
+    if _holds_nan(record)
+        # A type of your own can have a use for one, so its density decides.
+        applicable(Distributions.logpdf, obj, record) &&
+            !_no_density(_density_at_start(obj, record)) && return nothing
+        hint = "Leave it out"
+    elseif unusable || law && !(record isa Real)
+        applicable(Distributions.logpdf, obj, record) && return nothing
+        hint = unusable ? "Leave it out or convert it to a number" :
+            _LOGLIK_HINT
+    else
+        return nothing
+    end
     throw(
         ArgumentError(
             "record $i of the data$name is $(repr(record)), which " *
@@ -63,6 +72,14 @@ function _check_record(obj, record, i, name)
         )
     )
 end
+function _density_at_start(obj, record)
+    start = _flatten([row.value for row in estimated_rows(obj)])
+    law = isempty(start) ? obj : reconstruct_rows(obj, start)
+    return Distributions.logpdf(law, record)
+end
+_holds_nan(x) = false
+_holds_nan(x::Real) = isnan(x)
+_holds_nan(x::Union{NamedTuple, Tuple, AbstractArray}) = any(_holds_nan, x)
 
 function _check_keywords(fn::Symbol, kwargs, valid::Tuple{Vararg{Symbol}})
     for key in keys(kwargs)

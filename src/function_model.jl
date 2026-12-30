@@ -496,7 +496,6 @@ function _check_against(laws::AbstractArray, data, name)
                 "are $(length(data)) data"
         )
     )
-    eltype(data) <: Real && return nothing
     for (i, (law, record)) in enumerate(zip(laws, data))
         _check_record(law, record, i, name)
     end

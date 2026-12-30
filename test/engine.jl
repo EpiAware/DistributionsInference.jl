@@ -505,6 +505,8 @@ end
 @testitem "data that a law cannot score stop where a problem is built" setup = [
     Fits,
 ] begin
+    using ComposedDistributions: sequential
+    using DynamicPPL: DynamicPPL
     using InferenceAdapters: uncertain
     using Wren: Wren
 
@@ -526,6 +528,29 @@ end
             parts, [1.0, 2.0]
         )
     end
+    # A `NaN` has no density at any value of the parameters.
+    tree = uncertain(sequential(:a => Gamma(2.0, 1.0), :b => Gamma(2.0, 1.0)))
+    for verb in (to_logdensity, to_wren, to_turing)
+        for law in (delay, uncertain(Uniform(0.0, 9.0), :b => Exponential()))
+            @test_throws ["record 2 of the data is NaN", "Leave"] verb(
+                law, [1.0, NaN]
+            )
+        end
+        @test_throws ["record 1 of the data is (a = NaN", "Leave"] verb(
+            tree, [(a = NaN, b = 2.0)]
+        )
+    end
+    # A type of its own can have a use for one, and so can a score.
+    struct Skips end
+    Distributions.logpdf(::Skips, y::Real) = isnan(y) ? 0.0 : -y
+    InferenceAdapters.parameter_rows(::Skips) = [row(:a, 1.0, Normal())]
+    InferenceAdapters.reconstruct_rows(s::Skips, ::AbstractVector) = s
+    @test logdensity(to_logdensity(Skips(), [1.0, NaN]), [0.0]) ≈
+        logpdf(Normal(), 0.0) - 1
+    seen(law, data) = sum(y -> isnan(y) ? 0.0 : logpdf(law, y), data)
+    @test isfinite(
+        logdensity(to_logdensity(delay, [1.0, NaN]; loglik = seen), [0.0])
+    )
     # With no data the priors are scored alone.
     @test logdensity(to_logdensity(parts, Float64[]), [0.3]) ≈
         logpdf(Normal(), 0.3)
