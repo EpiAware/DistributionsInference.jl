@@ -132,13 +132,14 @@ _as_numbers(N, x) = x
 _as_numbers(::Type{N}, x::Real) where {N <: Real} = convert(N, x)
 _as_numbers(::Type{N}, x::AbstractArray) where {N <: Real} =
     convert(AbstractArray{N}, x)
+# The parameter that a number, or each number of an array, has as its type.
 function _parameter_of(kind)
-    array = Base.unwrap_unionall(kind)
+    array = Base.unwrap_unionall(kind isa TypeVar ? kind.ub : kind)
     if array isa DataType && array <: AbstractArray
         while array.name !== Base.unwrap_unionall(AbstractArray).name
             array = supertype(array)
         end
-        kind = array.parameters[1]
+        array.parameters[1] isa TypeVar && return array.parameters[1]
     end
     return kind isa TypeVar ? kind : nothing
 end
@@ -169,7 +170,24 @@ function uncertain(T::Type, given...; named...)
     model = _function_model(build, Tuple(priors), NamedTuple(known))
     model = _in_order_written(model, _keys_in_order(model, names))
     _checked_call(model, _ready(model))
+    _check_mixes(T, _ready(model))
     return model
+end
+# A gradient changes the type of what is unknown, as big numbers do here.
+function _check_mixes(T, call)
+    try
+        reconstruct_rows(call, big.(_start_of(call)))
+    catch err
+        err isa MethodError && err.f === T && throw(
+            ArgumentError(
+                "`$(nameof(T))` cannot hold a known value beside an unknown " *
+                    "one in a gradient, which changes the type of the " *
+                    "unknown one. Give each field a type parameter of its own"
+            )
+        )
+        err isa InterruptException && rethrow()
+    end
+    return nothing
 end
 # The arguments in the order of the fields, where some share a prior.
 _keys_in_order(m, names) = Tuple(

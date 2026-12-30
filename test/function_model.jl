@@ -485,6 +485,23 @@ end
         [(4.0 - 3.2) - 0.2]
     @test (@set steps.first = 0.5)().rest == [1.0, 2.0]
 
+    struct Weighted{T <: Real, V <: AbstractVector{T}}
+        level::T
+        weights::V
+    end
+    weighted = uncertain(Weighted, :level => Normal(); weights = [1.0, 2.0])
+    score(v, y) = logpdf(Normal(v.level * sum(v.weights), 1.0), y)
+    problem = to_logdensity(weighted, 1.0; loglik = score)
+    @test gradient(z -> logdensity(problem, z), AutoForwardDiff(), [0.2]) ≈
+        [3 * (1.0 - 0.6) - 0.2]
+    struct Between{T <: Real}
+        level::T
+        ends::NTuple{2, T}
+    end
+    @test_throws "Give each field a type parameter of its own" uncertain(
+        Between, :level => Normal(); ends = (0.0, 1.0)
+    )
+
     fields = "`Village` has the fields people, share, spread"
     @test_throws fields uncertain(Village, 100, :share => law)
     @test_throws fields uncertain(Village, 100, 0.5, :shared => law)
