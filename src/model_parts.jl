@@ -47,7 +47,8 @@ function _set(parts::_Parts, changes)
         )
         haskey(parts, first(path)) || throw(
             ArgumentError(
-                "there is no `$(first(path))` in the model. There is: " *
+                "there is no `$(first(path))` in the model. " *
+                    "$(_dotted_hint(path))There is: " *
                     join(keys(parts), ", ")
             )
         )
