@@ -789,13 +789,22 @@ _split_path(name) = Tuple(
             "($(join(group.names, ", "))). Set all of them"
     )
 )
+# A name with dots in it is one step, and not a path.
+function _dotted_hint(written)
+    steps = mapreduce(vcat, written; init = Any[]) do step
+        step isa Symbol ? collect(Any, _row_path((; name = step))) : Any[step]
+    end
+    length(steps) == length(written) && return ""
+    return "Write `($(join(map(repr, steps), ", ")))` for a path. "
+end
 @noinline function _throw_no_path(obj, written, rows, paths)
     inner = _inner_names(obj)
     known = [
         _path_text(_shown_path(entry)) for (row, entries) in zip(rows, paths)
             if !(row.name in inner) for entry in entries
     ]
-    hint = path_hint(obj, written) * _level_hint(written, rows, paths)
+    hint = _dotted_hint(written) * path_hint(obj, written) *
+        _level_hint(written, rows, paths)
     more = length(known) > 20 ? ", and $(length(known) - 20) more" : ""
     throw(
         ArgumentError(

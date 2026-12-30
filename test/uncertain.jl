@@ -756,6 +756,15 @@ end
     )
 end
 
+@testitem "uncertain: a path written with dots" setup = [Fits, Named] begin
+    law, dotted = LogNormal(), Symbol("onset.alpha")
+    said = "Write `(:onset, :alpha)` for a path"
+    @test occursin(
+        said, message(() -> uncertain((; onset = Gamma()), dotted => law))
+    )
+    @test occursin(said, message(() -> uncertain(risk, dotted => law)))
+end
+
 @testitem "uncertain: a level that is a Symbol" setup = [Fits, Named] begin
     struct Ages end
     InferenceAdapters.parameter_rows(::Ages) =

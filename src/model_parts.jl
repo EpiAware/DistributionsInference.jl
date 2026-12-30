@@ -53,7 +53,8 @@ function _set(parts::_Parts, changes)
         end
         haskey(parts, first(path)) || first(path) in shared || throw(
             ArgumentError(
-                "there is no `$(first(path))` in the model. There is: " *
+                "there is no `$(first(path))` in the model. " *
+                    "$(_dotted_hint(path))There is: " *
                     join(keys(parts), ", ")
             )
         )
