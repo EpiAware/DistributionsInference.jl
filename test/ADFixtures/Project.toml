@@ -25,7 +25,7 @@ InferenceAdapters = "5e8eedcd-c207-4489-816b-82c33c576628"
 EpiAwareADTools = "908e2895-a690-4874-a954-ca006cb9734d"
 
 [sources]
-EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "1426b12541bdebf1e82bea848431861dde3eae3d"}
+EpiAwareADTools = {url = "https://github.com/EpiAware/EpiAwareADTools.jl", rev = "a86c2d625f596aa5c1ce34a2812d2cd71fc99a2b"}
 ConvolvedDistributions = {url = "https://github.com/EpiAware/ConvolvedDistributions.jl", rev = "50dd8aceaec2e9a1fd80be0920699bbb970940a7"}
 CensoredDistributions = {url = "https://github.com/EpiAware/CensoredDistributions.jl", rev = "3cd1b98028d89def103056714a21d01f64252950"}
 LoweredDistributions = {url = "https://github.com/EpiAware/LoweredDistributions.jl", rev = "3b0b93f1336660ca05ecf9e2f3a8f91c4e9e59b5"}
