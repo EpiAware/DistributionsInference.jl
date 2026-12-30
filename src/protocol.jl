@@ -563,6 +563,9 @@ The estimated parameters whose prior is part of the model.
 The effects of a group and the steps of a random walk are such parameters: their
 prior says how they vary, and the likelihood alone cannot place them.
 [`to_logdensity`](@ref) refuses to leave the priors out for an object with any.
+[`priors`](@ref) does not list them and [`uncertain`](@ref) does not change
+them, unless their row has `default = false`, which says that the user chose the
+prior.
 
 An object which has not said is taken as having none, so a type with such
 parameters needs a method of its own.
