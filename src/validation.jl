@@ -32,36 +32,36 @@ end
 
 # Without a `loglik` the data are records that the law scores one by one. What
 # it cannot score stops here, where the problem is built, and not in a sampler.
-function _check_records(obj, data)
+function _check_records(obj, data, name = "")
     data isa Union{NamedTuple, Distributions.Distribution} ||
         !applicable(iterate, data) || return nothing
     _has_own_method(_default_loglik, obj, data) && return nothing
     throw(
         ArgumentError(
-            "$(_kind(obj)) scores records one by one, and the data are a " *
-                "$(_kind(data)). $_LOGLIK_HINT"
+            "$(_kind(obj)) scores records one by one, and the data$name " *
+                "are a $(_kind(data)). $_LOGLIK_HINT"
         )
     )
 end
 const _LOGLIK_HINT = "Give the score of the whole data with " *
     "`loglik = (law, data) -> ...`"
-function _check_records(obj, data::AbstractVector)
+function _check_records(obj, data::AbstractVector, name = "")
     eltype(data) <: Real && return nothing
-    law = obj isa Distributions.UnivariateDistribution
-    for (i, record) in pairs(data)
-        record isa Union{Missing, AbstractString} || law || continue
-        record isa Real && continue
-        applicable(Distributions.logpdf, obj, record) && continue
-        hint = record isa Union{Missing, AbstractString} ?
-            "Leave it out or convert it to a number" : _LOGLIK_HINT
-        throw(
-            ArgumentError(
-                "record $i of the data is $(repr(record)), which " *
-                    "$(_kind(obj)) cannot score. $hint"
-            )
-        )
-    end
+    foreach(((i, record),) -> _check_record(obj, record, i, name), pairs(data))
     return nothing
+end
+function _check_record(obj, record, i, name)
+    unusable = record isa Union{Missing, AbstractString}
+    unusable || obj isa Distributions.UnivariateDistribution || return nothing
+    record isa Real && return nothing
+    applicable(Distributions.logpdf, obj, record) && return nothing
+    hint = unusable ? "Leave it out or convert it to a number" : _LOGLIK_HINT
+    throw(
+        ArgumentError(
+            "record $i of the data$name is $(repr(record)), which " *
+                "$(_kind(obj)) cannot score. $hint"
+        )
+    )
 end
 
 function _check_keywords(fn::Symbol, kwargs, valid::Tuple{Vararg{Symbol}})

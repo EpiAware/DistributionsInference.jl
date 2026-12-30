@@ -413,14 +413,14 @@ _start_of(c::_Call) = _flatten([row.value for row in estimated_rows(c)])
 
 function _impossible_record(laws::AbstractArray, data)
     for i in eachindex(laws, data)
-        Distributions.logpdf(laws[i], data[i]) == -Inf || continue
+        _no_density(Distributions.logpdf(laws[i], data[i])) || continue
         return "record $i, $(data[i]), has no density under $(laws[i])"
     end
     return "the data have no density under the model"
 end
 function _impossible_record(laws::NamedTuple, data)
     for (name, law) in pairs(laws)
-        _score_result(law, data[name]) == -Inf || continue
+        _no_density(_score_result(law, data[name])) || continue
         return "in `$name`, " * _impossible_record(law, data[name])
     end
     return "the data have no density under the model"
@@ -432,7 +432,7 @@ for verb in (:to_logdensity, :to_wren, :to_turing)
     @eval function $verb(m::FunctionModel, data; keywords...)
         call = _ready(m)
         laws = _checked_call(m, call)
-        haskey(keywords, :loglik) || _check_lengths(laws, data, "")
+        haskey(keywords, :loglik) || _check_against(laws, data, "")
         return $verb(call, data; keywords...)
     end
 end
@@ -488,17 +488,24 @@ _about(x::Distributions.Distribution) = sprint(print, x)
 _about(x::_Several) = join(map(_about, values(x.values)), ", ")
 _about(x) = summary(x)
 
-function _check_lengths(laws::AbstractArray, data, name)
-    length(laws) == length(data) && return nothing
-    throw(
+# Whether the data are what the laws of a model can score.
+function _check_against(laws::AbstractArray, data, name)
+    length(laws) == length(data) || throw(
         DimensionMismatch(
             "the model gives $(length(laws)) distributions$name, and there " *
                 "are $(length(data)) data"
         )
     )
+    eltype(data) <: Real && return nothing
+    for (i, (law, record)) in enumerate(zip(laws, data))
+        _check_record(law, record, i, name)
+    end
+    return nothing
 end
-_check_lengths(laws, data, name) = nothing
-function _check_lengths(laws::NamedTuple, data, name)
+_check_against(law, data, name) = nothing
+_check_against(law::Distributions.Distribution, data, name) =
+    _check_records(law, data, name)
+function _check_against(laws::NamedTuple, data, name)
     data isa NamedTuple || throw(
         ArgumentError(
             "the model gives several sets of data, so the data are a named " *
@@ -512,7 +519,7 @@ function _check_lengths(laws::NamedTuple, data, name)
                     "$(join(propertynames(data), ", "))"
             )
         )
-        _check_lengths(laws[k], data[k], " for `$k`")
+        _check_against(laws[k], data[k], " for `$k`")
     end
     return nothing
 end

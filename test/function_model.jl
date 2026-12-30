@@ -162,6 +162,22 @@ end
     @test_throws "3 distributions for `people`, and there are 2" to_logdensity(
         both, (; counts = seen, people = [1.0, 2.0])
     )
+    # What a law cannot score is named, and so is what has no density.
+    @test_throws ["record 2 of the data for `people` is missing", "Leave"] begin
+        to_logdensity(both, (; counts = seen, people = [1.0, missing, 2.0]))
+    end
+    impossible = to_logdensity(both, (; counts = seen, people = [1, -2, NaN]))
+    @test_throws "in `people`, record 2, -2.0, has no density" from_inference(
+        impossible, x
+    )
+    one_each(; m) = (; first = Normal(m, 1.0), rest = fill(Normal(m, 1.0), 2))
+    split = uncertain(one_each, :m => prior)
+    @test_throws "record 1 of the data for `first` is missing" to_logdensity(
+        split, (; first = [missing, 1.0], rest = [1.0, 2.0])
+    )
+    @test_throws "in `rest`, record 2, NaN, has no density" from_inference(
+        to_logdensity(split, (; first = 1.0, rest = [1.0, NaN])), [0.5]
+    )
 end
 
 @testitem "a mistake in a model is named" setup = [Fits, Counts, Models] begin

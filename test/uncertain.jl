@@ -215,6 +215,21 @@ end
     @test @inferred(logdensity(problem, x)) isa Float64
 end
 
+@testitem "uncertain: the labels of an array that is known in part" setup = [
+    Fits, Named,
+] begin
+    struct Labelled{T}
+        b::T
+    end
+    InferenceAdapters.parameter_rows(a::Labelled) =
+        [(; row(:b, a.b, Normal())..., labels = ["N", "S", "E"])]
+    InferenceAdapters.reconstruct_rows(::Labelled, x::AbstractVector) =
+        Labelled(x)
+    part = uncertain(Labelled(zeros(3)), (:b, "S") => 1.0)
+    @test only(estimated_rows(part)).labels == ["N", "E"]
+    @test reconstruct_rows(part, [0.2, 0.3]).b == [0.2, 1.0, 0.3]
+end
+
 @testitem "uncertain: joint priors" setup = [Fits, Named] begin
     using Bijectors: Bijectors
     using Random: Xoshiro
@@ -473,6 +488,15 @@ end
             :(
                 @uncertain x begin
                     2.0 ~ Normal()
+                end
+            )
+        )
+    )
+    @test occursin(
+        "`[alpha, theta]` is not a name", expand(
+            :(
+                @uncertain x begin
+                    [alpha, theta] ~ Normal()
                 end
             )
         )

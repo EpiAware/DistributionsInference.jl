@@ -15,6 +15,11 @@
     @test extrema(default(2.0, (1.0, 5.0))) == (1.0, 5.0)
     @test extrema(default(-2.0, (-Inf, 0.0))) == (-Inf, 0.0)
 
+    # Each value of an array has its own.
+    @test default([2.0, 0.5], (0.0, Inf)) == product_distribution(
+        [default(2.0, (0.0, Inf)), default(0.5, (0.0, Inf))]
+    )
+
     unknown = row(Symbol("onset.param_1"), 2.0, nothing, nothing)
     @test_throws "`onset.param_1` is not known" default_prior(unknown)
 end
