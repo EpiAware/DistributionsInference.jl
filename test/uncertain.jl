@@ -1125,7 +1125,7 @@ end
 
 @testitem "a matrix whose columns are probabilities" begin
     using Distributions
-    using InferenceAdapters: logdensity, to_logdensity, uncertain
+    using InferenceAdapters: logdensity, priors, to_logdensity, uncertain
 
     struct Windows{T <: Real}
         chances::Matrix{T}
@@ -1151,10 +1151,14 @@ end
     @test_throws ["has no default", such] uncertain(windows)
 
     law = product_distribution(fill(Dirichlet(ones(3)), 2))
+    given = uncertain(windows, :chances => law)
+    text = sprint(show, MIME("text/plain"), priors(given))
+    @test text ==
+        "chances ~ product_distribution(fill($(Dirichlet(ones(3))), 2))"
+    printed = Meta.parse(last(split(text, " ~ ")))
+    @test Core.eval(@__MODULE__, printed) == law
     score(w, y) = logpdf(Normal(w.chances[1, 2], 1.0), y)
-    problem = to_logdensity(
-        uncertain(windows, :chances => law), 0.4; loglik = score
-    )
+    problem = to_logdensity(given, 0.4; loglik = score)
     x = [0.2 0.5; 0.3 0.1; 0.5 0.4]
     @test logdensity(problem, vec(x)) ≈
         logpdf(law, x) + logpdf(Normal(0.5, 1.0), 0.4)

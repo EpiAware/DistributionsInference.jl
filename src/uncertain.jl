@@ -891,10 +891,11 @@ function _law_text(law::Distributions.Distribution)
     law isa Distributions.UnivariateDistribution && return text
     length(text) > 80 || return text
     each = _law_of_each(law)
-    n = join(size(law), ", ")
-    return each === nothing ?
-        "$(nameof(typeof(law))) of $(length(law)) values" :
-        "product_distribution(fill($each, $n))"
+    each === nothing &&
+        return "$(nameof(typeof(law))) of $(length(law)) values"
+    # A copy of a law of several values fills the first dimensions itself.
+    n = join(size(law)[(length(size(each)) + 1):end], ", ")
+    return "product_distribution(fill($each, $n))"
 end
 _law_of_each(law) = nothing
 _law_of_each(law::Distributions.Product) = _only_law(law.v)
