@@ -1066,3 +1066,59 @@ end
         LogNormal, (:mu, :sigma) => law
     )
 end
+
+@testitem "a prior that the user gives for a part of the model" begin
+    using Distributions
+    using InferenceAdapters: logdensity, model_priors, priors, to_logdensity,
+        uncertain
+
+    # `effects` has a prior of its own, which `law` takes the place of.
+    struct Effects{L}
+        law::L
+    end
+    function InferenceAdapters.parameter_rows(d::Effects)
+        effects = (;
+            name = :effects, value = zeros(2), prior = something(d.law, Normal()),
+            support = (-Inf, Inf),
+        )
+        chosen = d.law === nothing ? (;) : (; default = false)
+        spread = (;
+            name = :spread, value = 1.0, prior = Exponential(),
+            support = (0.0, Inf),
+        )
+        return [spread, (; effects..., chosen...)]
+    end
+    InferenceAdapters.reconstruct_rows(::Effects, x::AbstractVector) =
+        (; spread = x[1], effects = x[2:3])
+    InferenceAdapters.model_priors(::Effects) = [:effects]
+    score(d, y) = logpdf(Normal(sum(d.effects), d.spread), y)
+    listed(d) = sprint(show, MIME("text/plain"), priors(d))
+    spread = "spread ~ $(Exponential())"
+    law, other = Normal(0.0, 2.0), Normal(0.0, 3.0)
+
+    # That of the model is not a choice, and is neither listed nor changed.
+    @test listed(Effects(nothing)) == spread
+    @test_throws "part of the model and not a choice" uncertain(
+        Effects(nothing), :effects => other
+    )
+    # One that the user gave is listed as theirs, and they can change it.
+    mine = Effects(law)
+    @test listed(mine) == "$spread\neffects ~ $law    # 2 values"
+    changed = uncertain(mine, :effects => other)
+    @test listed(changed) == "$spread\neffects ~ $other    # 2 values"
+    x = [0.5, 0.1, 0.2]
+    @test logdensity(to_logdensity(changed, 1.0; loglik = score), x) ≈
+        logpdf(Exponential(), 0.5) + sum(logpdf.(other, x[2:3])) +
+        logpdf(Normal(0.3, 0.5), 1.0)
+    # A fit still needs a prior for it, whoever chose that.
+    for d in (Effects(nothing), mine, changed)
+        @test model_priors(d) == [:effects]
+        @test_throws ["part of the model", "effects"] to_logdensity(
+            d, 1.0; loglik = score, priors = false
+        )
+    end
+    held = uncertain(mine; effects = 0.0)
+    @test isempty(model_priors(held))
+    free = to_logdensity(held, 1.0; loglik = score, priors = false)
+    @test logdensity(free, [0.5]) ≈ logpdf(Normal(0.0, 0.5), 1.0)
+end

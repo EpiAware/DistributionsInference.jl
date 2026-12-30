@@ -47,12 +47,15 @@ function named_rows(obj)
     free = Set(row.name for row in estimated_rows(obj))
     # The numbers of a plain distribution are known until they get a prior.
     known = _is_plain(obj)
+    from_model = _names_from_model(obj)
     return map(collect(parameter_rows(obj))) do row
         row.name in free ||
             return (; row..., prior = row.value, fixed = true)
         known && return merge(row, (; prior = row.value))
-        # Who chose a prior that the object has is not known here.
-        return (; default = row.prior === nothing, row...)
+        # One that is part of the model is a default unless the row says that the
+        # user chose it. For any other it is not known who did.
+        default = row.prior === nothing || row.name in from_model
+        return (; default, row...)
     end
 end
 
@@ -187,7 +190,8 @@ reconstruct_rows(u::UncertainModel, x::AbstractVector) =
     reconstruct_rows(u.obj, _with_held(u.held, x))
 extra_prior_state(u::UncertainModel) = extra_prior_state(u.obj)
 default_loglik(u::UncertainModel) = default_loglik(u.obj)
-model_priors(u::UncertainModel) = model_priors(u.obj)
+model_priors(u::UncertainModel) =
+    intersect(model_priors(u.obj), [row.name for row in estimated_rows(u)])
 extra_logprior(u::UncertainModel, law, x, state) =
     _joint_logprior(u.joint, x) + _own_extra(u.joint, u, law, x, state)
 _kind(u::UncertainModel) = _kind(u.obj)
@@ -639,7 +643,7 @@ end
 )
 
 function _check_reached(obj, rows, paths, lines, reached)
-    inner = _inner_names(obj)
+    inner = _inner_names(obj, rows)
     for ((written, setting), found) in zip(lines, reached)
         isempty(found) && _throw_no_path(obj, written, rows, paths)
         any(((r, _),) -> rows[r].name in inner, found) &&
@@ -691,9 +695,15 @@ function _check_setting(row, path, setting)
     )
 end
 
-# Values that a model uses inside and that nobody chooses, such as the scaled
-# effects of a group. A type says so with a method of `model_priors`.
-function _inner_names(obj)
+# Values that a model uses inside, such as the scaled effects of a group, where
+# nobody chose their prior.
+_inner_names(obj, rows) = intersect(
+    _names_from_model(obj),
+    [row.name for row in rows if all(get(row, :default, true))]
+)
+# Those whose prior is part of the model, whoever chose it. A type says so with
+# a method of `model_priors`.
+function _names_from_model(obj)
     _has_own_method(model_priors, obj) && return model_priors(obj)
     # One with places to fill has nothing to fit yet.
     _has_own_method(parameter_rows, obj) || return Symbol[]
@@ -801,7 +811,7 @@ function _dotted_hint(written)
     return "Write `($(join(map(repr, steps), ", ")))` for a path. "
 end
 @noinline function _throw_no_path(obj, written, rows, paths)
-    inner = _inner_names(obj)
+    inner = _inner_names(obj, rows)
     known = [
         _path_text(_shown_path(entry)) for (row, entries) in zip(rows, paths)
             if !(row.name in inner) for entry in entries

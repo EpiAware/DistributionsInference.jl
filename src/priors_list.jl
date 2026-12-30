@@ -61,7 +61,7 @@ seed = 10.0
 "
 function priors(obj)
     given, base = _given(obj), _unwrapped(obj)
-    entries, inner = [], _inner_names(base)
+    entries, inner = [], _inner_names(base, given.rows)
     for (row, settings, defaults) in
         zip(given.rows, given.settings, given.defaults)
         row.name in inner && continue
