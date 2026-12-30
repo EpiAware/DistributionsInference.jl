@@ -21,10 +21,12 @@
         z::Z
     end
     risk = Risk(zeros(5), 0.3, zeros(2))
+    # The type picks these priors, so it says that they are defaults.
+    picked(args...) = (; row(args...)..., default = true)
     InferenceAdapters.parameter_rows(r::Risk) = [
-        row(:fixed, r.fixed, Normal(), (-Inf, Inf)),
-        row(Symbol("place.σ"), r.σ, Exponential(0.5)),
-        row(Symbol("place.z"), r.z, Normal(), (-Inf, Inf)),
+        picked(:fixed, r.fixed, Normal(), (-Inf, Inf)),
+        picked(Symbol("place.σ"), r.σ, Exponential(0.5)),
+        picked(Symbol("place.z"), r.z, Normal(), (-Inf, Inf)),
     ]
     InferenceAdapters.reconstruct_rows(::Risk, x::AbstractVector) =
         Risk(x[1:5], x[6], x[7:8])
@@ -768,7 +770,7 @@ end
 @testitem "uncertain: a level that is a Symbol" setup = [Fits, Named] begin
     struct Ages end
     InferenceAdapters.parameter_rows(::Ages) =
-        [row(:fixed, [0.1, 0.2], Normal(), (-Inf, Inf))]
+        [picked(:fixed, [0.1, 0.2], Normal(), (-Inf, Inf))]
     InferenceAdapters.reconstruct_rows(::Ages, x::AbstractVector) = x
     InferenceAdapters.value_paths(::Ages, row) =
         [(Level(:age, :old),), (Level(:age, :young),)]
@@ -1037,4 +1039,164 @@ end
     )
     @test uncertain(parts; delay = (; alpha = 3.0), seed = 2) ==
         (; delay = Gamma(3.0, 1.0), seed = 2.0)
+end
+
+@testitem "a type says itself which priors are defaults" begin
+    using Distributions
+    using InferenceAdapters: priors, uncertain
+
+    struct Chosen end
+    row(name; own...) =
+        (; name, value = 0.0, prior = Normal(), support = (-Inf, Inf), own...)
+    InferenceAdapters.parameter_rows(::Chosen) =
+        [row(:a), row(Symbol("b.c"); default = true)]
+    @test sprint(show, MIME("text/plain"), priors(Chosen())) ==
+        "a ~ $(Normal())\nb.c ~ $(Normal())    # default"
+    @test_throws "write `(:b, :c)` for `b.c`" uncertain(
+        Chosen(), "b.c" => Normal()
+    )
+end
+
+@testitem "a path in place of a joint prior is explained" begin
+    using Distributions
+    using InferenceAdapters: uncertain
+
+    law = MvNormal([1.0, 0.5], 0.1)
+    @test_throws "one prior of several values write `[:mu, :sigma]`" uncertain(
+        LogNormal, (:mu, :sigma) => law
+    )
+end
+
+@testitem "a prior that the user gives for a part of the model" begin
+    using Distributions
+    using InferenceAdapters: logdensity, model_priors, priors, to_logdensity,
+        uncertain
+
+    # `effects` has a prior of its own, which `law` takes the place of.
+    struct Effects{L}
+        law::L
+    end
+    function InferenceAdapters.parameter_rows(d::Effects)
+        effects = (;
+            name = :effects, value = zeros(2),
+            prior = something(d.law, Normal()), support = (-Inf, Inf),
+        )
+        chosen = d.law === nothing ? (;) : (; default = false)
+        spread = (;
+            name = :spread, value = 1.0, prior = Exponential(),
+            support = (0.0, Inf),
+        )
+        return [spread, (; effects..., chosen...)]
+    end
+    InferenceAdapters.reconstruct_rows(::Effects, x::AbstractVector) =
+        (; spread = x[1], effects = x[2:3])
+    InferenceAdapters.model_priors(::Effects) = [:effects]
+    score(d, y) = logpdf(Normal(sum(d.effects), d.spread), y)
+    listed(d) = sprint(show, MIME("text/plain"), priors(d))
+    spread = "spread ~ $(Exponential())"
+    law, other = Normal(0.0, 2.0), Normal(0.0, 3.0)
+
+    # That of the model is not a choice, and is neither listed nor changed.
+    @test listed(Effects(nothing)) == spread
+    @test_throws "part of the model and not a choice" uncertain(
+        Effects(nothing), :effects => other
+    )
+    # One that the user gave is listed as theirs, and they can change it.
+    mine = Effects(law)
+    @test listed(mine) == "$spread\neffects ~ $law    # 2 values"
+    changed = uncertain(mine, :effects => other)
+    @test listed(changed) == "$spread\neffects ~ $other    # 2 values"
+    x = [0.5, 0.1, 0.2]
+    @test logdensity(to_logdensity(changed, 1.0; loglik = score), x) ≈
+        logpdf(Exponential(), 0.5) + sum(logpdf.(other, x[2:3])) +
+        logpdf(Normal(0.3, 0.5), 1.0)
+    # A fit still needs a prior for it, whoever chose that.
+    for d in (Effects(nothing), mine, changed)
+        @test model_priors(d) == [:effects]
+        @test_throws ["part of the model", "effects"] to_logdensity(
+            d, 1.0; loglik = score, priors = false
+        )
+    end
+    held = uncertain(mine; effects = 0.0)
+    @test isempty(model_priors(held))
+    free = to_logdensity(held, 1.0; loglik = score, priors = false)
+    @test logdensity(free, [0.5]) ≈ logpdf(Normal(0.0, 0.5), 1.0)
+end
+
+@testitem "a matrix whose columns are probabilities" begin
+    using Distributions
+    using InferenceAdapters: logdensity, priors, to_logdensity, uncertain
+
+    struct Windows{T <: Real}
+        chances::Matrix{T}
+    end
+    row(w) = (;
+        name = :chances, value = w.chances, prior = nothing,
+        support = (0.0, 1.0), together = true,
+    )
+    InferenceAdapters.parameter_rows(w::Windows) = [row(w)]
+    InferenceAdapters.estimated_rows(w::Windows) = [row(w)]
+    InferenceAdapters.named_rows(w::Windows) =
+        [(; row(w)..., prior = w.chances)]
+    InferenceAdapters.model_priors(::Windows) = Symbol[]
+    InferenceAdapters.reconstruct_rows(::Windows, x::AbstractVector) =
+        Windows(reshape(x[1:6], 3, 2))
+    windows = Windows(fill(1 / 3, 3, 2))
+
+    # One law over all six would have each column add up to a half or so.
+    such = "such as `product_distribution(fill(Dirichlet(ones(3)), 2))`"
+    for law in (Dirichlet(ones(6)), MvNormal(zeros(6), 1.0), Dirichlet(ones(3)))
+        @test_throws such uncertain(windows, :chances => law)
+    end
+    @test_throws ["has no default", such] uncertain(windows)
+
+    law = product_distribution(fill(Dirichlet(ones(3)), 2))
+    given = uncertain(windows, :chances => law)
+    text = sprint(show, MIME("text/plain"), priors(given))
+    @test text ==
+        "chances ~ product_distribution(fill($(Dirichlet(ones(3))), 2))"
+    printed = Meta.parse(last(split(text, " ~ ")))
+    @test Core.eval(@__MODULE__, printed) == law
+    score(w, y) = logpdf(Normal(w.chances[1, 2], 1.0), y)
+    problem = to_logdensity(given, 0.4; loglik = score)
+    x = [0.2 0.5; 0.3 0.1; 0.5 0.4]
+    @test logdensity(problem, vec(x)) ≈
+        logpdf(law, x) + logpdf(Normal(0.5, 1.0), 0.4)
+    @test logdensity(problem, fill(1 / 6, 6)) == -Inf
+end
+
+@testitem "a name with a bracket in it and an element of an array" begin
+    using Distributions
+    using InferenceAdapters: priors, uncertain
+
+    row(name, value) =
+        (; name, value, prior = Normal(), support = (-Inf, Inf))
+    struct Apart end
+    InferenceAdapters.parameter_rows(::Apart) =
+        [row(Symbol("b[$i]"), 0.0) for i in 1:2]
+    struct Whole end
+    InferenceAdapters.parameter_rows(::Whole) = [row(:b, zeros(2))]
+    law = Normal(0.0, 2.0)
+
+    # Each is told the way that it takes.
+    name = Symbol("b[1]")
+    for written in ((:b, 1), "b[1]")
+        @test_throws "write `Symbol(\"b[1]\")` for `b[1]`" uncertain(
+            Apart(), written => law
+        )
+    end
+    for written in (name, "b[1]")
+        @test_throws "write `(:b, 1)` for `b[1]`" uncertain(
+            Whole(), written => law
+        )
+    end
+    @test_throws "For a prior write `Symbol(\"b[1]\") => $law`" uncertain(
+        Apart(); NamedTuple{(name,)}((law,))...
+    )
+    listed(obj) = split(sprint(show, MIME("text/plain"), priors(obj)), "\n")
+    want = ["b[1] ~ $law", "b[2] ~ $(Normal())"]
+    @test listed(uncertain(Apart(), name => law)) == want
+    @test listed(uncertain(Whole(), (:b, 1) => law)) == want
+    @test only(listed(uncertain(Whole(), :b => law))) ==
+        "b ~ $law    # 2 values"
 end
