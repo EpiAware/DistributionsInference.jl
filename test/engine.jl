@@ -536,6 +536,7 @@ end
                 law, [1.0, NaN]
             )
         end
+        @test_throws "record 1 of the data is NaN" verb(delay, NaN)
         @test_throws ["record 1 of the data is (a = NaN", "Leave"] verb(
             tree, [(a = NaN, b = 2.0)]
         )

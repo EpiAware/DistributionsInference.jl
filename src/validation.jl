@@ -33,6 +33,7 @@ end
 # Without a `loglik` the data are records that the law scores one by one. What
 # it cannot score stops here, where the problem is built, and not in a sampler.
 function _check_records(obj, data, name = "")
+    data isa Real && return _check_record(obj, data, 1, name)
     data isa Union{NamedTuple, Distributions.Distribution} ||
         !applicable(iterate, data) || return nothing
     _has_own_method(_default_loglik, obj, data) && return nothing
