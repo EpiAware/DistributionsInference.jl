@@ -67,6 +67,7 @@ end
     arrays = [
         row(:z, zeros(2, 3), Normal(), line),
         row(:d, ones(9), product_distribution(Normal.(1:9)), line),
+        row(:m, 1.0, MixtureModel(Normal.(1:9)), line),
     ]
     problem(rows) = to_logdensity(rows, nothing; loglik = no_data)
     small = (:limit => true, :displaysize => (24, 60))
@@ -77,5 +78,6 @@ end
     @test length(text(problem(many))) == 41
     listed = text(problem(arrays); context)
     @test listed[2] == "  z (2×3) ~ Normal(0.0, 1.0)"
-    @test endswith(listed[3], "…") && textwidth(listed[3]) == 60
+    @test listed[3] == "  d (9) ~ MvNormal of 9 values"
+    @test endswith(listed[4], "…") && textwidth(listed[4]) == 60
 end

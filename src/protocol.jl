@@ -35,6 +35,10 @@ A fitted law keeps them, and [`uncertain`](@ref) refuses to give it to a row
 with other labels, or with the same ones in another order.
 Give them where the same name can stand for other things in another object.
 
+Where your type picks a prior itself, and the user did not choose it, add
+`default = true` to the row.
+[`priors`](@ref) then marks it as a default, and otherwise shows it as chosen.
+
 A parameter estimated under an object-dependent prior (e.g. a hierarchical
 population term whose log-density depends on other reconstructed parameters,
 not on `value` alone) also carries `prior = nothing` at the row level — the
@@ -101,6 +105,13 @@ end
         ArgumentError(
             "give a distribution and not its type: `$(nameof(obj))` needs " *
                 "its parameters, as in `Gamma(2.0, 1.0)`"
+        )
+    )
+    empty = _not_given(obj)
+    isempty(empty) || throw(
+        ArgumentError(
+            "$(_kind(obj)) has no value yet for " *
+                "$(join(empty, ", ", " and ")). Give each with `@uncertain`"
         )
     )
     throw(
@@ -316,6 +327,9 @@ function reconstruct_rows(obj, x::AbstractVector)
     _is_family(obj) && return _rebuild_family(obj, x)
     return _throw_no_reconstruct(obj)
 end
+
+# What a fit gives back. A model that is a function comes back as that model.
+_with_numbers(obj, x) = reconstruct_rows(obj, x)
 
 @noinline function _throw_no_reconstruct(obj)
     throw(
@@ -549,6 +563,9 @@ The estimated parameters whose prior is part of the model.
 The effects of a group and the steps of a random walk are such parameters: their
 prior says how they vary, and the likelihood alone cannot place them.
 [`to_logdensity`](@ref) refuses to leave the priors out for an object with any.
+[`priors`](@ref) does not list them and [`uncertain`](@ref) does not change
+them, unless their row has `default = false`, which says that the user chose the
+prior.
 
 An object which has not said is taken as having none, so a type with such
 parameters needs a method of its own.

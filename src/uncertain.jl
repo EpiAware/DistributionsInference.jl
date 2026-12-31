@@ -14,6 +14,7 @@ probabilities that add to one.
 A field `usual` is the prior that a value gets where [`uncertain`](@ref) is
 given no names, instead of its [`default_prior`](@ref).
 A field `fixed`, `true`, says that [`uncertain`](@ref) cannot change it.
+`missing` in `prior` is something that is not given yet, which a fit refuses.
 The default is the [`parameter_rows`](@ref) of `obj`, with what it does not
 estimate as fixed.
 Add a method where a fit works on other rows than the ones a user names, or
@@ -46,13 +47,22 @@ function named_rows(obj)
     free = Set(row.name for row in estimated_rows(obj))
     # The numbers of a plain distribution are known until they get a prior.
     known = _is_plain(obj)
+    from_model = _names_from_model(obj)
     return map(collect(parameter_rows(obj))) do row
         row.name in free ||
             return (; row..., prior = row.value, fixed = true)
         known && return merge(row, (; prior = row.value))
-        return (; row..., default = true)
+        # One that is part of the model is a default unless the row says that
+        # the user chose it. For any other it is not known who did.
+        default = row.prior === nothing || row.name in from_model
+        return (; default, row...)
     end
 end
+
+# The names of what an object still has to be given.
+_not_given(obj) = _has_own_method(named_rows, obj) ?
+    ["`$(row.name)`" for row in named_rows(obj) if row.prior === missing] :
+    String[]
 
 # Whether the numbers of an object are known unless they are given a prior,
 # whatever prior its rows have.
@@ -180,10 +190,12 @@ reconstruct_rows(u::UncertainModel, x::AbstractVector) =
     reconstruct_rows(u.obj, _with_held(u.held, x))
 extra_prior_state(u::UncertainModel) = extra_prior_state(u.obj)
 default_loglik(u::UncertainModel) = default_loglik(u.obj)
-model_priors(u::UncertainModel) = model_priors(u.obj)
+model_priors(u::UncertainModel) =
+    intersect(model_priors(u.obj), [row.name for row in estimated_rows(u)])
 extra_logprior(u::UncertainModel, law, x, state) =
     _joint_logprior(u.joint, x) + _own_extra(u.joint, u, law, x, state)
 _kind(u::UncertainModel) = _kind(u.obj)
+_check_records(u::UncertainModel, data) = _check_records(u.obj, data)
 _check_records(u::UncertainModel, data::AbstractVector) =
     _check_records(u.obj, data)
 _prepare_default_loglik_data(u::UncertainModel, data) =
@@ -275,7 +287,21 @@ _unwrapped(obj) = obj
 _unwrapped(d::Uncertain) = _has_only_laws(d) ? _base(d) : _taken_over(d)
 _unwrapped(u::UncertainModel) = u.obj
 
-_flat_simplex(value) = Distributions.Dirichlet(ones(length(value)))
+_flat_simplex(row) = row.value isa AbstractVector ?
+    Distributions.Dirichlet(ones(length(row.value))) : _throw_no_flat(row)
+# Whether the columns of a matrix add up to one, or its rows, is not known.
+@noinline _throw_no_flat(row) = throw(
+    ArgumentError(
+        "`$(row.name)` is $(join(size(row.value), " × ")) numbers with one " *
+            "prior, and has no default. Give it one of that size" *
+            _such_a_law(size(row.value))
+    )
+)
+_such_a_law((n,)::Tuple{Int}) = ", such as `Dirichlet(ones($n))`"
+_such_a_law((n, m)::Tuple{Int, Int}) = ", such as " *
+    "`$(_copies_text("Dirichlet(ones($n))", m))` where each column adds up " *
+    "to one"
+_such_a_law(shape) = ""
 _is_known(setting) = setting isa Union{Real, AbstractArray{<:Real}}
 
 function _set_value!(given, (r, i), setting; default = false)
@@ -352,8 +378,9 @@ function Base.show(io::IO, u::UncertainModel)
     isempty(given.shared) && return print(io, u.obj)
     # Without its joint prior it would look like one that is known.
     print(io, "uncertain(", u.obj)
-    for (; names, law) in given.shared
-        print(io, ", [", join((":$name" for name in names), ", "), "] => ", law)
+    for (; written, law) in given.shared
+        names = join(map(_as_written, written), ", ")
+        print(io, ", [", names, "] => ", _law_text(law))
     end
     return print(io, ")")
 end
@@ -514,7 +541,7 @@ function _usual_prior(row, i)
     usual = get(row, :usual, _is_known(row.prior) ? nothing : row.prior)
     usual isa AbstractArray && (usual = usual[i])
     usual isa Distributions.Distribution && return usual
-    _is_together_row(row) && return _flat_simplex(row.value)
+    _is_together_row(row) && return _flat_simplex(row)
     row.value isa Real && return default_prior(row)
     return default_prior(merge(row, (; value = row.value[i])))
 end
@@ -541,12 +568,11 @@ _check_known(path, ::Union{Real, AbstractArray{<:Real}}) = nothing
 _check_known(path, group::NamedTuple) =
     foreach(((name, x),) -> _check_known((path..., name), x), pairs(group))
 function _check_known(path, setting)
-    name = length(path) == 1 ? ":$(only(path))" :
-        "($(join((":$step" for step in path), ", ")))"
     throw(
         ArgumentError(
-            "`$(_path_text(path)) = $setting` gives a known value, which has " *
-                "to be a number. For a prior write `$name => $setting`"
+            "`$(_line_text(path, Known(setting)))` gives a known value, " *
+                "which has to be a number. For a prior write " *
+                "`$(_as_written(path)) => $(_law_text(setting))`"
         )
     )
 end
@@ -569,7 +595,8 @@ end
 function _add_change!(changes, outer, law)
     _is_joint(law) || throw(
         ArgumentError(
-            "`$law` has no name. Write what it is for, as in `:mu => $law`"
+            "`$(_law_text(law))` has no name. Write what it is for, as in " *
+                "`:mu => $(_law_text(law))`"
         )
     )
     names = _Together(collect(parameter_names(law)))
@@ -631,7 +658,7 @@ end
 )
 
 function _check_reached(obj, rows, paths, lines, reached)
-    inner = _inner_names(obj)
+    inner = _inner_names(obj, rows)
     for ((written, setting), found) in zip(lines, reached)
         isempty(found) && _throw_no_path(obj, written, rows, paths)
         any(((r, _),) -> rows[r].name in inner, found) &&
@@ -644,16 +671,22 @@ function _check_reached(obj, rows, paths, lines, reached)
     return nothing
 end
 function _check_setting(row, path, setting)
+    setting isa Known && throw(
+        ArgumentError(
+            "`$(_line_text(path, setting))` gives a known value, which has " *
+                "to be a number. Write " *
+                "`$(_line_text(path, setting.value))` for a prior"
+        )
+    )
     if _is_together_row(row)
-        n = length(row.value)
-        setting isa Union{
-            Distributions.MultivariateDistribution, AbstractVector{<:Real},
-        } && length(setting) == n && return nothing
+        shape = size(row.value)
+        setting isa Union{Distributions.Distribution, AbstractArray{<:Real}} &&
+            size(setting) == shape && return nothing
         throw(
             ArgumentError(
-                "`$(_path_text(path))` is $n numbers with one prior. It " *
-                    "takes a distribution of $n numbers, such as " *
-                    "`Dirichlet(ones($n))`, or a vector; got $setting"
+                "`$(_path_text(path))` is $(join(shape, " × ")) numbers with " *
+                    "one prior. It takes an array or a distribution of that " *
+                    "size$(_such_a_law(shape)); got $(_law_text(setting))"
             )
         )
     end
@@ -675,10 +708,18 @@ function _check_setting(row, path, setting)
     )
 end
 
-# Values that a model uses inside and that nobody chooses, such as the scaled
-# effects of a group. A type says so with a method of `model_priors`.
-function _inner_names(obj)
+# Values that a model uses inside, such as the scaled effects of a group, where
+# nobody chose their prior.
+_inner_names(obj, rows) = intersect(
+    _names_from_model(obj),
+    [row.name for row in rows if all(get(row, :default, true))]
+)
+# Those whose prior is part of the model, whoever chose it. A type says so with
+# a method of `model_priors`.
+function _names_from_model(obj)
     _has_own_method(model_priors, obj) && return model_priors(obj)
+    # One with places to fill has nothing to fit yet.
+    _has_own_method(parameter_rows, obj) || return Symbol[]
     return [row.name for row in estimated_rows(obj) if row.prior === nothing]
 end
 
@@ -733,11 +774,22 @@ function _places_of(given, obj, paths, path, law)
         [_some_labels(rows[r], values_of(r)) for r in unique(map(first, at))],
         law
     )
-    return (; at, names = map(_path_text, names))
+    return (;
+        at, names = map(_path_text, names), written = map(_split_path, names),
+    )
 end
+const _Simplex = Union{Distributions.Dirichlet, Distributions.MvLogitNormal}
 # Give a joint law to its values.
-function _share!(given, paths, (; law, at, names), set)
+function _share!(given, paths, (; law, at, names, written), set)
     rows = given.rows
+    law isa _Simplex && throw(
+        ArgumentError(
+            "the values of a $(nameof(typeof(law))) add up to one, so " *
+                "($(join(names, ", "))) are not free to vary one by one. " *
+                "Estimate a positive number for each and divide by their " *
+                "sum: with `Gamma(a, 1)` for each, that is a `Dirichlet`"
+        )
+    )
     for (r, i) in at
         ((r, i) in set || given.settings[r][i] isa _Shared) && throw(
             ArgumentError(
@@ -753,7 +805,8 @@ function _share!(given, paths, (; law, at, names), set)
         )
         _set_value!(given, (r, i), _Shared())
     end
-    return push!(given.shared, (; law, at, names, start = _middle(law)))
+    start = _middle(law)
+    return push!(given.shared, (; law, at, names, written, start))
 end
 function _some_labels(row, at)
     labels = _labels_of(row)
@@ -773,13 +826,31 @@ _split_path(name) = Tuple(
             "($(join(group.names, ", "))). Set all of them"
     )
 )
+# A name with dots in it is one step, and not a path.
+function _dotted_hint(written)
+    steps = mapreduce(vcat, written; init = Any[]) do step
+        step isa Union{Symbol, String} || return Any[step]
+        return collect(Any, _row_path((; name = Symbol(step))))
+    end
+    length(steps) == length(written) && return ""
+    return "Write `($(join(map(repr, steps), ", ")))` for a path. "
+end
 @noinline function _throw_no_path(obj, written, rows, paths)
-    inner = _inner_names(obj)
-    known = [
-        _path_text(_shown_path(entry)) for (row, entries) in zip(rows, paths)
+    inner = _inner_names(obj, rows)
+    shown = [
+        _shown_path(entry) for (row, entries) in zip(rows, paths)
             if !(row.name in inner) for entry in entries
     ]
-    hint = path_hint(obj, written) * _level_hint(written, rows, paths)
+    known = map(_path_text, shown)
+    # The same text can stand for a name with a bracket in it or for an element.
+    same = findfirst(==(_path_text(written)), known)
+    same === nothing || throw(
+        ArgumentError(
+            "write `$(_as_written(shown[same]))` for `$(known[same])`"
+        )
+    )
+    hint = _dotted_hint(written) * path_hint(obj, written) *
+        _level_hint(written, rows, paths)
     more = length(known) > 20 ? ", and $(length(known) - 20) more" : ""
     throw(
         ArgumentError(
@@ -797,8 +868,7 @@ function _level_hint(written, rows, paths)
     level = Level(written[end - 1], written[end])
     isempty(_reached((written[1:(end - 2)]..., level), rows, paths)) &&
         return ""
-    return "Write `Level(:$(level.name), :$(level.level))` for a level that " *
-        "is a `Symbol`. "
+    return "Write `$(_whole_code(level))` for a level that is a `Symbol`. "
 end
 @noinline _throw_tie(a, b, path) = throw(
     ArgumentError(
@@ -822,8 +892,41 @@ end
         )
     )
 )
-_line_text(path, setting) =
-    "$(_path_text(path)) $(_is_known(setting) ? "=" : "~") $setting"
+_line_text(path, setting) = "$(_path_text(path)) " *
+    "$(_is_known(setting) || setting isa Known ? "=" : "~") " *
+    _law_text(setting)
+
+# Distributions prints every number of a law of many values. A long one is
+# written by the law that each value has, or by how many values there are.
+_law_text(setting) = string(setting)
+function _law_text(law::Distributions.Distribution)
+    text = _law_code(law)
+    law isa Distributions.UnivariateDistribution && return text
+    length(text) > 80 || return text
+    each = _law_of_each(law)
+    each === nothing &&
+        return "$(nameof(typeof(law))) of $(length(law)) values"
+    # A copy of a law of several values fills the first dimensions itself.
+    n = join(size(law)[(length(size(each)) + 1):end], ", ")
+    return _copies_text(_law_code(each), n)
+end
+_copies_text(each, n) = "product_distribution(fill($each, $n))"
+# Distributions keeps some arrays as `Zeros(2)` or `Fill(1.0, 3)`, which are
+# names of FillArrays. The functions of Base for them need no other package.
+_law_code(law) = replace(
+    string(law), r"\bZeros\{(\w+)\}\(" => s"zeros(\1, ",
+    r"\bZeros\(" => "zeros(", r"\bFill\(" => "fill("
+)
+_law_of_each(law) = nothing
+_law_of_each(law::Distributions.Product) = _only_law(law.v)
+_law_of_each(law::Distributions.ProductDistribution) = _only_law(law.dists)
+function _law_of_each(law::Distributions.AbstractMvNormal)
+    means, spreads = Distributions.mean(law), Distributions.std(law)
+    isdiag(Distributions.cov(law)) || return nothing
+    allequal(means) && allequal(spreads) || return nothing
+    return Distributions.Normal(first(means), first(spreads))
+end
+_only_law(laws) = allequal(laws) ? first(laws) : nothing
 
 # --- What a fit reads ---------------------------------------------------------
 
@@ -873,7 +976,8 @@ _all_default(given, r) =
 function _setting_of_each(row, settings)
     _is_together_row(row) || return settings
     law = only(settings)
-    return _is_known(law) ? collect(Any, law) : Any[law for _ in row.value]
+    return _is_known(law) ? vec(collect(Any, law)) :
+        Any[law for _ in vec(row.value)]
 end
 _each(value::Real) = (value,)
 _each(value) = vec(value)
@@ -908,6 +1012,71 @@ function _free_row(row, settings, values, unknown)
     labels = _labels_of(row)
     (whole || labels === nothing) && return row
     return merge(row, (; labels = vec(collect(labels))[unknown]))
+end
+
+@doc "
+
+An object with one draw of its priors in place of its unknowns.
+
+`draw_priors(rng, obj)` draws every unknown once and returns what a fit gives
+for those numbers, as [`reconstruct_rows`](@ref) does.
+A joint prior is drawn once for all of its values.
+For `n` draws from one set of numbers write `rand(rng, draw_priors(rng, d), n)`,
+as `rand(rng, d, n)` of an uncertain distribution draws new ones each time.
+
+Add a method for a type whose own model gives some values their prior, such as
+the members of a group.
+
+# Arguments
+- `rng`: the random number generator, which can be left out.
+- `obj`: the object, with unknowns.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions, Random
+using InferenceAdapters: draw_priors, uncertain
+
+delay = uncertain(LogNormal, :mu => Normal(1.5, 0.5); sigma = 0.4)
+draw_priors(Xoshiro(1), delay).σ
+
+# output
+
+0.4
+```
+"
+draw_priors(obj) = draw_priors(Random.default_rng(), obj)
+draw_priors(rng::Random.AbstractRNG, obj) = _drawn(rng, _ready(obj))
+function _drawn(rng, ready)
+    rows = estimated_rows(ready)
+    drawn = _joint_draws(rng, ready)
+    values = map(zip(rows, _row_slots(rows))) do (row, slot)
+        if row.prior !== nothing
+            own = rand(rng, _flat_prior(row))
+            row.value isa Real && return own
+            # Some values of an array can be under a joint prior.
+            at = findall(k -> haskey(drawn, k), slot)
+            own[at] = [drawn[k] for k in slot[at]]
+            return own
+        end
+        all(k -> haskey(drawn, k), slot) || throw(
+            ArgumentError(
+                "`$(row.name)` has no prior of its own, as the model scores " *
+                    "it with other parameters, so $(_kind(ready)) needs a " *
+                    "method of `draw_priors`"
+            )
+        )
+        own = [drawn[k] for k in slot]
+        return row.value isa Real ? only(own) : reshape(own, _row_size(row))
+    end
+    return reconstruct_rows(ready, _flatten(values))
+end
+_joint_draws(rng, obj) = Dict{Int, Float64}()
+function _joint_draws(rng, u::UncertainModel)
+    draws = Dict{Int, Float64}()
+    for joint in u.joint
+        merge!(draws, Dict(zip(joint.at, rand(rng, joint.law))))
+    end
+    return draws
 end
 
 # --- Rows with no object ------------------------------------------------------
@@ -982,7 +1151,15 @@ function _starting_value(D, name, value, changes)
         i = findfirst(==((name,)) ∘ _path, last(path).names)
         i === nothing || return _center(setting, nothing)[i]
     end
-    throw(ArgumentError("`$(nameof(D))` needs a prior or a number for `$name`"))
+    i = findfirst(((path, _),) -> name in path, changes)
+    hint = i === nothing ? "" : ". `$(_path_text(first(changes[i])))` is " *
+        "one value inside another; for one prior of several values write " *
+        "`[$(join(map(repr, first(changes[i])), ", "))]`"
+    throw(
+        ArgumentError(
+            "`$(nameof(D))` needs a prior or a number for `$name`$hint"
+        )
+    )
 end
 _center(x::Real, value) = x
 _center(spec::DefaultPrior, value) = _center(spec.law, value)
@@ -1014,14 +1191,49 @@ end
 
 @doc "
 
-Call a function that builds a distribution, with unknown parameters.
+A model that is a function, or a distribution that a function builds.
 
-`uncertain(f, args...)` calls `f`, such as a modifier of a delay, with a value
-of the prior for each argument `name => prior`, and then gives that parameter of
-the result its prior.
+With named arguments only, `uncertain(f, name => prior, ...; name = value)` is a
+model: a fit calls `f` at each step, with a value for each unknown.
+Where `f` only builds a distribution with those parameters, it is that
+distribution with unknown parameters.
+`f` can also be a type of your own, whose fields are the arguments, in their
+order or by name.
+Give an array field a type parameter, as in `values::V`, because ReverseDiff
+does not use a `Vector`.
+An argument can be a number or an array, a distribution or another object with
+unknown parameters, a named tuple of those, or another such model.
+The function gives a distribution, one for each data point, or a named tuple of
+these for data of the same names.
+`@set model.name = value` changes an argument, and [`priors`](@ref) lists what
+is unknown.
+[`to_logdensity`](@ref), [`to_turing`](@ref) and [`to_wren`](@ref) call the
+function once first, so that an error names the argument.
+[`from_inference`](@ref) gives the model back with numbers in it, and `model()`
+is then what the function gives.
+
+With an argument that has no name, `uncertain(f, args...)` calls `f` now, such
+as a modifier of a delay, with a value of the prior for each argument
+`name => prior`, and then gives that parameter of the result its prior.
 The result has to have the value that `f` is called with, which is checked.
 A named argument goes where it is written, or by keyword where `f` has no method
 that takes it there.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions
+using InferenceAdapters: @uncertain, to_logdensity
+
+counts(; cases, share) = [Poisson(share * n) for n in cases]
+model = @uncertain counts(cases = [120.0, 90.0], share ~ Beta(2, 2))
+to_logdensity(model, [55, 48]);
+model
+
+# output
+
+counts(cases, share) with
+share ~ Beta(2.0, 2.0)
+```
 "
 function uncertain(f::Function, arg, args...; keywords...)
     all_args = map((arg, args...)) do a
@@ -1030,9 +1242,25 @@ function uncertain(f::Function, arg, args...; keywords...)
     end
     given = filter(a -> a isa Pair, all_args)
     built(values) = _built(f, all_args, values, keywords)
+    # A function that takes one of them by its place only builds a distribution.
+    if length(given) == length(all_args) && hasmethod(f, Tuple{})
+        model = _function_model(f, given, values(keywords))
+        law = _checked_call(model, _ready(model))
+        any(_has_unknown, values(values(keywords))) && return model
+        return something(_as_distribution(f, law, built, given), model)
+    end
     law = uncertain(built([_center(last(a), nothing) for a in given]), given...)
-    _check_built(f, law, built, given)
-    return law
+    _gives(f, law, built, given) && return law
+    shown = join(("`$name`" for a in given for name in _names_of(a)), ", ")
+    throw(
+        ArgumentError(
+            "`$(nameof(f))` does not give a distribution whose $shown is the " *
+                "value that it is called with, so a prior for the argument " *
+                "is not one for the parameter. Give the prior to a " *
+                "distribution inside the call, or name every argument to " *
+                "make a model"
+        )
+    )
 end
 # What `f` gives where each named argument has one of `values`, which is several
 # numbers for a joint prior.
@@ -1052,12 +1280,11 @@ _numbers_of(a, x) = Pair{Symbol, Any}[
     name => v for (name, v) in zip(_names_of(a), _is_joint_pair(a) ? x : (x,))
 ]
 
-# A function can change a value before the distribution has it, and then a prior
-# for the parameter of that name is another prior. The start alone does not show
-# it, as 1 squared is 1, and a limit shows only in the tails.
-function _check_built(f, law, built, given)
-    names = [name for a in given for name in _names_of(a)]
-    shown = join(("`$name`" for name in names), ", ")
+# Whether the distribution has the values that the function is called with. A
+# function can change one first, and then a prior for the parameter of that name
+# is another prior. The start alone does not show it, as 1 squared is 1, and a
+# limit shows only in the tails.
+function _gives(f, law, built, given)
     failed, compared = nothing, 0
     for k in 1:4
         values = [_other_value(last(a), k) for a in given]
@@ -1071,17 +1298,19 @@ function _check_built(f, law, built, given)
         end
         compared += 1
         numbers = mapreduce(_numbers_of, vcat, given, values)
-        _is_alike(other, uncertain(law, numbers...)) || throw(
-            ArgumentError(
-                "`$(nameof(f))` does not give a distribution whose " *
-                    "$shown is the value that it is called with, so a prior " *
-                    "for the argument is not one for the parameter. Give the " *
-                    "prior to a distribution inside the call"
-            )
-        )
+        _is_alike(other, uncertain(law, numbers...)) || return false
     end
     compared == 0 && throw(failed)
-    return nothing
+    return true
+end
+_as_distribution(f, law, built, given) = nothing
+function _as_distribution(
+        f, law::Distributions.UnivariateDistribution, built, given
+    )
+    names = [row.name for row in named_rows(law)]
+    all(a -> issubset(_names_of(a), names), given) || return nothing
+    unknown = uncertain(law, given...)
+    return _gives(f, unknown, built, given) ? unknown : nothing
 end
 _other_value(spec::DefaultPrior, k) = _other_value(spec.law, k)
 _other_value(d::Uncertain, k) = _other_value(d.template, k)
@@ -1103,6 +1332,7 @@ _same_density(a, b) = all((-1.0, 0.0, 0.4, 1.0, 2.0, 5.0, 20.0)) do x
     p, q = Distributions.logpdf(a, x), Distributions.logpdf(b, x)
     return isequal(p, q) || p ≈ q
 end
+uncertain(f::Function; args...) = _call(f; args...)
 
 # --- Plain numbers ------------------------------------------------------------
 

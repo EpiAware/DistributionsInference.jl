@@ -88,6 +88,7 @@ end
 # read `data` in ways a converted form would silently break, so it always
 # sees the untouched `data` it was handed at construction.
 _prepare_scored_data(obj, data, loglik) = data
+_has_default_loglik(prob) = prob.loglik === default_loglik(template(prob))
 function _prepare_scored_data(obj, data, ::typeof(_default_loglik))
     records = _narrow(data)
     _check_records(obj, records)
@@ -820,12 +821,19 @@ end
     none = convert(float(eltype(x)), -Inf)
     _out_of_range(bounds, x) && return _stand_in(template, values, x), none
     _check_generic_fields(typeof(template), concrete_fields, x)
-    law = reconstruct_rows(template, x)
+    law, parts = _law_and_parts(template, x)
     _is_law(law) || return _stand_in(template, values, x), none
-    extra = _extra(template, law, x, extra_state)
+    extra = _extra(template, parts, x, extra_state)
     extra == -Inf && return _stand_in(template, values, x), oftype(none, extra)
     score = extra + loglik(law, scored_data)
     return law, _score_at_end(score, bounds, x)
+end
+
+# What the likelihood reads and what the extra prior reads. They are one for all
+# but a model that is a function, whose extra prior is that of its arguments.
+function _law_and_parts(template, x)
+    law = reconstruct_rows(template, x)
+    return law, law
 end
 
 # In place of the state of the extra prior when the priors are left out.

@@ -321,6 +321,89 @@ function _named_loglik(model, data)
 end
 _named_data() = (; values = _NORMAL_DATA, delays = [1.0, 2.5, 4.0])
 
+# A model of two outputs that share a delay, as functions of their arguments:
+# reports by day, of cases that another function gives, and delays of people.
+function _reports(; cases, delay, s, days)
+    chance(k) = cdf(delay, k + 1.0) - cdf(delay, k)
+    return [Normal(cases[d.day] * chance(d.wait), s) for d in days]
+end
+_weekly(; base, share) = base .* share
+_joined(; counts, delay, people) =
+    (; counts = _reports(; delay, counts...), people = fill(delay, people))
+function function_model()
+    (; uncertain) = InferenceAdapters
+    share = Distributions.product_distribution(
+        fill(Distributions.Gamma(2.0, 0.5), 4)
+    )
+    cases = uncertain(_weekly, :share => share; base = [10.0, 20.0, 30.0, 40.0])
+    delay = uncertain(
+        LogNormal, :mu => Normal(1.0, 1.0),
+        :sigma => Distributions.Exponential(0.5)
+    )
+    days = [(; day, wait) for day in 1:4 for wait in 1.0:3.0]
+    return uncertain(
+        _joined; delay, people = 3, counts = (; cases, s = 0.5, days)
+    )
+end
+# A matrix of times with one prior, whose laws differ.
+_changed(; times, spread) =
+    [Normal(sum(abs2, view(times, :, j)), spread) for j in axes(times, 2)]
+function matrix_model()
+    (; uncertain) = InferenceAdapters
+    laws = [Distributions.Gamma(i + j, 1.0) for i in 1:3, j in 1:2]
+    return uncertain(
+        _changed, :times => Distributions.product_distribution(laws),
+        :spread => Distributions.Exponential(0.5)
+    )
+end
+
+# A type as a part of a model. Two of its fields share a prior, and the third is
+# known and has the type of the other two.
+struct Trend{T <: Real}
+    start::T
+    slope::T
+    spread::T
+end
+_followed(; trend, days, scale) = [
+    Normal(trend.start + trend.slope * day, scale * trend.spread)
+        for day in days
+]
+function joint_model()
+    (; uncertain) = InferenceAdapters
+    both = Distributions.MvNormal([1.0, 0.2], [1.0 0.3; 0.3 0.5])
+    return uncertain(
+        _followed, :scale => Distributions.Exponential(0.5);
+        trend = uncertain(Trend, [:start, :slope] => both; spread = 2.0),
+        days = 1:4
+    )
+end
+
+_function_data() = (; counts = collect(1.0:12.0), people = [1.5, 2.0, 4.0])
+
+# Fitted values beside data that the likelihood reads: an array and a table.
+struct Levels
+    n::Int
+end
+InferenceAdapters.parameter_rows(d::Levels) =
+    InferenceAdapters.parameter_rows(Slopes(d.n, Normal()))
+InferenceAdapters.reconstruct_rows(d::Levels, x::AbstractVector) =
+    (; slopes = exp.(x[1:d.n]), sigma = x[d.n + 1])
+function beside_data_model()
+    return (;
+        slopes = Levels(4), share = fill(0.9, 4),
+        table = [(; i, weight = 0.1i) for i in 1:4],
+    )
+end
+function _beside_loglik(model, data)
+    total = 0.0
+    for row in model.table
+        rate = model.share[row.i] * model.slopes.slopes[row.i]
+        spread = row.weight + model.slopes.sigma
+        total += logpdf(Normal(rate, spread), data[row.i])
+    end
+    return total
+end
+
 # A law with a default prior for every parameter.
 _unknown(law) = InferenceAdapters.uncertain(law)
 
@@ -651,6 +734,46 @@ function scenarios(; with_reference::Bool = false, category::Symbol = :marginal)
     scen(
         _unconstrained_target, [0.5, 0.3, -0.2, 0.5, 0.2, 0.1],
         (Constant(named_prob),), "unconstrained logdensity (priors by name)"
+    )
+    beside_prob = InferenceAdapters.to_logdensity(
+        beside_data_model(), [0.2, 1.1, -0.3, 0.7]; loglik = _beside_loglik
+    )
+    scen(
+        _engine_target, [0.4, -0.2, 0.3, 0.8, 0.6], (Constant(beside_prob),),
+        "engine logdensity (fitted values beside data)"
+    )
+    function_prob = InferenceAdapters.to_logdensity(
+        function_model(), _function_data()
+    )
+    scen(
+        _engine_target, [0.9, 0.6, 0.7, 1.2, 0.9, 1.1],
+        (Constant(function_prob),), "engine logdensity (a function model)"
+    )
+    scen(
+        _unconstrained_target, [0.9, -0.5, -0.3, 0.2, -0.1, 0.1],
+        (Constant(function_prob),),
+        "unconstrained logdensity (a function model)"
+    )
+    matrix_prob = InferenceAdapters.to_logdensity(matrix_model(), [30.0, 60.0])
+    scen(
+        _engine_target, [1.5, 3.0, 4.2, 2.8, 4.1, 5.3, 0.9],
+        (Constant(matrix_prob),), "engine logdensity (a matrix with one prior)"
+    )
+    scen(
+        _unconstrained_target, [0.4, 1.1, 1.4, 1.0, 1.4, 1.7, -0.1],
+        (Constant(matrix_prob),),
+        "unconstrained logdensity (a matrix with one prior)"
+    )
+    joint_prob = InferenceAdapters.to_logdensity(
+        joint_model(), [1.0, 2.0, 1.5, 3.0]
+    )
+    scen(
+        _engine_target, [0.9, 0.8, 0.4], (Constant(joint_prob),),
+        "engine logdensity (fields that share a prior)"
+    )
+    scen(
+        _unconstrained_target, [-0.1, 0.8, 0.4], (Constant(joint_prob),),
+        "unconstrained logdensity (fields that share a prior)"
     )
 
     normal_prob = InferenceAdapters.to_logdensity(

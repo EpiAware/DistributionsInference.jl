@@ -17,8 +17,10 @@ It prints as it is written with [`@uncertain`](@ref).
   is, as in `uncertain(10.0, law)`.
 - `specs`: a `NamedTuple` with the prior of each unknown parameter, in the order
   that `template` has them.
-- `places`: where the unknown values go among all of them, or `nothing` for a
-  plain family, which has them in its type.
+- `places`: how a flat vector fills the template. `nothing` matches the unknown
+  values to the parameters of a plain family, and `_ByRows()` to the rows of the
+  template. Otherwise it has the value of every row, and where each unknown one
+  is among them.
 "
 struct Uncertain{V <: Distributions.ValueSupport, L, S <: NamedTuple, P} <:
     Distributions.UnivariateDistribution{V}
@@ -200,8 +202,14 @@ function _with_values(d::Uncertain, x)
     )
     return _filled(d, d.places, x)
 end
-function _filled(d, ::Nothing, x)
-    names, values = _names_and_values(_base(d))
+# Says that the values are in the order of the rows of the template, and not of
+# its parameters. It is a type because with code coverage on, the compiler does
+# not settle a check of `_is_family`, and the type of the law is then not known.
+struct _ByRows end
+_filled(d, ::Nothing, x) = _filled_by_name(d, _names_and_values(_base(d)), x)
+_filled(d, ::_ByRows, x) =
+    _filled_by_name(d, _names_and_values_of_rows(_base(d)), x)
+function _filled_by_name(d, (names, values), x)
     full = Vector{promote_type(eltype(values), eltype(x))}(values)
     k = 0
     for (i, name) in enumerate(names)
@@ -222,7 +230,6 @@ end
 function _names_and_values(d)
     inner = _inner(d)
     inner === nothing || return _names_and_values(inner)
-    _is_family(d) || return _names_and_values_of_rows(d)
     estimable = _estimable(d)
     return (
         _only_estimable(param_names(d), estimable),
@@ -235,12 +242,14 @@ function _names_and_values_of_rows(d)
 end
 function _places(template, specs)
     law = _innermost(template)
+    law isa Real && return _ByRows()
+    _is_family(law) && return nothing
     # The specs of another package, and a type that it fits in its own way.
-    all(spec -> spec isa _LawOrDefault, values(specs)) || return nothing
-    (law isa Real || _is_family(law) || !_says_its_rows(law)) && return nothing
+    all(spec -> spec isa _LawOrDefault, values(specs)) || return _ByRows()
+    _says_its_rows(law) || return _ByRows()
     names, values_ = _names_and_values_of_rows(template)
     at = [findfirst(==(name), names) for name in keys(specs)]
-    any(isnothing, at) && return nothing
+    any(isnothing, at) && return _ByRows()
     return (; values = values_, at = sort!(Int[at...]))
 end
 _innermost(d) = _inner(d) === nothing ? d : _innermost(_inner(d))
@@ -335,7 +344,10 @@ function Base.show(io::IO, d::Uncertain)
         end
         return print(io, join(texts, ", "), ")")
     end
-    texts = [":$name => $spec" for (name, spec) in pairs(d.specs)]
+    texts = [
+        "$(_as_written(_row_path((; name)))) => $spec"
+            for (name, spec) in pairs(d.specs)
+    ]
     return print(io, "uncertain($(d.template), $(join(texts, ", ")))")
 end
 Base.show(io::IO, ::MIME"text/plain", d::Uncertain) = show(io, d)

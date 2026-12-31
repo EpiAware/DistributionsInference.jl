@@ -50,7 +50,13 @@ end
 # Whether what a user wrote means a value: each step the same, or a term without
 # its level.
 _means(written::Tuple, path::Tuple) = length(written) == length(path) &&
-    all(splat(_step_means), zip(written, path))
+    all(splat(_step_means), zip(written, path)) ||
+    any(_has_call, written) && any(_has_call, path) &&
+    _path_text(written) == _path_text(path)
+# `place.log(x)` is written as one text, since only the names of an object tell
+# whether its dot is part of the call, as in `Base.log(x)`.
+_has_call(step) = step isa String
+_has_call(step::Cell) = any(_has_call, step.parts)
 _step_means(a, b) = isequal(a, b)
 _step_means(a::Symbol, b::Level) = a === b.name
 _step_means(a::Level, b::Level) =
@@ -75,7 +81,7 @@ one of the [`named_rows`](@ref) of `obj`.
 An entry is a tuple of names, [`Level`](@ref)s and [`Cell`](@ref)s, or a vector
 of such tuples for a value that has several, with the one to print first.
 The default splits the name of the row at its dots, and takes a level from its
-`labels` for each value of an array.
+`labels` for each value of an array, unless they are `together`.
 Add a method where one row holds several terms.
 
 # Arguments
@@ -100,7 +106,8 @@ value_paths(nothing, row)
 "
 function value_paths(obj, row)
     path = _row_path(row)
-    row.value isa AbstractArray || return [path]
+    # Values with one prior between them have one name between them too.
+    row.value isa AbstractArray && !_is_together_row(row) || return [path]
     labels = something(_labels_of(row), CartesianIndices(row.value))
     return [
         (Base.front(path)..., Level(last(path), _index(label)))
@@ -113,6 +120,57 @@ _index(i::CartesianIndex{1}) = i[1]
 _all_paths(entry::Tuple) = (entry,)
 _all_paths(entry) = entry
 _shown_path(entry) = first(_all_paths(entry))
+# The code for a path.
+function _as_written(path)
+    any(step -> step isa String, path) && return repr(_path_text(path))
+    steps = mapreduce(_step_code_of, vcat, path; init = String[])
+    return length(steps) == 1 ? only(steps) : "($(join(steps, ", ")))"
+end
+_step_code_of(step) = [repr(step)]
+# A `Symbol` after a name is another name, and not a level.
+_step_code_of(step::Level) = step.level isa Symbol ? [_whole_code(step)] :
+    [repr(step.name), repr(step.level)]
+_step_code_of(step::Cell) =
+    ["Cell([$(join(map(_whole_code, step.parts), ", "))])"]
+_whole_code(step) = repr(step)
+_whole_code(step::Level) = "Level($(repr(step.name)), $(repr(step.level)))"
+
+@doc "
+
+A distribution that a line of [`@uncertain`](@ref) gives with `=`.
+
+`onset = Gamma(2.0, 1.0)` is `(:onset,) => Known(Gamma(2.0, 1.0))` and
+`onset ~ Gamma(2.0, 1.0)` is `(:onset,) => Gamma(2.0, 1.0)`.
+A type with places for whole distributions needs to tell the two apart in its
+method of [`uncertain`](@ref); for a parameter the first is an error.
+
+# Fields
+- `value`: the distribution.
+
+# Examples
+```jldoctest
+using InferenceAdapters, Distributions
+using InferenceAdapters: @uncertain, uncertain
+
+struct Pathway end
+InferenceAdapters.uncertain(::Pathway, lines::Pair...) = lines
+@uncertain Pathway() begin
+    onset = Gamma(2.0, 1.0)
+    share ~ Beta(3.0, 7.0)
+end
+
+# output
+
+((:onset,) => Gamma(2.0, 1.0), (:share,) => Beta(3.0, 7.0))
+```
+"
+struct Known{D}
+    value::D
+end
+Base.show(io::IO, x::Known) = show(io, x.value)
+_known(x) = Known(x)
+_known(x::Union{Real, AbstractArray{<:Real}}) = x
+_known(x::NamedTuple) = map(_known, x)
 
 @doc "
 

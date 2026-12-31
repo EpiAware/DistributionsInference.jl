@@ -230,6 +230,13 @@ end
     @test_throws "`loglik` or the extra prior" from_inference(
         to_logdensity(law, data; loglik = (d, y) -> -Inf), [2.0, 1.0]
     )
+    @test_throws ["is `NaN` at", "or the extra prior is `NaN`"] from_inference(
+        to_logdensity(law, data; loglik = (d, y) -> NaN), [2.0, 1.0]
+    )
+    # One number is not a list of records.
+    @test_throws "the data have no density under Gamma" from_inference(
+        to_logdensity(law, -2.0), [2.0, 1.0]
+    )
     tree = uncertain(
         sequential(:a => Gamma(2.0, 1.0), :b => Gamma(2.0, 1.0))
     )

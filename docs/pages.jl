@@ -34,6 +34,7 @@ pages = [
         "Fitting a custom distribution" => "tutorials/custom-distribution.md",
         "Sampling with Wren" => "tutorials/wren.md",
         "Sampling with Turing" => "tutorials/turing.md",
+        "Fitting a whole model" => "tutorials/whole-models.md",
         "Fitting a composed distribution" => "tutorials/composed-distributions.md",
         "Fitting without a sampler" => "tutorials/without-a-sampler.md",
     ],

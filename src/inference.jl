@@ -100,7 +100,7 @@ function _reconstruct_summary(given, chain::_DrawColumns, summary, idx)
         _summarise(summary, vec(_chain_column(chain, row.name))[idx])
             for row in rows
     ]
-    return reconstruct_rows(obj, _flatten(vals))
+    return _with_numbers(obj, _flatten(vals))
 end
 
 _summarise(summary, draws) = summary(draws)

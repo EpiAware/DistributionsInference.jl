@@ -99,6 +99,22 @@ end
     @test reconstruct_rows(law, [3.0]) == Pair2(3.0, 1.0)
 end
 
+@testitem "a law whose parameters are not its fields" setup = [Fits] begin
+    using InferenceAdapters: param_names, param_supports, uncertain
+
+    struct Mean{T} <: ContinuousUnivariateDistribution
+        total::T
+        n::Int
+    end
+    Distributions.params(d::Mean) = (d.total / d.n, 1.0)
+    @test param_names(Mean(4.0, 2)) == (:param_1, :param_2)
+    @test param_supports(Mean(4.0, 2)) == (nothing, nothing)
+    # Its type alone has no values to start from.
+    @test_throws "as in `uncertain(Mean(...); ...)`" uncertain(
+        Mean, :param_1 => Normal()
+    )
+end
+
 @testitem "a law inside another keeps what is around it" setup = [Fits] begin
     using ComposedDistributions: from_event
     using InferenceAdapters: uncertain
