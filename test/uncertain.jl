@@ -371,20 +371,21 @@ end
     back = uncertain(known, (:town, :sigma) => Exponential(0.1))
     @test sort(listed(back)) == sort(listed(narrow))
 
-    # Probabilities are one thing, as they add to one.
+    # Shares are one thing, as they add to one.
     outcome = resolve(
-        :death => (Gamma(1.5, 1.0), 0.3), :home => Gamma(2.0, 1.5)
+        (death = Gamma(1.5, 1.0), home = Gamma(2.0, 1.5));
+        share = (; death = 0.3)
     )
     course = sequential(:x => Gamma(2.0, 1.0), :out => outcome)
-    @test last(listed(course)) == "out.branch_probs = [0.3, 0.7]"
-    flat = uncertain(course, (:out, :branch_probs) => Dirichlet([2.0, 3.0]))
-    @test last(listed(flat)) == "out.branch_probs ~ $(Dirichlet([2.0, 3.0]))"
-    @test uncertain(flat, (:out, :branch_probs) => [0.3, 0.7]) == course
+    @test last(listed(course)) == "out.share = [0.3, 0.7]"
+    flat = uncertain(course, (:out, :share) => Dirichlet([2.0, 3.0]))
+    @test last(listed(flat)) == "out.share ~ $(Dirichlet([2.0, 3.0]))"
+    @test uncertain(flat, (:out, :share) => [0.3, 0.7]) == course
     @test last(listed(uncertain(course))) ==
-        "out.branch_probs ~ $(Dirichlet(ones(2)))"
+        "out.share ~ $(Dirichlet(ones(2)))"
     @test occursin(
         "is 2 numbers with one prior", message() do
-            uncertain(course, (:out, :branch_probs) => 0.3)
+            uncertain(course, (:out, :share) => 0.3)
         end
     )
 end

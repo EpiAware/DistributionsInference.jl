@@ -1277,8 +1277,8 @@ end
 function event_trees()
     onset_admit = uncertain(LogNormal(1.0, 0.5), :mu => Normal(1.0, 0.3))
     outcome = resolve(
-        :death => (LogNormal(0.5, 0.4), 0.3),
-        :discharge => (Gamma(2.0, 1.0), 0.7)
+        (death = LogNormal(0.5, 0.4), discharge = Gamma(2.0, 1.0));
+        share = (; death = 0.3)
     )
     return (
         (

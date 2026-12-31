@@ -10,13 +10,10 @@ using ComposedDistributions: ComposedDistributions
 using Distributions: Distributions
 using InferenceAdapters: InferenceAdapters
 import InferenceAdapters: _default_loglik, _flat_length, _inner, _is_law, _kind,
-    _prepare_default_loglik_data, _share_tag, estimated_rows, extra_logprior, extra_prior_state, model_priors,
-    parameter_rows, reconstruct_rows
+    _prepare_default_loglik_data, _share_tag, estimated_rows, extra_logprior,
+    extra_prior_state, model_priors, parameter_rows, reconstruct_rows
 
 const _ComposedTree = ComposedDistributions.AbstractComposedDistribution
-# What a node calls the probabilities of its outcomes, and the prior of those.
-const _SHARES = :branch_probs
-const _PRIOR_OF_SHARES = :branch_prob_prior
 const _SteppedTree = Union{
     ComposedDistributions.Sequential, ComposedDistributions.Parallel,
 }
@@ -215,7 +212,7 @@ end
 
 # --- Priors by name -----------------------------------------------------------
 
-# Every number of a tree, with its prior or its value. The probabilities of a
+# Every number of a tree, with its prior or its value. The shares of a
 # node are one row, as they add to one and have one prior between them.
 function InferenceAdapters.named_rows(d::_ComposedTree)
     t, idx = _validated_param_rows(d)
@@ -225,7 +222,7 @@ function InferenceAdapters.named_rows(d::_ComposedTree)
         path = InferenceAdapters._row_path(_di_row(t, i))
         node = get(nodes, Base.front(path), nothing)
         row = node === nothing ? _named_row(t, i) :
-            _probability_row(Base.front(path), node)
+            _share_row(Base.front(path), node)
         row.name in seen && continue
         push!(seen, row.name)
         push!(rows, row)
@@ -260,10 +257,10 @@ function _named_row(t, i)
     isnothing(t.prior[i]) && return merge(row, (; prior = row.value))
     return (; row..., default = _is_default(t.prior[i]))
 end
-function _probability_row(path, node)
+function _share_row(path, node)
     value = collect(Float64, Distributions.probs(node))
     attributes = ComposedDistributions.node_attributes(node)
-    law = get(attributes, _PRIOR_OF_SHARES, value)
+    law = get(attributes, :share_prior, value)
     default, prior = _is_default(law), InferenceAdapters.prior_law(law)
     return (;
         name = Symbol(join(path, ".")), value, prior, support = (0.0, 1.0),
@@ -271,10 +268,10 @@ function _probability_row(path, node)
     )
 end
 
-# Every node with probabilities by the path of those.
+# Every node with shares by the path of those.
 function _resolves(d, path = (), found = Dict{Tuple, Any}())
     d isa ComposedDistributions.Resolve &&
-        (found[(path..., _SHARES)] = d)
+        (found[(path..., :share)] = d)
     d isa _ComposedTree || return found
     for (name, child) in _children(d)
         _resolves(child, (path..., name), found)
@@ -332,18 +329,17 @@ function _rebuilt(d::_ComposedTree, path, given, changed, used)
     children = map(Tuple(_children(d))) do (name, child)
         _rebuilt(child, (path..., name), given, changed, used)
     end
-    here = (path..., _SHARES)
+    here = (path..., :share)
     here in changed || return ComposedDistributions.node_rebuild(d, children)
     push!(used, here)
     names = ComposedDistributions.component_names(d)
     setting = last(given[findfirst(==(here) ∘ first, given)])
-    values = setting isa AbstractVector ? setting : Distributions.probs(d)
-    outcomes = map(names, children, Tuple(values)) do name, child, p
-        name => (child, p)
-    end
-    node = ComposedDistributions.resolve(outcomes...)
+    share = setting isa AbstractVector ? setting : Distributions.probs(d)
+    node = ComposedDistributions.resolve(
+        NamedTuple{names}(children); share = NamedTuple{names}(Tuple(share))
+    )
     setting isa AbstractVector && return node
-    return ComposedDistributions.update(node, NamedTuple{(_SHARES,)}((setting,)))
+    return ComposedDistributions.update(node, (; share = setting))
 end
 function _rebuilt(leaf, path, given, changed, used)
     tag = ComposedDistributions.shared_tag(leaf)

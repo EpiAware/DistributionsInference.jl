@@ -147,14 +147,14 @@ end
 
     rng = Xoshiro(1)
     outcomes = resolve(
-        :death => (LogNormal(0.5, 0.4), 0.3),
-        :discharge => (Gamma(2.0, 1.0), 0.7)
+        (death = LogNormal(0.5, 0.4), discharge = Gamma(2.0, 1.0));
+        share = (; death = 0.3)
     )
     tree = sequential(
         :onset_admit => uncertain(
             LogNormal(1.0, 0.5), :mu => Normal(1.0, 0.3)
         ),
-        :outcome => update(outcomes, (branch_probs = Dirichlet([1.0, 1.0]),))
+        :outcome => update(outcomes, (share = Dirichlet([1.0, 1.0]),))
     )
     # Exact dates, days and an admission date that is missing.
     records = map(1:150) do i

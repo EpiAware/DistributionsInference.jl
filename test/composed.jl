@@ -33,8 +33,11 @@
 
     # Two branches with an uncertain split, which is one stick coordinate.
     resolve_tree = update(
-        resolve(:death => (Gamma(1.5, 1.0), 0.3), :disch => Gamma(2.0, 1.5)),
-        (branch_probs = Dirichlet(ones(2)),)
+        resolve(
+            (death = Gamma(1.5, 1.0), disch = Gamma(2.0, 1.5));
+            share = (; death = 0.3)
+        ),
+        (share = Dirichlet(ones(2)),)
     )
 
     # One uncertain leaf used twice, which is one parameter.
