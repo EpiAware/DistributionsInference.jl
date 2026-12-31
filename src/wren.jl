@@ -1,87 +1,105 @@
 # A Wren model and NUTS sampler over a fittable object's estimated parameters,
 # declared here as a stub with its docstring; the implementation lives in
-# `ext/DistributionsInferenceWrenExt.jl`.
+# `ext/InferenceAdaptersWrenExt.jl`.
 
 @doc "
 
-A `Wren` model, or posterior chain sampled with `Wren.nuts`, over a fittable
-object's estimated parameters.
+A `Wren` model over a fittable object's estimated parameters.
 
-- `distribution_to_wren(obj, data; loglik)` returns a `WrenCore.Model` whose
-  sole stochastic parameter block `θ` draws one coordinate per
-  [`estimated_rows`](@ref)`(obj)` row from a `NamedTuple` product prior,
-  reconstructs `obj`, and adds [`extra_logprior`](@ref) plus `loglik` via
-  `Wren.@addloglikelihood`. Its total `logjoint` matches
-  [`logdensity`](@ref)`(distribution_to_logdensity(obj, data), x)` at the
-  corresponding constrained `x`.
-- `distribution_to_wren(obj, data, nsamples::Integer; nchains = 1,
-  adtype = Wren.AutoForwardDiff(), rng = Random.default_rng(), progress = false,
-  loglik, kwargs...)` runs `Wren.nuts` directly and returns the resulting
-  `FlexiChains.FlexiChain{Wren.VarName}`, preserving HMC diagnostics and log
-  densities in `FlexiChains.Extra`.
+`to_wren(obj, data; loglik)` returns a `WrenCore.Model` with one variable per
+[`estimated_rows`](@ref)`(obj)` row, drawn from its own `prior`.
+The variables are named after the rows under `θ`, as `θ.shape`.
+The model rebuilds `obj` from them, and adds [`extra_logprior`](@ref) and
+`loglik` to the log-density.
+Its total `logjoint` matches
+[`logdensity`](@ref)`(to_logdensity(obj, data), x)` at the
+corresponding constrained `x`.
+It returns the model only.
+Sample it with `Wren`'s own tools, for example
+`Wren.nuts(rng, model, niters, nchains; adtype = AutoForwardDiff())`, which
+returns a `VNChain`.
+`Wren.nuts` defaults to a reverse-mode Enzyme `adtype`, so pass `adtype`
+explicitly unless that backend is loaded.
 
-Both [`inference_to_distribution`](@ref), [`inference_to_distributions`](@ref),
-[`inference_to_parameters`](@ref), and (with `Bijectors`)
-[`inference_to_parameter_distribution`](@ref) accept `Wren` `FlexiChain{VarName}`
-chains directly by mapping `θ`'s named fields back onto `obj`'s dotted names.
+[`from_inference`](@ref), [`to_parameters`](@ref) and
+(with `Bijectors`) [`to_parameter_distribution`](@ref) accept the
+`VNChain` directly.
 
-An object with zero estimated rows, or an estimated row with no fixed `prior`
-(`prior === nothing`, scored through [`extra_logprior`](@ref)), cannot be
-sampled through per-row `~` priors and is rejected with an `ArgumentError`.
-Sample such an object with [`distribution_to_logdensity`](@ref) +
-`LogDensityProblemsAD` instead.
+The model returns the law built from its parameters.
+Where they give no law the log-density is `-Inf` and the law is the one at the
+values in `obj`, as for [`to_turing`](@ref).
 
-Because `Wren.nuts` evaluates `reconstruct` under automatic differentiation, each
-estimated field of `obj`'s type must be generically typed (`<: Real`). The
-3-argument form defaults to `AutoForwardDiff()`, requiring `ForwardDiff` to be
-loaded unless another available `adtype` is supplied.
+`to_wren(obj)`, with no data, is a part of a larger model.
+With `part = to_wren(obj)` and `law = delay ~ part` in that model, the
+parameters are drawn from their priors as `delay.shape`, no likelihood is
+added, and `law` is what [`reconstruct_rows`](@ref) returns.
+Build the part once, outside the larger model, and pass it in.
+Building it in the body repeats that work at every evaluation, and Enzyme
+reverse cannot differentiate it.
+It takes any `obj` with [`parameter_rows`](@ref) and
+[`reconstruct_rows`](@ref), and no keywords.
 
-These methods are available only when `Wren` is loaded.
+An estimated row with no prior of its own (`prior === nothing`, scored through
+[`extra_logprior`](@ref)) has a flat density on its `support`.
+It has no prior to draw from, so a simulated draw of it is a value near the one
+in `obj`: that value on the unconstrained scale plus a tenth of a standard
+normal.
+`Wren.nuts` starts each chain from such a draw by default.
+An object that estimates nothing is an `ArgumentError`.
+An unknown keyword is an `ArgumentError` naming it and the valid set.
+
+Because `Wren.nuts` evaluates `reconstruct_rows` under automatic
+differentiation, each estimated field of `obj`'s type must be generically typed
+(`<: Real`).
+
+The parameters of a model with data are always under `θ`, so unlike
+[`to_turing`](@ref) there is no `prefix` keyword.
+This method is available only when `Wren` is loaded.
 
 # Arguments
 - `obj`: the template fittable object, carrying its [`parameter_rows`](@ref).
 - `data`: the observed records scored by `loglik`.
-- `nsamples`: number of NUTS iterations per chain (3-argument form).
+  Leave it out for a part of a larger model.
 
 # Keyword Arguments
-- `nchains`: number of independent MCMC chains to run (default `1`).
-- `adtype`: `ADTypes` backend passed to `Wren.nuts` (default
-  `Wren.AutoForwardDiff()`).
-- `rng`: random number generator forwarded to `Wren.nuts` (default
-  `Random.default_rng()`).
-- `progress`: whether to show `Wren`'s sampling progress output (default
-  `false`).
 - `loglik`: a reducer `(obj, data) -> Real` scoring `data` against the
-  reconstructed object (default: sum of `logpdf(obj, record)`).
-- `kwargs...`: extra keyword arguments forwarded to `Wren.nuts`.
+  reconstructed object (default: [`default_loglik`](@ref)`(obj)`, which sums
+  `logpdf(obj, record)` unless `obj` has a likelihood of its own).
 
 # Examples
 ```jldoctest
-using DistributionsInference, Distributions, Wren, ForwardDiff, Random
+using InferenceAdapters, Distributions, Wren, ForwardDiff, Random
+using InferenceAdapters: from_inference, to_wren
 
 struct WrenGammaLeaf{S <: Real}
     shape::S
     scale::Float64
 end
 
-Distributions.logpdf(d::WrenGammaLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
+function Distributions.logpdf(d::WrenGammaLeaf, y::Real)
+    return logpdf(Gamma(d.shape, d.scale), y)
+end
 
-function DistributionsInference.parameter_rows(d::WrenGammaLeaf)
+function InferenceAdapters.parameter_rows(d::WrenGammaLeaf)
     return [(name = :shape, value = d.shape,
             prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf)),
         (name = :scale, value = d.scale, prior = nothing,
             support = (0.0, Inf))]
 end
 
-function DistributionsInference.reconstruct(d::WrenGammaLeaf, x::AbstractVector)
+function InferenceAdapters.reconstruct_rows(
+        d::WrenGammaLeaf, x::AbstractVector
+    )
     return WrenGammaLeaf(x[1], d.scale)
 end
 
 leaf = WrenGammaLeaf(2.0, 1.0)
 data = [1.5, 2.0, 3.2]
 
-chain = distribution_to_wren(leaf, data, 50; rng = Random.Xoshiro(1))
-fitted = inference_to_distribution(leaf, chain, mean)
+model = to_wren(leaf, data)
+chain = Wren.nuts(Random.Xoshiro(1), model, 50, 1;
+    adtype = Wren.AutoForwardDiff(), progress = false)
+fitted = from_inference(leaf, chain, mean)
 fitted.scale
 
 # output
@@ -90,13 +108,16 @@ fitted.scale
 ```
 
 # See also
-- [`distribution_to_logdensity`](@ref): the PPL-neutral log-density this wraps.
-- [`distribution_to_turing`](@ref): the `DynamicPPL` alternative.
-- [`inference_to_distribution`](@ref) / [`inference_to_distributions`](@ref) /
-  [`inference_to_parameters`](@ref): read a fitted chain back onto `obj`.
+- [`to_logdensity`](@ref): the PPL-neutral log-density this wraps.
+- [`to_turing`](@ref): the `DynamicPPL` alternative.
+- [`from_inference`](@ref) / [`to_parameters`](@ref):
+  read a sampled chain back onto `obj`.
 "
-function distribution_to_wren end
+function to_wren end
 
-function distribution_to_wren(args...; kwargs...)
-    return _extension_required(:distribution_to_wren, "Wren", "DistributionsInferenceWrenExt")
+function to_wren(obj, rest...; kwargs...)
+    length(rest) < 2 && return _extension_required(
+        :to_wren, "Wren", "InferenceAdaptersWrenExt"
+    )
+    return _model_only(:to_wren, "`Wren.nuts(rng, model, niters)`")
 end

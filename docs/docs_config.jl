@@ -6,7 +6,7 @@
 # `@example` blocks Documenter runs in-process; heavy ones (live MCMC fits,
 # multi-backend AD, plotting) each run in a fresh subprocess.
 #
-# The three fitting tutorials are light despite sampling: each fits at most
+# The fitting tutorials are light despite sampling: each fits at most
 # five parameters from a handful of records, so they run in seconds and a fast
 # build (`--skip-notebooks`) still executes them, which is where their code is
 # checked. They need no `TUTORIAL_STUBS` entry for the same reason.
@@ -14,7 +14,9 @@ const LIGHT_TUTORIALS = String[
     "custom-distribution.jl",
     "wren.jl",
     "turing.jl",
+    "whole-models.jl",
     "composed-distributions.jl",
+    "without-a-sampler.jl",
 ]
 
 const HEAVY_TUTORIALS = String[]
@@ -42,16 +44,19 @@ const BENCHMARK_STUBS = Pair{String, String}[
 # The content this turns on is kit-managed; only this line is package-owned.
 const ORG_BRANDING = true
 
-# URLs to skip during the (full-build) linkcheck. The docs site has never
-# deployed, so the subdomain has no TLS certificate and every self-link fails;
-# discussions are not enabled on the repo.
+# URLs to skip during the (full-build) linkcheck: links to the docs site itself,
+# and discussions, which are not enabled on the repo.
 const LINKCHECK_IGNORE = [
     r"^https://distributionsinference\.epiaware\.org",
     r"github\.com/EpiAware/DistributionsInference\.jl/discussions",
 ]
 
-# README -> index.md link rewrites, `from => to`, applied line by line.
-const INDEX_REWRITES = Pair{String, String}[]
+# README -> index.md link rewrites, `from => to`, applied line by line. The
+# README figure is linked from the repository root for GitHub and from the
+# docs assets folder on the home page.
+const INDEX_REWRITES = Pair{String, String}[
+    "docs/src/assets/readme-fit.svg" => "assets/readme-fit.svg",
+]
 
 # Whether README ```julia blocks become runnable `@example readme` blocks on
 # the generated home page. Set `false` where they are illustrative.
@@ -87,5 +92,7 @@ const TUTORIALS = Pair{String, Any}[
     "Fitting a custom distribution" => "custom-distribution.md",
     "Sampling with Wren" => "wren.md",
     "Sampling with Turing" => "turing.md",
+    "Fitting a whole model" => "whole-models.md",
     "Fitting a composed distribution" => "composed-distributions.md",
+    "Fitting without a sampler" => "without-a-sampler.md",
 ]

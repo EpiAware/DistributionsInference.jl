@@ -1,9 +1,10 @@
 # [Contributing](@id developer-contributing)
 
-This page is for anyone opening an issue or pull request on `DistributionsInference`.
+This page is for anyone opening an issue or pull request on `InferenceAdapters`.
 
-`DistributionsInference` follows the EpiAware [contributing guide](https://github.com/EpiAware/.github/blob/main/CONTRIBUTING.md) and [ColPrac](https://github.com/SciML/ColPrac).
+`InferenceAdapters` follows the EpiAware [contributing guide](https://github.com/EpiAware/.github/blob/main/CONTRIBUTING.md) and [ColPrac](https://github.com/SciML/ColPrac).
 Open issues and pull requests on [GitHub](https://github.com/EpiAware/DistributionsInference.jl).
+[Governance](https://github.com/EpiAware/.github/blob/main/GOVERNANCE.md) says who agrees a change.
 
 ## What a pull request needs
 

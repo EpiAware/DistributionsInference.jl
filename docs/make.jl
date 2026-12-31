@@ -36,7 +36,11 @@ using Pkg: Pkg
 Pkg.instantiate()
 
 using EpiAwarePackageTools
-using DistributionsInference
+using InferenceAdapters
+
+# The docs environment is instantiated, so its manifest can be read: fail the
+# build for an org package that only dependencies pin by git.
+EpiAwarePackageTools.test_source_pins(dirname(@__DIR__); envs = ("docs",))
 
 # `pages.jl` (nav tree, managed -- see EpiAwarePackageTools' `_apply_pages`)
 # and `docs_config.jl` (tutorial lists, link rewrites, linkcheck ignores,
@@ -61,7 +65,7 @@ _cfg(sym, default) = isdefined(@__MODULE__, sym) ?
     getfield(@__MODULE__, sym) : default
 
 build_docs(
-    DistributionsInference;
+    InferenceAdapters;
     repo = "EpiAware/DistributionsInference.jl",
     authors = "Sam Abbott, EpiAware contributors",
     deploy_url = "https://distributionsinference.epiaware.org",

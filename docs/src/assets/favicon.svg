@@ -1,10 +1,10 @@
-<!-- DistributionsInference.jl favicon: broad violet prior updating into a
+<!-- InferenceAdapters.jl favicon: broad violet prior updating into a
      concentrated sky/emerald posterior, drawn for 16 to 48 px.
      Regenerate favicon.ico after editing:
        for s in 16 32 48; do rsvg-convert -w $s favicon.svg -o $s.png; done
        convert 16.png 32.png 48.png favicon.ico && rm 16.png 32.png 48.png -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="DistributionsInference.jl favicon">
-  <title>DistributionsInference.jl favicon</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="InferenceAdapters.jl favicon">
+  <title>InferenceAdapters.jl favicon</title>
   <path d="M 2,26 H 30" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
   <path d="M 3,26 C 6,26 8,16 12,16 C 16,16 20,26 26,26 Z" fill="#8b5cf6" fill-opacity="0.22"/>
   <path d="M 3,26 C 6,26 8,16 12,16 C 16,16 20,26 26,26" fill="none" stroke="#8b5cf6" stroke-width="2.4" stroke-linecap="round"/>

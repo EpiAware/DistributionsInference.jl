@@ -1,6 +1,6 @@
 # [Release process](@id developer-release-process)
 
-This page is for maintainers releasing a new version of `DistributionsInference`.
+This page is for maintainers releasing a new version of `InferenceAdapters`.
 Releases go to the Julia General registry through the managed GitHub workflows.
 `/version` and `/register` only work for people with write access.
 

@@ -1,269 +1,190 @@
-@testitem "distribution_to_wren: builds a Wren model whose logjoint matches logdensity" setup = [
-    TuringFixture,
-] begin
-    using DistributionsInference, Distributions, Wren
+# `to_wren` builds a Wren model with a variable for each estimated row.
 
-    leaf = TuringGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
-    data = [1.5, 2.0, 3.2, 2.8, 1.9]
+@testitem "a Wren model scores what logdensity does" setup = [Fits] begin
+    using Wren
 
-    model = distribution_to_wren(leaf, data)
-    @test model isa Wren.WrenCore.Model
-
-    prob = distribution_to_logdensity(leaf, data)
-    for x in (1.2, 2.5, 3.8)
-        @test Wren.logjoint(
-            model, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => (shape = x,)))
-        ) ≈ DistributionsInference.logdensity(prob, [x])
+    weighted(obj, records) = sum(w * logpdf(obj, y) for (y, w) in records)
+    records = [(1.5, 2.0), (2.0, 5.0), (3.2, 1.0)]
+    one = Wren.@vnt begin
+        θ.shape := 2.5
     end
-
-    two = TwoParamLeaf(2.0, 1.0)
-    two_model = distribution_to_wren(two, data)
-    two_prob = distribution_to_logdensity(two, data)
-    expected_joint = DistributionsInference.logdensity(two_prob, [2.1, 1.3])
-    got_joint = Wren.logjoint(
-        two_model,
-        Wren.VarNamedTuple(
-            Dict(
-                Wren.@vn(θ) => NamedTuple{(Symbol("leaf.shape"), Symbol("leaf.scale"))}((2.1, 1.3))
-            )
+    two = Wren.@vnt begin
+        θ.leaf.shape := 2.1
+        θ.leaf.scale := 1.3
+    end
+    for (obj, data, values, x, kwargs) in (
+            (leaf, data, one, [2.5], (;)),
+            (NoPriorLeaf(2.0, 1.0), data, one, [2.5], (;)),
+            (two_leaf, data, two, [2.1, 1.3], (;)),
+            (leaf, records, one, [2.5], (; loglik = weighted)),
         )
+        model = to_wren(obj, data; kwargs...)
+        @test model isa Wren.WrenCore.Model
+        @test Wren.logjoint(model, values) ≈
+            logdensity(to_logdensity(obj, data; kwargs...), x)
+    end
+end
+
+@testitem "a chain sampled by Wren goes through every readback" setup = [
+    Fits,
+] begin
+    using Bijectors, ForwardDiff, Random, Wren
+    using FlexiChains: Extra, FlexiChain, nchains, niters
+
+    # Integers in a prior are promoted, and the truth is found.
+    truth = Gamma(3.0, 1.5)
+    template = GammaLeaf(2.0, 1.5, LogNormal(0, 1))
+    model = to_wren(template, rand(Xoshiro(1), truth, 500))
+    chain = Wren.nuts(
+        Xoshiro(2), model, 200, 2;
+        adtype = Wren.AutoForwardDiff(), progress = false
     )
-    @test got_joint ≈ expected_joint
-end
-
-@testitem "distribution_to_wren: custom loglik and extra_logprior match logdensity" setup = [
-    TuringFixture,
-] begin
-    using DistributionsInference, Distributions, Wren
-
-    leaf = TuringGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
-    data = [(1.5, 2.0), (2.0, 5.0), (3.2, 1.0)]
-    weighted_ll(obj, recs) = sum(w * logpdf(obj, y) for (y, w) in recs)
-
-    model = distribution_to_wren(leaf, data; loglik = weighted_ll)
-    prob = distribution_to_logdensity(leaf, data; loglik = weighted_ll)
-    @test Wren.logjoint(
-        model, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => (shape = 2.4,)))
-    ) ≈ DistributionsInference.logdensity(prob, [2.4])
-
-    struct ExtraPriorLeaf{S <: Real}
-        shape::S
-        scale::Float64
-    end
-    Distributions.logpdf(d::ExtraPriorLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
-    function DistributionsInference.parameter_rows(d::ExtraPriorLeaf)
-        return [
-            (
-                name = :shape, value = d.shape,
-                prior = LogNormal(log(2.0), 0.2), support = (0.0, Inf),
-            ),
-        ]
-    end
-    function DistributionsInference.reconstruct(d::ExtraPriorLeaf, x::AbstractVector)
-        return ExtraPriorLeaf(x[1], d.scale)
-    end
-    function DistributionsInference.extra_logprior(
-            ::ExtraPriorLeaf, ::ExtraPriorLeaf, x::AbstractVector, ::Nothing
-        )
-        return -0.25 * (x[1] - 2.0)^2
-    end
-
-    extra_leaf = ExtraPriorLeaf(2.0, 1.5)
-    obs = [1.5, 2.0, 3.2]
-    extra_model = distribution_to_wren(extra_leaf, obs)
-    extra_prob = distribution_to_logdensity(extra_leaf, obs)
-    @test Wren.logjoint(
-        extra_model, Wren.VarNamedTuple(Dict(Wren.@vn(θ) => (shape = 2.7,)))
-    ) ≈ DistributionsInference.logdensity(extra_prob, [2.7])
-end
-
-@testitem "distribution_to_wren(obj, data, nsamples): samples and reads back with Extra diagnostics" begin
-    using DistributionsInference, Distributions, Wren, ForwardDiff, Bijectors, Random
-    using FlexiChains: FlexiChains, FlexiChain, Extra
-
-    struct WrenGammaDist{S <: Real}
-        shape::S
-        scale::Float64
-        shape_prior::Distribution
-    end
-    Distributions.logpdf(d::WrenGammaDist, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
-    function DistributionsInference.parameter_rows(d::WrenGammaDist)
-        return [
-            (
-                name = :shape, value = d.shape,
-                prior = d.shape_prior, support = (0.0, Inf),
-            ),
-            (
-                name = :scale, value = d.scale,
-                prior = nothing, support = (0.0, Inf),
-            ),
-        ]
-    end
-    function DistributionsInference.reconstruct(d::WrenGammaDist, x::AbstractVector)
-        return Gamma(x[1], d.scale)
-    end
-
-    scale = 1.5
-    leaf = WrenGammaDist(2.0, scale, LogNormal(log(2.0), 0.2))
-    data = [1.5, 2.0, 3.2, 2.8, 1.9]
-
-    Random.seed!(1)
-    chain = distribution_to_wren(leaf, data, 150)
-
     @test chain isa FlexiChain{<:Wren.VarName}
-    @test FlexiChains.niters(chain) == 150
-    @test FlexiChains.nchains(chain) == 1
+    @test (niters(chain), nchains(chain)) == (200, 2)
     @test Extra(:acceptance_rate) in keys(chain)
     @test Extra(:logjoint) in keys(chain)
 
-    fitted = inference_to_distribution(leaf, chain, mean)
-    @test fitted isa Gamma
-    @test Distributions.scale(fitted) == scale
-    @test fitted.α > 0
+    fitted = from_inference(template, chain, mean)
+    @test fitted.α ≈ 3.0 atol = 0.5
+    @test fitted.θ == 1.5
+    each = from_inference(template, chain; each = true)
+    @test length(each) == 400
+    @test mean(shape, each) ≈ fitted.α
+    mixture = from_inference(template, chain)
+    @test ncomponents(mixture) == 400
+    @test mean(mixture) ≈ mean(mean, each)
+    @test to_parameters(template, chain) == (; shape = shape.(each))
+    law = to_parameter_distribution(template, chain)
+    @test InferenceAdapters.parameter_names(law) == [:shape]
 
-    all_fitted = inference_to_distributions(leaf, chain)
-    @test length(all_fitted) == 150
-    @test mean(Distributions.shape, all_fitted) ≈ fitted.α
-
-    mm = inference_to_distribution(leaf, chain)
-    @test mm isa MixtureModel
-    @test Distributions.ncomponents(mm) == 150
-    @test mean(mm) ≈ mean(mean.(all_fitted))
-
-    # Aliases resolve through the same Wren VNChain methods.
-    @test length(inference_to_dists(leaf, chain)) == 150
-    @test mean(inference_to_dist(leaf, chain)) ≈ mean(mm)
-
-    params = inference_to_parameters(leaf, chain)
-    @test params isa NamedTuple
-    @test keys(params) == (:shape,)
-    @test params.shape == Distributions.shape.(all_fitted)
-
-    param_dist = inference_to_parameter_distribution(leaf, chain)
-    @test param_dist isa MvNormal
-    @test length(param_dist) == 1
-end
-
-@testitem "distribution_to_wren acceptance: NUTS recovers the true parameter and handles Int priors" setup = [
-    TuringFixture,
-] begin
-    using DistributionsInference, Distributions, Wren, ForwardDiff, Random
-
-    rng = Random.Xoshiro(1)
-    true_shape = 3.0
-    scale = 1.5
-    data = rand(rng, Gamma(true_shape, scale), 500)
-
-    # Int prior hyperparameters must promote cleanly inside the Wren model.
-    leaf = TuringGammaLeaf(2.0, scale, LogNormal(0, 1))
-
-    Random.seed!(2)
-    chain = distribution_to_wren(leaf, data, 400; nchains = 2)
-    fitted = inference_to_distribution(leaf, chain, mean)
-
-    @test abs(fitted.shape - true_shape) < 0.5
-    @test fitted.scale == scale
-end
-
-@testitem "manual Wren.nuts VNChain works with all inference_to_* readbacks" setup = [
-    TuringFixture,
-] begin
-    using DistributionsInference, Distributions, Wren, ForwardDiff, Random
-    using FlexiChains: FlexiChains
-
-    leaf = TwoParamLeaf(2.0, 1.0)
-    data = [1.5, 2.0, 3.2, 2.8, 1.9]
-    model = distribution_to_wren(leaf, data)
-
+    # Two parameters with dotted names.
     chain = Wren.nuts(
-        Random.Xoshiro(7), model, 120, 2;
+        Xoshiro(7), to_wren(two_leaf, data), 20, 1;
         adtype = Wren.AutoForwardDiff(), progress = false
     )
+    draws = to_parameters(two_leaf, chain)
+    @test keys(draws) == (Symbol("leaf.shape"), Symbol("leaf.scale"))
+    @test from_inference(two_leaf, chain; each = true) ==
+        TwoParamLeaf.(draws...)
 
-    @test FlexiChains.nchains(chain) == 2
-    @test FlexiChains.niters(chain) == 120
-    dists = inference_to_distributions(leaf, chain)
-    @test length(dists) == 240
-    @test inference_to_distribution(leaf, chain, mean) isa TwoParamLeaf
-    params = inference_to_parameters(leaf, chain)
-    @test keys(params) == (Symbol("leaf.shape"), Symbol("leaf.scale"))
-    @test length(params[Symbol("leaf.shape")]) == 240
+    # A chain of some other model is refused.
+    foreign = chain_of(Wren.@vn(other) => collect(1.0:5.0); key = Wren.VarName)
+    @test_throws ArgumentError from_inference(leaf, foreign; each = true)
 end
 
-@testitem "distribution_to_wren guards: empty rows, missing prior, concrete fields, foreign chain, unavailable AD" setup = [
-    ToyFixture, TuringFixture,
-] begin
-    using DistributionsInference, Distributions, Wren, ForwardDiff, Random
-    using FlexiChains: FlexiChains
+@testitem "a Wren fit starts from values of the user's own" setup = [Fits] begin
+    using ForwardDiff, Random, Wren
 
-    data = [1.5, 2.0, 3.2]
-
-    fixed_leaf = ToyGammaLeaf(2.0, 1.0)
-    err_empty = try
-        distribution_to_wren(fixed_leaf, data)
-        nothing
-    catch err
-        err
+    # Half the draws of these priors do not allow the data.
+    law = InferenceAdapters.uncertain(
+        Uniform, :a => Normal(0.0, 3.0), :b => Uniform(0.0, 6.0)
+    )
+    model = to_wren(law, [0.6, 2.9])
+    sample_from(init) = Wren.nuts(
+        Xoshiro(1), model, 10, 2;
+        adtype = Wren.AutoForwardDiff(), init, progress = false
+    )
+    start = Wren.@vnt begin
+        θ.a := 0.1
+        θ.b := 4.0
     end
-    @test err_empty isa ArgumentError
-    @test occursin("distribution_to_logdensity", err_empty.msg)
-
-    no_prior_leaf = NoPriorLeaf(2.0, 1.0)
-    no_prior_err = try
-        distribution_to_wren(no_prior_leaf, data)
-        nothing
-    catch err
-        err
+    for init in (start, Xoshiro(1))
+        fits = from_inference(law, sample_from(init); each = true)
+        @test length(fits) == 20
+        @test all(d -> d.a < 0.6 && d.b > 2.9, fits)
     end
-    @test no_prior_err isa ArgumentError
-    @test occursin("distribution_to_logdensity", no_prior_err.msg)
+end
 
-    struct WrenConcreteLeaf
-        shape::Float64
-        scale::Float64
-        shape_prior::Distribution
-    end
-    Distributions.logpdf(d::WrenConcreteLeaf, y::Real) = logpdf(Gamma(d.shape, d.scale), y)
-    function DistributionsInference.parameter_rows(d::WrenConcreteLeaf)
-        return [
-            (
-                name = :shape, value = d.shape,
-                prior = d.shape_prior, support = (0.0, Inf),
-            ),
-            (
-                name = :scale, value = d.scale,
-                prior = nothing, support = (0.0, Inf),
-            ),
+# A part of a larger model extends functions that Wren does not make public. If
+# one goes, the extension may not load, so its file is read here and not used.
+@testitem "Wren still has the functions a part of a model needs" begin
+    using Wren: Wren
+
+    homes = Dict(
+        "WrenCore" => parentmodule(Wren.VecModel),
+        "VarNames" => parentmodule(Wren.VarName)
+    )
+    path = joinpath(
+        dirname(@__DIR__), "ext", "InferenceAdaptersWrenExt.jl"
+    )
+    code = join(filter(!startswith("#") ∘ lstrip, readlines(path)), "\n")
+    used = unique(
+        (String(m[1]), Symbol(m[2]))
+            for m in eachmatch(r"\b(WrenCore|VarNames)\.(\w+!*)", code)
+    )
+    @test ("WrenCore", :evaluate_submodel) in used
+    # A function that was renamed goes by the name that this version has.
+    renamed = [
+        (Symbol(m[1]), Symbol(m[2]))
+            for m in eachmatch(r"_either\(:(\w+), :(\w+)\)", code)
+    ]
+    @test length(renamed) == 2
+    gone = [
+        [
+            "$home.$name" for (home, name) in used
+                if !isdefined(homes[home], name)
+        ];
+        [
+            "WrenCore.$new" for (new, old) in renamed
+                if !any(name -> isdefined(homes["WrenCore"], name), (new, old))
         ]
-    end
-    function DistributionsInference.reconstruct(
-            d::WrenConcreteLeaf, x::AbstractVector
-        )
-        return WrenConcreteLeaf(x[1], d.scale, d.shape_prior)
-    end
-
-    concrete_leaf = WrenConcreteLeaf(2.0, 1.0, LogNormal(log(2.0), 0.2))
-    concrete_err = try
-        distribution_to_wren(concrete_leaf, data, 10)
-        nothing
-    catch err
-        err isa CompositeException ? only(err.exceptions).task.exception : err
-    end
-    @test concrete_err isa ArgumentError
-    @test occursin("generically typed", concrete_err.msg)
-
-    # Foreign FlexiChain{VarName} lacking @vn(θ) throws ArgumentError.
-    foreign = FlexiChains.FlexiChain{Wren.VarName}(
-        5, 1,
-        Dict{FlexiChains.ParameterOrExtra{<:Wren.VarName}, Matrix}(
-            FlexiChains.Parameter(Wren.@vn(other)) => reshape(collect(1.0:5.0), 5, 1),
-        )
+    ]
+    isempty(gone) || error(
+        "this version of Wren no longer has $(join(gone, ", ")), which " *
+            "`to_wren(obj)` uses in $path. Change that file to what replaced " *
+            "them, or lower the Wren compat bound."
     )
-    leaf = TuringGammaLeaf(2.0, 1.5, LogNormal(log(2.0), 0.2))
-    @test_throws ArgumentError inference_to_distributions(leaf, foreign)
+    @test isempty(gone)
+end
 
-    # Unavailable AD backend throws clear ArgumentError mentioning backend / ForwardDiff.
-    @test_throws ArgumentError distribution_to_wren(
-        leaf, data, 10; adtype = Wren.AutoEnzyme()
-    )
+@testitem "a Wren model copies what it is given, and nothing else" setup =
+    [Fits] begin
+    using Random: AbstractRNG
+    using Wren
+
+    # A change to the data or the object after the model is built.
+    struct Offset{V}
+        by::V
+        rate::Float64
+    end
+    InferenceAdapters.parameter_rows(d::Offset) =
+        [row(:rate, d.rate, LogNormal())]
+    InferenceAdapters.reconstruct_rows(d::Offset, x::AbstractVector) =
+        Offset(d.by, x[1])
+    Distributions.logpdf(d::Offset, y::Real) =
+        logpdf(Normal(d.by[1], d.rate), y)
+    obj, y, scale = Offset([1.0], 2.0), [1.5, 2.0], [1.0]
+    loglik = let scale = scale
+        (d, y) -> scale[1] * sum(v -> logpdf(d, v), y)
+    end
+    values = Wren.@vnt begin
+        θ.rate := 1.3
+    end
+    model = to_wren(obj, y; loglik)
+    before = Wren.logjoint(model, values)
+    obj.by[1], y[1], scale[1] = 5.0, -4.0, 3.0
+    @test Wren.logjoint(model, values) == before
+
+    # Julia can take minutes to compile a copy of the model's own tuples, which
+    # have a type for each parameter, once a plotting package is loaded.
+    struct NotCopied <: ContinuousUnivariateDistribution
+        held::Vector{Float64}
+    end
+    Distributions.minimum(::NotCopied) = -Inf
+    Distributions.maximum(::NotCopied) = Inf
+    Distributions.logpdf(::NotCopied, x::Real) = logpdf(Normal(), x)
+    Base.rand(rng::AbstractRNG, ::NotCopied) = randn(rng)
+    Base.deepcopy_internal(::NotCopied, ::IdDict) = error("a prior was copied")
+    struct Plain end
+    InferenceAdapters.parameter_rows(::Plain) =
+        [row(:mean, 0.0, NotCopied([1.0]), (-Inf, Inf))]
+    InferenceAdapters.reconstruct_rows(::Plain, x::AbstractVector) =
+        Normal(x[1], 1.0)
+    @test to_wren(Plain(), data) isa parentmodule(Wren.VecModel).Model
+    part = to_wren(Plain())
+    Wren.@wren function larger(part)
+        law = inner ~ part
+        return law
+    end
+    @test larger(part) isa parentmodule(Wren.VecModel).Model
 end
