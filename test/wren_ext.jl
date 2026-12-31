@@ -113,9 +113,21 @@ end
             for m in eachmatch(r"\b(WrenCore|VarNames)\.(\w+!*)", code)
     )
     @test ("WrenCore", :evaluate_submodel) in used
+    # A function that was renamed goes by the name that this version has.
+    renamed = [
+        (Symbol(m[1]), Symbol(m[2]))
+            for m in eachmatch(r"_either\(:(\w+), :(\w+)\)", code)
+    ]
+    @test length(renamed) == 2
     gone = [
-        "$home.$name" for (home, name) in used
-            if !isdefined(homes[home], name)
+        [
+            "$home.$name" for (home, name) in used
+                if !isdefined(homes[home], name)
+        ];
+        [
+            "WrenCore.$new" for (new, old) in renamed
+                if !any(name -> isdefined(homes["WrenCore"], name), (new, old))
+        ]
     ]
     isempty(gone) || error(
         "this version of Wren no longer has $(join(gone, ", ")), which " *

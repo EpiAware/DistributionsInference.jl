@@ -104,13 +104,20 @@ function _row_varname(name::Symbol)
 end
 
 WrenCore.is_submodel(::Type{<:_WrenPart}) = true
-# Under Enzyme Wren copies an argument that a model could write to.
-WrenCore._needs_copy(::Type{<:_WrenPart}) = false
-# Wren also copies each argument when it builds a model, so that a later change
-# to the data does not reach it. `to_wren` copies what a user gave, once. A copy
-# of a part can take Julia minutes to compile, as it holds tuples with a type
-# for each parameter.
-WrenCore._dealias(part::_WrenPart) = part
+# Wren copies the arguments of a model twice over, and a part needs neither. It
+# is not written to, and `to_wren` has copied what a user gave. WrenCore 0.3.6
+# renamed both functions. With neither name this does not load, as going on
+# without them can crash Julia in a gradient.
+_either(new, old) = isdefined(WrenCore, new) ? getfield(WrenCore, new) :
+    getfield(WrenCore, old)
+# Whether Enzyme has to copy an argument at each evaluation.
+const _needs_copy = _either(:_needs_copy_enzyme, :_needs_copy)
+(::typeof(_needs_copy))(::Type{<:_WrenPart}) = false
+# The copy made when a model is built, so that a later change to the data does
+# not reach it. That of a part can take Julia minutes to compile, as it holds
+# tuples with a type for each parameter.
+const _copy_argument = _either(:_copy_on_model_construction, :_dealias)
+(::typeof(_copy_argument))(part::_WrenPart) = part
 
 function WrenCore.evaluate_submodel(
         part::_WrenPart, source::WrenCore.AbstractLatentSource,
