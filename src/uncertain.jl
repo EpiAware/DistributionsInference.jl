@@ -47,7 +47,7 @@ function named_rows(obj)
     free = Set(row.name for row in estimated_rows(obj))
     # The numbers of a plain distribution are known until they get a prior.
     known = _is_plain(obj)
-    from_model = _names_from_model(obj)
+    from_model = known ? Symbol[] : _names_from_model(obj)
     return map(collect(parameter_rows(obj))) do row
         row.name in free ||
             return (; row..., prior = row.value, fixed = true)
@@ -75,9 +75,10 @@ _is_plain(d::Distributions.UnivariateDistribution) =
 _has_own_rows(obj) = _says_its_rows(obj)
 
 # Whether there is a method of `parameter_rows` for its type at all.
-_says_its_rows(obj) = _has_own_method(parameter_rows, obj) &&
-    which(parameter_rows, Tuple{typeof(obj)}) !==
-    which(parameter_rows, Tuple{Distributions.UnivariateDistribution})
+_says_its_rows(obj) = !(
+    only(_method_types(parameter_rows, obj)) in
+        (Any, Distributions.UnivariateDistribution)
+)
 
 @doc "
 
@@ -723,8 +724,14 @@ function _names_from_model(obj)
     return [row.name for row in estimated_rows(obj) if row.prior === nothing]
 end
 
-_has_own_method(f, x...) =
-    which(f, Tuple{map(typeof, x)...}) !== which(f, Tuple{map(_ -> Any, x)...})
+_has_own_method(f, x...) = any(!=(Any), _method_types(f, x...))
+# The types that the method for `x` is written for. Looking a method up is slow,
+# so the one for any object is told by its types and not looked up too.
+_method_types(f, x...) = Base.tail(
+    Tuple(
+        Base.unwrap_unionall(which(f, Tuple{map(typeof, x)...}).sig).parameters
+    )
+)
 
 # Of the lines that set one value, the one whose values are all among those of
 # each other line. Of two for the same values, the name of a row is broader.
