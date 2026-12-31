@@ -47,7 +47,7 @@ function named_rows(obj)
     free = Set(row.name for row in estimated_rows(obj))
     # The numbers of a plain distribution are known until they get a prior.
     known = _is_plain(obj)
-    from_model = known ? Symbol[] : _names_from_model(obj)
+    from_model = _names_from_model(obj)
     return map(collect(parameter_rows(obj))) do row
         row.name in free ||
             return (; row..., prior = row.value, fixed = true)
@@ -718,6 +718,7 @@ _inner_names(obj, rows) = intersect(
 # Those whose prior is part of the model, whoever chose it. A type says so with
 # a method of `model_priors`.
 function _names_from_model(obj)
+    _is_plain(obj) && return Symbol[]
     _has_own_method(model_priors, obj) && return model_priors(obj)
     # One with places to fill has nothing to fit yet.
     _has_own_method(parameter_rows, obj) || return Symbol[]

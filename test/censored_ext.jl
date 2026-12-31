@@ -48,7 +48,7 @@ end
 ] begin
     using ComposedDistributions: uncertain
 
-    event = uncertain(Uniform(0.0, 1.0); b = LogNormal(0.0, 1.0))
+    event = uncertain(Uniform(0.0, 1.0), :b => LogNormal(0.0, 1.0))
     d = primary_censored(Gamma(2.0, 1.0), event)
     @test_throws "keep the primary event fixed" reconstruct_rows(d, [2.0, 1.0])
 end
@@ -70,8 +70,8 @@ end
 
     tree(d) = sequential(:a => d, :b => LogNormal(0.8, 0.4))
     leaf = uncertain(
-        interval_censored(Gamma(2.0, 1.0), 1.0);
-        alpha = LogNormal(log(2.0), 0.3), theta = LogNormal(0.0, 0.3)
+        interval_censored(Gamma(2.0, 1.0), 1.0),
+        :alpha => LogNormal(log(2.0), 0.3), :theta => LogNormal(0.0, 0.3)
     )
     @test _flat_length(tree(leaf)) == 2
     data = [

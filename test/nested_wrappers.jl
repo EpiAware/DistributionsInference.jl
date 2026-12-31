@@ -11,14 +11,14 @@ end
 @testitem "a pooled parameter is kept inside another law" setup = [
     Fits, Nested,
 ] begin
-    population = uncertain(LogNormal(0.0, 1.0); mu = Normal(0.0, 1.0))
+    population = uncertain(LogNormal(0.0, 1.0), :mu => Normal(0.0, 1.0))
     x = [0.3, 1.5]
     data = [1.0, 2.0]
     member = Gamma(1.5, 1.0)
     centred_prior = logpdf(Normal(), 0.3) + logpdf(LogNormal(0.3, 1.0), 1.5)
     for (noncentred, second) in ((false, :alpha), (true, Symbol("alpha.z")))
         alpha = pool(:g, population; noncentred)
-        leaf = uncertain(Gamma(2.0, 1.0); alpha)
+        leaf = uncertain(Gamma(2.0, 1.0), :alpha => alpha)
         for wrap in (
                 identity, d -> affine(d; scale = 2.0), d -> thin(d, 0.5),
                 d -> weight(d, 2.0),
@@ -39,9 +39,9 @@ end
 @testitem "a pooled parameter is kept inside a convolution" setup = [
     Fits, Nested,
 ] begin
-    population = uncertain(LogNormal(0.0, 1.0); mu = Normal(0.0, 1.0))
+    population = uncertain(LogNormal(0.0, 1.0), :mu => Normal(0.0, 1.0))
     alpha = pool(:g, population; noncentred = false)
-    leaf = uncertain(Gamma(2.0, 1.0); alpha)
+    leaf = uncertain(Gamma(2.0, 1.0), :alpha => alpha)
     centred_prior = logpdf(Normal(), 0.3) + logpdf(LogNormal(0.3, 1.0), 1.5)
     data = [1.0, 2.0]
 
@@ -100,7 +100,7 @@ end
                 d, Uniform(0, 1); interval = 1.0, upper = 10.0
             ),
         )
-        d = wrap(chain(uncertain(Gamma(2.0, 1.0); alpha = prior)))
+        d = wrap(chain(uncertain(Gamma(2.0, 1.0), :alpha => prior)))
         @test row_names(d) == [Symbol("a.alpha")]
         prob = to_logdensity(d, data)
         @test logdensity(prob, [2.5]) ≈

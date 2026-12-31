@@ -51,9 +51,9 @@ InferenceAdaptersReverseDiffExt = "ReverseDiff"
 InferenceAdaptersWrenExt = ["FlexiChains", "Wren"]
 
 [sources]
-ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "cea4c8e9d64d31c6ca28298ba887b779ffd3de58"}
+ComposedDistributions = {url = "https://github.com/EpiAware/ComposedDistributions.jl", rev = "eac73b12b1a75620a796502a81090268b7574172"}
 ConvolvedDistributions = {rev = "50dd8aceaec2e9a1fd80be0920699bbb970940a7", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
-EpiAwareADTools = {rev = "a86c2d625f596aa5c1ce34a2812d2cd71fc99a2b", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
+EpiAwareADTools = {rev = "66c3b0de5ec63b90c1ba1037ac3c21cbec02dc8e", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
 
 [compat]
 Accessors = "0.1"

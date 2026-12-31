@@ -83,7 +83,7 @@ end
 
     @test @inferred(reconstruct_rows(Gamma(2.0, 1.0), [2.5, 1.0])) ==
         Gamma(2.5, 1.0)
-    tree = compose((a = uncertain(Gamma(2.0, 1.0); alpha = shape_prior),))
+    tree = compose((a = uncertain(Gamma(2.0, 1.0), :alpha => shape_prior),))
     @test @inferred(reconstruct_rows(tree, [2.5])) isa
         ComposedDistributions.Parallel
 end

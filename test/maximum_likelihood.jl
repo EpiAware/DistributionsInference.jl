@@ -82,7 +82,7 @@ end
     centred = compose(
         (
             x = uncertain(
-                Gamma(2.0, 1.0); alpha = pool(
+                Gamma(2.0, 1.0), :alpha => pool(
                     :g, LogNormal(); noncentred = false
                 )
             ),

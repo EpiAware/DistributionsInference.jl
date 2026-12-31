@@ -322,7 +322,6 @@ end
 @testitem "uncertain: a tree" setup = [Fits, Named] begin
     using ComposedDistributions: compose, pool, resolve, sequential, shared,
         update
-    import ComposedDistributions
 
     law = LogNormal(1.0, 0.1)
     tree = compose((a = Gamma(2.0, 1.0), b = LogNormal(1.0, 0.5)))
@@ -359,9 +358,7 @@ end
     end
 
     # A pool has the numbers of its population.
-    member = ComposedDistributions.uncertain(
-        Gamma(2.0, 1.0); alpha = pool(:town)
-    )
+    member = uncertain(Gamma(2.0, 1.0), :alpha => pool(:town))
     towns = compose((north = member, south = member))
     narrow = uncertain(towns, (:town, :sigma) => Exponential(0.1))
     @test "town.sigma ~ $(Exponential(0.1))" in listed(narrow)
@@ -396,10 +393,9 @@ end
     using ComposedDistributions: sequential
     using ConvolvedDistributions: convolved
     using ModifiedDistributions: affine
-    import ComposedDistributions
 
     law = LogNormal(0.7, 0.2)
-    delay = ComposedDistributions.uncertain(Gamma(2.0, 1.0); alpha = law)
+    delay = uncertain(Gamma(2.0, 1.0), :alpha => law)
     own = ["alpha ~ $law", "theta = 1.0"]
     @test listed(delay) == own
     @test listed(truncated(delay; upper = 9.0)) == own
