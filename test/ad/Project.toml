@@ -32,7 +32,7 @@ ComposedDistributions = {rev = "cea4c8e9d64d31c6ca28298ba887b779ffd3de58", url =
 ConvolvedDistributions = {rev = "50dd8aceaec2e9a1fd80be0920699bbb970940a7", url = "https://github.com/EpiAware/ConvolvedDistributions.jl"}
 InferenceAdapters = {path = "../.."}
 EpiAwareADTools = {rev = "a86c2d625f596aa5c1ce34a2812d2cd71fc99a2b", url = "https://github.com/EpiAware/EpiAwareADTools.jl"}
-EpiAwarePackageTools = {rev = "c305d473a3c412222a0a4c5373c186d112782cd4", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
+EpiAwarePackageTools = {rev = "f90f6e769bfb5fd8035956096f26f4243714eab3", url = "https://github.com/EpiAware/EpiAwarePackageTools.jl"}
 LoweredDistributions = {rev = "3b0b93f1336660ca05ecf9e2f3a8f91c4e9e59b5", url = "https://github.com/EpiAware/LoweredDistributions.jl"}
 ModifiedDistributions = {rev = "70eed284236bbe6534b4a545ea520c3d573122fc", url = "https://github.com/EpiAware/ModifiedDistributions.jl"}
 ReparameterisedDistributions = {rev = "a3db773dc587e1e27d69ad9e6ccdc402ebb20cb6", url = "https://github.com/EpiAware/ReparameterisedDistributions.jl"}
