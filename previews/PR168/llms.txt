@@ -1,0 +1,72 @@
+# DistributionsInference.jl
+
+> The inference layer for the EpiAware composable-modelling stack.
+
+Base URL: https://distributionsinference.epiaware.org/previews/PR168/
+
+Repository: https://github.com/EpiAware/DistributionsInference.jl. Load only the individual `.md` pages needed for your task, or query live installed docstrings with `@doc DistributionsInference.<symbol>`.
+
+### Public API
+
+Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc DistributionsInference.<symbol>`.
+
+- `FitLogDensity`: A PPL-neutral log-density over a fit-protocol object's estimated parameters.
+- `default_prior`: Pick a default prior for one `parameter_rows` row, brms-style.
+- `distribution_to_advancedmh`: Sample a fittable object's posterior with `AdvancedMH`'s random-walk Metropolis, and return a `FlexiChain`.
+- `distribution_to_logdensity`: Assemble a `FitLogDensity` from a fittable object and data.
+- `distribution_to_objective`: Build an optimiser objective straight from a distribution and data.
+- `distribution_to_turing`: A DynamicPPL model over a fittable object's estimated parameters.
+- `distribution_to_wren`: A `Wren` model, or posterior chain sampled with `Wren.nuts`, over a fittable object's estimated parameters.
+- `draws_to_chain`: Build a dotted-name `FlexiChain` from raw sampler draws.
+- `estimated_rows`: The estimated rows of a fittable object: those with a non-`nothing` `prior`.
+- `extra_logprior`: Additional log-prior mass that depends on the reconstructed object.
+- `extra_prior_state`: Structure-dependent state `extra_logprior` needs, computed once.
+- `flat_dimension`: The estimated parameter dimension of a fittable object.
+- `flat_priors`: The estimated rows' priors a `FitLogDensity` was assembled with.
+- `inference_to_dist`: Short alias for `inference_to_distribution`.
+- `inference_to_distribution`: The equal-weight `MixtureModel` over selected draws: the Monte Carlo posterior predictive.
+- `inference_to_distributions`: Every selected draw, reconstructed: the vectorised posterior readback.
+- `inference_to_dists`: Short alias for `inference_to_distributions`.
+- `inference_to_parameter_distribution`: The joint posterior approximated as a `MvNormal`, on the unconstrained scale.
+- `inference_to_parameters`: Exact posterior draws, keyed by an object's dotted parameter names.
+- `logdensity`: Evaluate a `FitLogDensity` on its estimated flat parameter vector.
+- `logdensity_to_objective`: The negative unconstrained log-posterior, as a plain callable for an external optimiser.
+- `minimise`: Minimise a plain callable from a starting point, with a given optimiser.
+- `objective_to_distribution`: Rebuild a fitted distribution from an optimiser's minimiser.
+- `observations`: The observed data a `FitLogDensity` scores against.
+- `optimise_distribution`: Fit a distribution to data with an optimiser, in one call.
+- `parameter_rows`: The scalar parameter rows of a fittable object.
+- `reconstruct`: Reconstruct a concrete fittable object from an estimated flat parameter vector.
+- `template`: The template fittable object a `FitLogDensity` was assembled from.
+- `to_constrained`: Map an unconstrained vector to the constrained scale and its log-Jacobian.
+- `to_unconstrained`: Map constrained estimated parameters to the unconstrained scale.
+- `with_priors`: Assemble a fully-specified row set from a fittable object, brms-style.
+
+## Overview
+
+- [Home](index.md): The inference layer for the EpiAware composable-modelling stack.
+- [Release notes](release-notes.md): Release notes live in [GitHub Releases](https://github.com/EpiAware/DistributionsInference.jl/releases), generated from the pull requests merged into each release.
+
+## Tutorials
+
+- [Overview](tutorials/index.md): The [home page](../index.md) says what the package is for and shows the shortest fit that runs.
+- [Fitting a custom distribution](tutorials/custom-distribution.md): A distribution written by hand becomes fittable by answering two questions: what are its scalar parameters, and how does it rebuild itself from a flat vector.
+- [Sampling with Wren](tutorials/wren.md): The log-density is PPL-neutral, so `Wren` is a layer on top of it.
+- [Sampling with Turing](tutorials/turing.md): The log-density is PPL-neutral, so `DynamicPPL` is a layer on top of it.
+- [Fitting a composed distribution](tutorials/composed-distributions.md): A tree built with [ComposedDistributions](https://composeddistributions.epiaware.org/dev/) is fittable as it stands.
+
+## Reference
+
+- [Public API](lib/public.md): Full public API reference for DistributionsInference.jl.
+- [Internal API](lib/internals.md): Internal implementation documentation for DistributionsInference.jl.
+
+## Benchmarks
+
+- [AD comparison](benchmarks/ad-comparison.md): What each AD backend costs on DistributionsInference.jl's shared AD scenario set.
+
+## Development
+
+- [Overview](developer/index.md): This page is for anyone working on `DistributionsInference` itself.
+- [Contributing](developer/contributing.md): This page is for anyone opening an issue or pull request on `DistributionsInference`.
+- [Release process](developer/release-process.md): This page is for maintainers releasing a new version of `DistributionsInference`.
+

@@ -1,0 +1,58 @@
+# InferenceAdapters.jl
+
+> Fit a delay, a time series or any other EpiAware model with Turing, Wren or an optimiser, and read the result back as the same kind of model.
+
+Base URL: https://distributionsinference.epiaware.org/previews/PR172/
+
+Repository: https://github.com/EpiAware/DistributionsInference.jl. Load only the individual `.md` pages needed for your task, or query live installed docstrings with `@doc InferenceAdapters.<symbol>`.
+
+### Public API
+
+Full signatures and docstrings live in [Public API](lib/public.md) or via `@doc InferenceAdapters.<symbol>`.
+
+Public symbols (47): `@uncertain`, `Cell`, `DefaultPrior`, `FitLogDensity`, `Known`, `Level`, `ParameterDistribution`, `Priors`, `Uncertain`, `UnconstrainedLogDensity`, `default_loglik`, `default_prior`, `draw_priors`, `estimated_rows`, `extra_logprior`, `extra_prior_state`, `flat_priors`, `from_inference`, `is_prior`, `logdensity`, `model_priors`, `named_rows`, `observations`, `param_names`, `param_supports`, `parameter_names`, `parameter_rows`, `path_hint`, `prior_law`, `prior_limits`, `priors`, `rebuild_leaf`, `reconstruct_rows`, `reported_parameters`, `template`, `to_chain`, `to_constrained`, `to_logdensity`, `to_parameter_distribution`, `to_parameters`, `to_turing`, `to_unconstrained`, `to_wren`, `uncertain`, `uncertain_specs`, `value_paths`, `with_named_rows`.
+
+## Overview
+
+- [Home](index.md): Fit a delay, a time series or any other EpiAware model with Turing, Wren or an optimiser, and read the result back as the same kind of model.
+- [Release notes](release-notes.md): Release notes live in [GitHub Releases](https://github.com/EpiAware/DistributionsInference.jl/releases), generated from the pull requests merged into each release.
+
+## Tutorials
+
+- [Overview](tutorials/index.md): The [home page](../index.md) says what the package is for and shows the shortest fit that runs.
+- [Fitting a custom distribution](tutorials/custom-distribution.md): A distribution of your own can be fitted once two methods are written for it: one that lists its parameters, and one that rebuilds it from their values.
+- [Sampling with Wren](tutorials/wren.md): This tutorial fits a delay to data by sampling, and gets a distribution back.
+- [Sampling with Turing](tutorials/turing.md): [`to_turing`](/lib/public#InferenceAdapters.to_turing) turns a distribution and its data into a Turing model.
+- [Fitting a whole model](tutorials/whole-models.md): A model is often more than one distribution.
+- [Fitting a composed distribution](tutorials/composed-distributions.md): A tree of delays built with [ComposedDistributions](https://composeddistributions.epiaware.org/dev/) is fitted in the same way as a single one.
+- [Fitting without a sampler](tutorials/without-a-sampler.md): An approximate fit of a few parameters takes well under a millisecond once it is compiled.
+
+## Reference
+
+- [Public API](lib/public.md): Full public API reference for InferenceAdapters.jl.
+- [Internal API](lib/internals.md): Internal implementation documentation for InferenceAdapters.jl.
+- [Accessors](extensions/accessors.md): `InferenceAdaptersAccessorsExt` is loaded automatically when Accessors is available alongside InferenceAdapters.
+- [Bijectors](extensions/bijectors.md): `InferenceAdaptersBijectorsExt` is loaded automatically when Bijectors is available alongside InferenceAdapters.
+- [CensoredDistributions](extensions/censored-distributions.md): `InferenceAdaptersCensoredDistributionsExt` is loaded automatically when CensoredDistributions is available alongside InferenceAdapters.
+- [ComposedDistributions](extensions/composed-distributions.md): `InferenceAdaptersComposedDistributionsExt` is loaded automatically when ComposedDistributions is available alongside InferenceAdapters.
+- [ConvolvedDistributions](extensions/convolved-distributions.md): `InferenceAdaptersConvolvedDistributionsExt` is loaded automatically when ConvolvedDistributions is available alongside InferenceAdapters.
+- [DynamicPPL](extensions/dynamic-ppl.md): `InferenceAdaptersDynamicPPLExt` is loaded automatically when DynamicPPL is available alongside InferenceAdapters.
+- [DynamicPPL + FlexiChains](extensions/dynamic-pplflexi-chains.md): `InferenceAdaptersDynamicPPLFlexiChainsExt` is loaded automatically when DynamicPPL and FlexiChains are available alongside InferenceAdapters.
+- [FlexiChains](extensions/flexi-chains.md): `InferenceAdaptersFlexiChainsExt` is loaded automatically when FlexiChains is available alongside InferenceAdapters.
+- [FlexiChains + Wren](extensions/wren.md): `InferenceAdaptersWrenExt` is loaded automatically when Wren is available alongside InferenceAdapters.
+- [LoweredDistributions](extensions/lowered-distributions.md): `InferenceAdaptersLoweredDistributionsExt` is loaded automatically when LoweredDistributions is available alongside InferenceAdapters.
+- [ModifiedDistributions](extensions/modified-distributions.md): `InferenceAdaptersModifiedDistributionsExt` is loaded automatically when ModifiedDistributions is available alongside InferenceAdapters.
+- [Mooncake](extensions/mooncake.md): `InferenceAdaptersMooncakeExt` is loaded automatically when Mooncake is available alongside InferenceAdapters.
+- [ReparameterisedDistributions](extensions/reparameterised-distributions.md): `InferenceAdaptersReparameterisedDistributionsExt` is loaded automatically when ReparameterisedDistributions is available alongside InferenceAdapters.
+- [ReverseDiff](extensions/reverse-diff.md): `InferenceAdaptersReverseDiffExt` is loaded automatically when ReverseDiff is available alongside InferenceAdapters.
+
+## Benchmarks
+
+- [AD comparison](benchmarks/ad-comparison.md): What each AD backend costs on InferenceAdapters.jl's shared AD scenario set.
+
+## Development
+
+- [Overview](developer/index.md): This page is for anyone working on `InferenceAdapters` itself.
+- [Contributing](developer/contributing.md): This page is for anyone opening an issue or pull request on `InferenceAdapters`.
+- [Release process](developer/release-process.md): This page is for maintainers releasing a new version of `InferenceAdapters`.
+
